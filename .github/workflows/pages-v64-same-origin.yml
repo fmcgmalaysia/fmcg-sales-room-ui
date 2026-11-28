@@ -2127,6 +2127,10 @@ jobs:
         with:
           path: ${{ format('{0}/finance-inventory-outlook-site', runner.temp) }}
 
+      - name: Allow the Finance Inventory artifact metadata to settle
+        if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'finance-inventory-outlook-only'
+        run: sleep 12
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
