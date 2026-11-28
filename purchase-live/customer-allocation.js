@@ -19,6 +19,21 @@
    return quote;
   }catch{return null;}
  }
+ function remainderActions(context,taskId,missing){
+  const planner=window.customerAllocationPlan;
+  if(!context||!planner||!Number.isSafeInteger(missing)||missing<=0)return {stock:false,borrow:false};
+  const input={taskId,batchId:'WHOLE',version:context.version};
+  try{
+   const quote=planner.quoteCustomerAllocation(context,input);
+   const canPlan=changes=>{
+    try{planner.planCustomerAllocation(context,{...input,...changes});return true;}catch{return false;}
+   };
+   const stock=quote.useFree>0&&quote.useFree<=missing&&canPlan({});
+   const borrow=quote.shortage>0&&quote.useFree+quote.shortage<=missing&&quote.donors.some(donor=>
+    donor.quantity>=quote.shortage&&canPlan({borrow:true,donorTaskId:donor.taskId}));
+   return {stock,borrow};
+  }catch{return {stock:false,borrow:false};}
+ }
  function create(hooks){
   let selection=null;
   const {workspace,dialog,esc,quantity,mutate,status,blocked}=hooks;
@@ -84,7 +99,7 @@
     if(!source||!Number.isSafeInteger(source.usableReceived)||source.targets.reduce((n,row)=>n+row.quantity,0)<=source.usableReceived){status('分配资料已更新，请核对最新库存。',true);return true;}
     correction(source.id);return true;
    }
-   if(control.dataset.customerBorrow){open(control.dataset.customerBorrow,"WHOLE",true,true);return true;}
+   if(control.dataset.customerBorrow){const revision=control.dataset.shortfallRemainder||'';open(control.dataset.customerBorrow,'WHOLE',true,!revision,revision);return true;}
    if(control.dataset.customerAllocate){open(control.dataset.customerAllocate,control.dataset.allocationBatch||'WHOLE',false,false,control.dataset.shortfallRemainder||'');return true;}
    if(control.dataset.repayLoan){repayment(control.dataset.repayLoan);return true;}
    if(control.dataset.returnLoan){repayment(control.dataset.returnLoan,true);return true;}
@@ -114,5 +129,5 @@
   const review=issues.length?'<section class="panel reallocation-panel"><h3>Allocation Review 分配异常</h3><div class="tablewrap"><table class="rowlist"><thead><tr><th>Product 产品</th><th>Source P.O. 来源采购单</th><th>Usable 可用实物</th><th>Assigned 已分配</th><th>Excess 超出</th><th></th></tr></thead><tbody>'+issues.map(source=>{const task=workspace.tasks.find(row=>row.id===source.id),assigned=source.targets.reduce((n,target)=>n+target.quantity,0);return '<tr><td><b>'+esc(task?.name||source.barcode)+'</b><small>'+esc(source.barcode)+' · '+esc(source.packing)+'</small></td><td>'+esc(task?.po||'—')+'</td><td>'+quantity(source.usableReceived)+'</td><td>'+quantity(assigned)+'</td><td>'+quantity(assigned-source.usableReceived)+'</td><td><button class="btn" data-reconcile-source="'+esc(source.id)+'">Review 处理</button></td></tr>';}).join('')+'</tbody></table></div></section>':'';
   return '<p class="reallocation-note">Use ALLOC on the customer task to allocate stock. 请从客户任务 ALLOC 分配库存。</p>'+loans+review+(!loans&&!review?'<section class="panel reallocation-panel"><p>No outstanding borrowing or allocation review. 暂无待补回借货或分配异常。</p></section>':'');
  }
- window.purchaseCustomerAllocation={create,outstanding,actions,borrowQuote};
+ window.purchaseCustomerAllocation={create,outstanding,actions,borrowQuote,remainderActions};
 })();

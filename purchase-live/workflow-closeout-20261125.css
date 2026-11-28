@@ -74,3 +74,27 @@
 
 .receipt-statement-customer { padding-block: 9px; border-bottom: 1px solid #dbe5ee; }
 .receipt-statement-customer .receipt-statement-metrics dd { font-size: 13px; }
+
+#app .supplier-cell .remainder-stock-action,
+#modal .btn.stop-sourcing-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+#app .supplier-cell .remainder-stock-action {
+  background: #F58A00;
+  border-color: #F58A00;
+  color: #fff;
+}
+
+#modal .btn.stop-sourcing-action:not(:disabled) {
+  background: #E51B2B;
+  border-color: #E51B2B;
+  color: #fff;
+}

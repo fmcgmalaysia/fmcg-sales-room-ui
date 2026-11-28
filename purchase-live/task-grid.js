@@ -138,9 +138,11 @@
       if(active&&shortfall?.arranged&&!remainder)return '';
       if(remainder){
         const id=escape(row.id);
-        const alloc='<button class="btn" style="background:#F58A00;border-color:#F58A00;color:#fff" data-customer-allocate="'+id+'" data-allocation-batch="WHOLE" data-shortfall-remainder="'+escape(shortfall.revision)+'">ALLOC</button>';
-        const supplier='<button class="supplier-plan-link" data-sources="'+id+'" aria-label="View supplier plan 查看供应商分单" title="View supplier plan">'+person('pending')+'</button>';
-        return activeColumns('<tr class="source-row waiting-row" data-waiting-for="'+id+'"><td></td><td></td><td></td><td class="customer-child">'+childMarker+'</td><td class="product-stack"><span class="source-label">Remainder</span><small>Covered '+quantity(remainder.covered)+' · To arrange '+quantity(remainder.missing)+'</small></td><td class="order-quantity">'+quantity(remainder.quantity)+'</td><td class="received-quantity"></td><td class="supplier-cell" style="white-space:nowrap">'+supplier+' '+alloc+'</td><td></td><td></td><td></td><td></td><td></td></tr>');
+        const actions=!row.archived&&window.purchaseCustomerAllocation?.remainderActions?.(allocationContext,row.id,remainder.missing);
+        const revision=escape(shortfall.revision);
+        const stock=actions?.stock?'<button class="btn remainder-stock-action" data-customer-allocate="'+id+'" data-allocation-batch="WHOLE" data-shortfall-remainder="'+revision+'">Use Stock</button>':'';
+        const borrow=actions?.borrow?'<button class="btn remainder-stock-action" data-customer-borrow="'+id+'" data-shortfall-remainder="'+revision+'">Borrow</button>':'';
+        return activeColumns('<tr class="source-row waiting-row" data-waiting-for="'+id+'"><td></td><td></td><td></td><td class="customer-child">'+childMarker+'</td><td class="product-stack"><span class="source-label">Remainder</span><small>Covered '+quantity(remainder.covered)+' · To arrange '+quantity(remainder.missing)+'</small></td><td class="order-quantity">'+quantity(remainder.quantity)+'</td><td class="received-quantity"></td><td class="supplier-cell">'+stock+' '+borrow+'</td><td></td><td></td><td></td><td></td><td></td></tr>');
       }
       const unplaced=coverage(row).remaining,supply=row.supplyAllocation;
       const confirmedShort=active&&Number.isSafeInteger(supply?.gap)&&supply.gap>0&&sources(row,tasks).some(source=>source.warehouse?.hasPhysicalReceipt===true&&source.warehouse.accepted<source.procurement?.totalCtn&&(source.warehouse.issue||source.quantityCases?.some(item=>item.kind==='RECEIPT'&&item.quantity>0)));

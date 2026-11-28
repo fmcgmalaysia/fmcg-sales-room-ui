@@ -67,6 +67,8 @@ test('stopping sourcing without the new route still requires a Support split of 
  const window={};
  vm.runInNewContext(asset('supplier-allocation-20261125-sourcing-handoff.js'),{window,document});
  vm.runInNewContext(asset('task-grid.js'),{window});
+ vm.runInNewContext(asset('customer-allocation.js'),{window});
+ window.customerAllocationPlan=load('customerAllocationPlan.js');
  const uiWorkspace=f.workspace();
  const modal={open:true,classList:{add(){},contains(){return true;}},querySelector(){return null;}};
  const ui=window.purchaseSupplierAllocation.create({workspace:()=>uiWorkspace,esc:String,
@@ -85,11 +87,25 @@ test('stopping sourcing without the new route still requires a Support split of 
  ui.open('TASK');
  assert.match(remainderHtml(),/<select[^>]*data-allocation-field="supplierId"/);
  const shop=f.workspace();
- const markup=window.purchaseTaskGrid.render({rows:shop.tasks,tasks:shop.tasks,customers:shop.customers,suppliers:shop.suppliers,allocations:shop.allocations,selected:new Set(),selectedSources:new Set(),expanded:new Set(),active:true,orders:[],age:()=>'',quantityCells:()=>'<td class="order-quantity"></td><td class="received-quantity"></td>',drafts:new Map(),riskDeal:()=>false});
- const remainder=markup.match(/class="source-row waiting-row"[^>]*>[\s\S]*?<\/tr>/)[0];
- assert.match(remainder,/data-sources="TASK"[^>]*><span class="supplier-head pending"[\s\S]*?data-customer-allocate="TASK"/);
- assert.match(remainder,/<button[^>]*background:#F58A00[^>]*data-customer-allocate="TASK"/);
- assert.doesNotMatch(remainder,/>Arrange 安排</);
+ const product={company:'NCT',barcode:row().barcode,packing:row().packing,ea:row().ea};
+ const target={...product,id:'TASK',customerId:'FAKE',demand:200,batches:[{id:'WHOLE',quantity:200,waiting:100}]};
+ const lender={...product,id:'LENDER',customerId:'OTHER',demand:100,batches:[{id:'WHOLE',quantity:100}]};
+ const stock=(id,quantity,targets=[],received=true)=>({...product,id,usableReceived:quantity,availablePhysical:quantity,targets,received});
+ const renderRemainder=sources=>{
+  const allocationContext={company:'NCT',version:'V',tasks:[target,lender],sources,loans:[]};
+  const markup=window.purchaseTaskGrid.render({rows:shop.tasks,tasks:shop.tasks,customers:shop.customers,suppliers:shop.suppliers,allocations:shop.allocations,allocationContext,selected:new Set(),selectedSources:new Set(),expanded:new Set(),active:true,orders:[],age:()=>'',quantityCells:()=>'<td class="order-quantity"></td><td class="received-quantity"></td>',drafts:new Map(),riskDeal:()=>false});
+  const remainder=markup.match(/class="source-row waiting-row"[^>]*>[\s\S]*?<\/tr>/)[0];
+  assert.doesNotMatch(remainder,/supplier-head|data-plan-task|data-sources|>ALLOC</);
+  return remainder;
+ };
+ const loanStock=quantity=>stock('BORROW',quantity,[{taskId:'LENDER',quantity}]);
+ assert.doesNotMatch(renderRemainder([]),/<button/);
+ assert.doesNotMatch(renderRemainder([stock('INCOMING',100,[],false)]),/<button/);
+ assert.match(renderRemainder([stock('FREE',100)]),/data-customer-allocate="TASK"[^>]*>Use Stock</);
+ assert.doesNotMatch(renderRemainder([stock('FREE',100)]),/>Borrow</);
+ assert.match(renderRemainder([loanStock(100)]),/data-customer-borrow="TASK"[^>]*>Borrow</);
+ assert.doesNotMatch(renderRemainder([loanStock(50)]),/<button/);
+ assert.match(renderRemainder([stock('FREE',20),loanStock(80)]),/>Use Stock<[\s\S]*>Borrow</);
  const buyerLine=()=>projectPurchaseQuantities({...f.inputs(),customerId:'FAKE',requests:[{orderId:'ORDER',submissionId:'SUB'}],workspace:f.workspace()}).orders[0].lines[0];
  assert.deepEqual([buyerLine().orderedQtyCtn,buyerLine().receivedQtyCtn],[200,0]);
  assert.equal(f.activity().filter(event=>event.action==='WAREHOUSE_RECEIPT_SAVED').length,0);

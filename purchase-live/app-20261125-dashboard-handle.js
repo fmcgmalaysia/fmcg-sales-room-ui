@@ -574,7 +574,7 @@ const stages=[
     const note=document.querySelector('#sourceHandoffNote');
     if(note){
       const save=document.querySelector('#saveQuantityCase');
-      function renderChoice(){const stopping=customerChoice.value==='STOP';note.hidden=!stopping;save.textContent=stopping?'Send to Support':'Save & Notify 保存并反馈';}
+      function renderChoice(){const stopping=customerChoice.value==='STOP';note.hidden=!stopping;save.classList.toggle('stop-sourcing-action',stopping);save.textContent=stopping?'Stop Sourcing and Send to Support':'Save & Notify';}
       customerChoice.addEventListener('change',renderChoice);
       renderChoice();
     }
