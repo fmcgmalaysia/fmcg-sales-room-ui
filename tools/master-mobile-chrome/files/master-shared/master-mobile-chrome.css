@@ -146,6 +146,7 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
     grid-area: 1 / 3;
     justify-self: center;
   }
+  html body.master-mobile-chrome header[data-master-mobile-masthead] .account-menu-trigger .account-menu-avatar { transform: scale(.75); }
   html body.master-mobile-chrome header[data-master-mobile-masthead]:has([data-ltpos-brand-mark]) > [data-master-mobile-staff]:is(#staff,#session,[data-master-mobile-staff]) {
     grid-area: 2 / 3;
     display: block !important;
@@ -158,8 +159,10 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
     border: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-height: 15px !important;
-    font-size: 11px !important;
+    font-size: 10px !important;
+    font-weight: 500 !important;
+    line-height: 13px !important;
+    color: #d4e4f5;
     text-align: center;
     white-space: nowrap !important;
   }

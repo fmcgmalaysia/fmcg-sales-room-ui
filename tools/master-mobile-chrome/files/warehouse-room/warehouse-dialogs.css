@@ -227,10 +227,14 @@
     grid-area: 1 / 3;
     justify-self: center;
   }
+  html body.warehouse-workroom > header.warehouse-mobile-masthead .account-menu-trigger .account-menu-avatar { transform: scale(.75); }
   html body.warehouse-workroom > header.warehouse-mobile-masthead.has-account-menu:has(> .account-menu-trigger) > #staff {
     grid-area: 2 / 3;
     align-self: start;
-    line-height: 15px !important;
+    font-size: 10px !important;
+    font-weight: 500 !important;
+    line-height: 13px !important;
+    color: #d4e4f5;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .app-header-search { grid-area: 3 / 1 / 4 / -1; }
   :is(.warehouse-workroom,.warehouse-stock-list) {

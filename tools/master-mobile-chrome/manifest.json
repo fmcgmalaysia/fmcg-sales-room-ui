@@ -1,5 +1,5 @@
 {
-  "version": "20261129-master-mobile-title-spacing-v1",
+  "version": "20261129-master-mobile-account-density-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -181,11 +181,18 @@
     "warehouse-room/mobile-incoming.css": "961e9adf4c38381f32032ee3caf19b1d4646c45ee43e675121fc7fd77b485f0e",
     "purchase-live/purchase-dialog-standard.css": "aa1a310f7c2aff67271e7318f63878fb55f6d2e71ea994498f04c162461523f7",
     "master-shared/master-mobile-chrome.css": "e9440a2bad5fa1ad84fe485c214a381b026df44d469d39dbd57107535280ccae",
-    "master-shared/master-mobile-chrome.js": "6dd532df61645ab3b49e90b299746b639dc3657e051fc769393fb4e49f2388c7",
+    "master-shared/master-mobile-chrome.js": "8ac745ddbb020848d3bcebdd435957386f0ac077365ed17e0dbb7cd63d91455a",
     "warehouse-room/warehouse-dialogs.css": "09ef5da93e1bfc7abc4f508545c964a00d22fcb9b2d5106d4bc081fe790f59a8",
     "warehouse-room/warehouse-title-menu.js": "c6ec34d94b635e3cfe0edfbbb0d0885e3b60eaffbaa675d1e1d04d88e4908962"
   },
   "overlay": {
-    "master-shared/master-mobile-chrome.js": "8ac745ddbb020848d3bcebdd435957386f0ac077365ed17e0dbb7cd63d91455a"
+    "master-shared/master-mobile-chrome.css": "56a7edb800b5f7041ee63aa1cdaff059925110728e47e74ec466abceeb2730d2",
+    "warehouse-room/warehouse-dialogs.css": "d482ca4d31636fa0e4106ca1dac01085ade8ff88cabcc483bceecb9d15f046d5",
+    "purchase-live/index-20261124-split-surplus.html": "f36f89878645781801bce5faf198aa9b09a95508e97076f1e15b34cf8cbef8b8",
+    "account-room/index.html": "8c82cdd36a6ef0bb8c5c64bbb29441bee02fddbc400658dcb512d555abf1193f",
+    "support-room/workroom.html": "98592659cca1e926fc820a8c1330d81a7d1b50cb7f5ba6e78475b317083d6205",
+    "master-staff/index.html": "cc0c0d4abfba27d746832a3cee69a0f6f4e137f8b6d7a5701cfecec10df2a225",
+    "warehouse-room/stock-control.html": "677425d38240b1acee8efc93d82c528de1e86e3b32167e4824654d555b3fa9ae",
+    "warehouse-room/index.html": "e24d3843c46b532111341740860973aaa7ffa77ad0ebc0633a3e403f1f3cc18a"
   }
 }
