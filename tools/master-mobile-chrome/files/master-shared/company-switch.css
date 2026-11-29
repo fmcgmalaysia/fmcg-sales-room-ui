@@ -101,7 +101,7 @@ body > dialog.workroom-company-menu {
     white-space: nowrap;
   }
   body > header .workroom-company-trigger { width: 44px; height: 44px; }
-  html body > dialog.workroom-company-menu[open] {
+  html body > dialog#workroomCompanyChoices.workroom-company-menu[open] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
     align-items: start;
