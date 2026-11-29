@@ -1,5 +1,5 @@
 {
-  "version": "20261129-warehouse-delivery-action-colors-v1",
+  "version": "20261129-warehouse-delivery-stock-gate-v2",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -187,8 +187,8 @@
     "master-shared/mobile-workroom-select.js": "9a1a8405c14ada59aa99f2e26b56dbfa101e1aa09f3f639a63d3cb689f165bb6"
   },
   "overlay": {
-    "warehouse-room/index.html": "0baf8ff3d38f792ec6a5c01d2d483a2bb80637ace07e91cd94e21610b4993c4a",
-    "master-shared/desk-delivery.js": "8b4709795ad0f4f6a5f4219457e0e828b9194fb910b6cc56ebf7bad92084d924",
+    "warehouse-room/index.html": "0fdb3e7f0863f40b118a76760a6070e2e10f1e52b2551fb6f626e775db645c08",
+    "master-shared/desk-delivery.js": "bbd3c030d2683fc52aec35fee82d91722a17d514e4b0359ef64b124de2279247",
     "master-shared/desk-delivery.css": "b861959bea110c7c10cb4047e811ec221e5d736ffb44ce789ed7940f9a8a919f"
   }
 }

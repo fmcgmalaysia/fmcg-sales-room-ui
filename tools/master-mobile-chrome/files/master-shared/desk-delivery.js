@@ -90,9 +90,10 @@
    return (line.resolution?.maximum??line.quantity)<(line.requestedQuantity??line.quantity)-(line.resolution?.removed??0);
   }
   function canLoadLine(line){
-   if(!(line.readyQuantity>0)||line.resolution?.resolved||hasUnallocatedRemainder(line))return false;
-   if(!line.loadedConfirmedAt)return true;
    const maximum=line.resolution?.maximum??line.quantity;
+   const remaining=maximum-line.loaded;
+   if(line.resolution?.resolved||hasUnallocatedRemainder(line)||!(remaining>0&&line.readyQuantity>=remaining))return false;
+   if(!line.loadedConfirmedAt)return line.readiness?.state==='READY';
    return Boolean(line.resolution?.pending||(line.resolution?.issue??line.loaded!==maximum));
   }
   function deliveryStatus(list){
@@ -194,7 +195,8 @@
     html+=selected.lines.map((line,index)=>{const pending=pendingFor(selected.id,line.taskId),confirmed=Boolean(line.loadedConfirmedAt),maximum=line.resolution?.maximum??line.quantity,difference=confirmed&&(line.resolution?.issue??line.loaded!==maximum),message=window.departmentMessages?.cell?.({...line,id:line.chatContexts?.[0]?.id||line.taskId},'','SUPPORT','DELIVERY')||'',failed=state.failed.get(selected.id+'|'+line.taskId);
      const canLoad=!locked&&!state.readyUnavailable&&!pending&&canLoadLine(line);
      const awaitingSupport=!locked&&maximum>0&&hasUnallocatedRemainder(line);
-     const waiting=awaitingSupport?'<small class="dd-muted">Awaiting Support</small>':'';
+     const waiting=awaitingSupport?'<small class="dd-muted">Awaiting Support</small>':
+      !locked&&readinessFor(line,selected)==='WAITING_STOCK'?'<small class="dd-muted">Waiting for stock</small>':'';
      const loaded=confirmed?pill(line.loaded,loadComplete(line,maximum)?'dd-operation-complete':difference?'dd-qty-problem':'dd-qty-done'):'<span class="dd-load-icon" aria-hidden="true">⇧</span>';
      return '<tr><td class="dd-row-no">'+String(index+1).padStart(3,'0')+'</td><td class="dd-product-image">'+image(line)+'</td><td class="dd-description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="dd-number">'+(maximum?pill(maximum,'dd-qty-done'):'<span class="dd-muted">Pending</span>')+'</td><td class="dd-number">'+(canLoad?'<button type="button" class="dd-loaded-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" aria-label="Confirm Loaded '+esc(line.name)+'">'+loaded+'</button>':confirmed?loaded:maximum?pill(line.loaded,'dd-qty-pending'):'<span class="dd-muted">Pending</span>')+waiting+(pending?'<small>Saving…</small>':'')+(failed?'<small class="dd-input-error">'+esc(failed.error)+'</small>':'')+'</td><td class="dd-pic"><span>'+esc(selected.sentBy||'—')+'</span><small>'+esc(stamp(selected.sentAt))+'</small></td><td class="dd-number">'+number(Number.isFinite(line.cbm)?line.cbm*(confirmed?line.loaded:maximum):null)+'</td><td class="dd-expiry">'+(state.history||selected.awaitingDeskArchive?expiryDay(line.expiryDate):'<button type="button" class="'+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" aria-label="Edit expiry '+esc(line.name)+'" '+(state.queue.length?'disabled':'')+'>'+(line.expiryDate?expiryDay(line.expiryDate):'✎')+'</button>')+'</td><td>'+message+'</td></tr>';}).join('');
     html+='</tbody></table></div>';

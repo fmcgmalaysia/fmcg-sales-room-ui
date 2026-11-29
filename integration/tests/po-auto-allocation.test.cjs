@@ -30,8 +30,9 @@ test('real PO remains planned200 before arrival, and confirmed short receipt exp
  f=actualProjection(190,true);assert.equal(f.workspace.tasks[0].inc,190);assert.equal(f.workspace.tasks[0].supplyAllocation.gap,10);
 });
 
-test('Desk may authorize incoming100 but actual packing is limited to received50',async()=>{
+test('Desk may authorize incoming100 but blocks any loading until all 100 are received',async()=>{
  const f=require('../prototypes/stock-loaded-contract-20261028/check-current.cjs').fixture();f.tasks[0].inc=50;f.tasks[0].supplyAllocation={planned:100};
+ f.records.get('N/ALLOCATION-A').details.targets=[{taskId:'A',quantity:100}];
  const claim=f.records.get('N/ALLOCATION-B');claim.details.targets=[{taskId:'B',quantity:100}];
  const {createSupportDeskOperations,readSupportDesks}=load('supportDesk.js'),{packingVersion}=load('packingListOperations.js');
  const deskSave=createSupportDeskOperations({store:f.store,names:{NCT:{activity:'N'}},readContext:f.context});
@@ -39,9 +40,13 @@ test('Desk may authorize incoming100 but actual packing is limited to received50
  const state=readSupportDesks((await f.context()).activity,'NCT')[0];
  const sent=await f.packingSave({company:'NCT',staff:{...f.staff,packingDepartment:'SUPPORT'},requestId:f.nextId(),input:{action:'DESK_SEND',customerId:'CUSTOMER-A',desk:1,deskRevision:state.revision,version:packingVersion(await f.packingContext('NCT')),lines:[{taskId:'A',quantity:100}]}});
  assert.equal(sent.list.lines[0].quantity,100);assert.equal((await f.stock()).onHand,150);
- const request=loaded=>({company:'NCT',staff:{...f.staff,packingDepartment:'WAREHOUSE'},requestId:f.nextId(),input:{action:'DESK_LOAD',id:sent.id,revision:sent.revision,taskId:'A',loaded,reasonCodes:['INSUFFICIENT']}});
- let bad=request(100);bad.input.version=packingVersion(await f.packingContext('NCT'));await assert.rejects(f.packingSave(bad),/actually received/);assert.equal((await f.stock()).onHand,150);
- let good=request(50);good.input.version=packingVersion(await f.packingContext('NCT'));const result=await f.packingSave(good);assert.equal(result.list.lines[0].loaded,50);assert.equal((await f.stock()).onHand,100);
+ const request=loaded=>({company:'NCT',staff:{...f.staff,packingDepartment:'WAREHOUSE'},requestId:f.nextId(),input:{action:'DESK_LOAD',id:sent.id,revision:sent.revision,taskId:'A',loaded,reasonCodes:['DAMAGED']}});
+ await assert.rejects(f.packingSave(request(100)),/waiting for stock/);
+ await assert.rejects(f.packingSave(request(50)),/waiting for stock/);
+ assert.equal((await f.stock()).onHand,150);
+ f.tasks[0].inc=100;f.tasks[0].warehouse.accepted=100;
+ const short=request(50),result=await f.packingSave(short);await f.packingSave(short);
+ assert.equal(result.list.lines[0].loaded,50);assert.equal(result.list.lines[0].reasonCodes[0],'DAMAGED');assert.equal((await f.stock()).onHand,150);
 });
 
 test('Support splits200 into120+80 with demand preserved and cannot discard another batch by whole-row movement',async()=>{
@@ -167,7 +172,11 @@ test('invoicing confirmed200 freezes only that Desk shipment and leaves the draf
  await assign({company:'NCT',staff,requestId:f.nextId(),input:{action:'DESK_SPLIT',customerId:'CUSTOMER-A',taskId:'A',desk:1,revision:'',parts:[{desk:1,quantity:300}]}});
  const sent=await f.packingSave({company:'NCT',staff,requestId:f.nextId(),input:{action:'DESK_SEND',customerId:'CUSTOMER-A',desk:1,deskRevision:(await state()).revision,version:packingVersion(await f.packingContext('NCT')),lines:[{taskId:'A',quantity:300}]}});
  assert.equal(sent.list.lines[0].requestedQuantity,300);assert.equal(sent.list.lines[0].quantity,200);
- await f.packingSave({company:'NCT',staff:{...f.staff,packingDepartment:'WAREHOUSE'},requestId:f.nextId(),input:{action:'DESK_LOAD',id:sent.id,revision:sent.revision,taskId:'A',loaded:200,reasonCodes:[],version:packingVersion(await f.packingContext('NCT'))}});
+ const load200=async list=>f.packingSave({company:'NCT',staff:{...f.staff,packingDepartment:'WAREHOUSE'},requestId:f.nextId(),input:{action:'DESK_LOAD',id:list.id,revision:list.revision,taskId:'A',membershipVersion:list.lines[0].membershipVersion||'',loaded:200,reasonCodes:[]}});
+ await assert.rejects(load200(sent.list),/awaiting Support/);
+ await assign({company:'NCT',staff,requestId:f.nextId(),input:{action:'DESK_SPLIT',customerId:'CUSTOMER-A',taskId:'A',desk:1,revision:(await state()).revision,parts:[{desk:1,quantity:200},{desk:0,quantity:100}]}});
+ await assert.rejects(load200(sent.list),/Authorized task changed/);
+ await load200((await f.packingContext('NCT')).lists.find(list=>list.id===sent.id));
  const invoice=createSupportInvoiceOperations({store:f.store,names:{NCT:{activity:'N'}},readContext:f.context,saveFulfilment:f.fulfilSave,readRates:async()=>[{currency:'USD',rateToMyr:4}]}),request={company:'NCT',staff,requestId:f.nextId(),input:{version:supportInvoiceState(await f.context()).version,customerId:'CUSTOMER-A',orderId:'ORDER-A',number:'INV-CONFIRMED-200',desk:{number:1,revision:(await state()).revision},lines:[{taskId:'A',quantity:200}]}};
  const result=await invoice(request);assert.equal(result.ok,true);const ctx=await f.context(),parts=deskTaskPortions(ctx.activity,await state(),ctx.tasks[0],readPhysicalOutflows(ctx.activity));assert.equal(parts.find(row=>row.desk===1).quantity,200);assert.equal(parts.find(row=>row.desk===0).quantity,100);assert.equal((await f.stock()).onHand,100);
  await assign({company:'NCT',staff,requestId:f.nextId(),input:{action:'DESK_SPLIT',customerId:'CUSTOMER-A',taskId:'A',desk:1,revision:(await state()).revision,parts:[{desk:1,quantity:200},{desk:2,quantity:100}]}});
