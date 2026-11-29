@@ -1,5 +1,5 @@
 {
-  "version": "20261129-support-desk-background-save-v1",
+  "version": "20261129-warehouse-delivery-action-colors-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -155,10 +155,10 @@
     "support-room/draft.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/index.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
-    "support-room/workroom-20261125-sourcing-handoff.js": "8ddd447cbd94dda8dc3909b2e250219f2776654b7161440ffb318737d6fb85b2",
+    "support-room/workroom-20261125-sourcing-handoff.js": "415919ec23c49977aa239abe75afc409de85d8350188262f54314a331f70bcf8",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
     "support-room/workroom.css": "4a79fa824c8c55f752580cbd0351c44f90a8f04970ed82851f23bbcdc46a7205",
-    "support-room/workroom.html": "6a6af5eb06e4ffb0282d4c44938e0f6a9fe1035322ab66faf0921fe3f7ef1c2b",
+    "support-room/workroom.html": "99a535e8c5446a167f6b4863b98c9a77f8f2aad4fe1df223ba208c1d757d2e2b",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
     "warehouse-room/app.js": "2caa21e3e401729e4fed52e65afecd65b103020f978485c34664216793530319",
@@ -187,7 +187,8 @@
     "master-shared/mobile-workroom-select.js": "9a1a8405c14ada59aa99f2e26b56dbfa101e1aa09f3f639a63d3cb689f165bb6"
   },
   "overlay": {
-    "support-room/workroom.html": "99a535e8c5446a167f6b4863b98c9a77f8f2aad4fe1df223ba208c1d757d2e2b",
-    "support-room/workroom-20261125-sourcing-handoff.js": "415919ec23c49977aa239abe75afc409de85d8350188262f54314a331f70bcf8"
+    "warehouse-room/index.html": "0baf8ff3d38f792ec6a5c01d2d483a2bb80637ace07e91cd94e21610b4993c4a",
+    "master-shared/desk-delivery.js": "8b4709795ad0f4f6a5f4219457e0e828b9194fb910b6cc56ebf7bad92084d924",
+    "master-shared/desk-delivery.css": "b861959bea110c7c10cb4047e811ec221e5d736ffb44ce789ed7940f9a8a919f"
   }
 }

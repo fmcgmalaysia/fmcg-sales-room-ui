@@ -90,3 +90,27 @@ nav .wh-history-menu{position:relative;display:inline-block;margin:0;align-self:
   .dd-compact-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .dd-compact-actions button { min-height: 44px; }
 }
+
+.dd-workspace .dd-operation-pending:not(.dd-loaded-action):not(:disabled):not(:has(input:disabled)),
+.dd-workspace .dd-loaded-action.dd-operation-pending .dd-qty {
+  background: #f58a00;
+  border-color: #f58a00;
+  color: #fff;
+}
+.dd-workspace .dd-operation-complete:not(:disabled):not(:has(input:disabled)) {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+.dd-workspace .dd-expiry button:is(.dd-operation-pending,.dd-operation-complete) {
+  min-width: 28px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.dd-workspace .dd-compact-actions > .dd-operation-complete:not(button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

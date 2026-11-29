@@ -86,8 +86,11 @@
   const activePage=()=>Boolean(state.container?.isConnected&&document.querySelector('nav[aria-label="Warehouse navigation"] [data-view="customers"].active'));
   const busy=()=>dialog.open||preparing||Boolean(state.queue.length);
   const age=value=>{const start=period(value);if(!start)return '';const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'}),then=new Date(value).toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'}),days=Math.max(0,Math.round((Date.parse(today)-Date.parse(then))/86400000));return days===0?'Today':days===1?'Yesterday':days+' Days ago';};
+  function hasUnallocatedRemainder(line){
+   return (line.resolution?.maximum??line.quantity)<(line.requestedQuantity??line.quantity)-(line.resolution?.removed??0);
+  }
   function canLoadLine(line){
-   if(!(line.readyQuantity>0)||line.resolution?.resolved)return false;
+   if(!(line.readyQuantity>0)||line.resolution?.resolved||hasUnallocatedRemainder(line))return false;
    if(!line.loadedConfirmedAt)return true;
    const maximum=line.resolution?.maximum??line.quantity;
    return Boolean(line.resolution?.pending||(line.resolution?.issue??line.loaded!==maximum));
@@ -99,7 +102,7 @@
    const states=lines.map(line=>readinessFor(line,list));
    if(states.includes('READY'))return states.every(status=>['READY','LOADED','CLOSED'].includes(status))?['Ready for loading','ready']:['Partially ready','pending'];
    if(states.includes('WAITING_STOCK'))return ['Waiting for stock','pending'];
-   if(states.includes('AWAITING_ALLOCATION'))return ['Pending allocation','pending'];
+   if(states.includes('AWAITING_ALLOCATION'))return [lines.some(line=>line.quantity>0&&hasUnallocatedRemainder(line))?'Awaiting Support':'Pending allocation','pending'];
    if(states.includes('REVIEW'))return ['Check stock','review'];
    if(!lines.length||lines.every(line=>!line.quantity&&!line.resolution?.resolved))return ['Pending allocation','pending'];
    if(lines.every(line=>line.resolution?.resolved||Boolean(line.loadedConfirmedAt)&&line.loaded>=(line.resolution?.maximum??line.quantity))){
@@ -120,27 +123,30 @@
    if(list?.batchComplete)return line.loadedConfirmedAt&&line.loaded>0?'LOADED':'CLOSED';
    return 'REVIEW';
   }
-  function readinessIcon(status){
-   return '<span class="dd-ready-icon" data-readiness="'+status+'" role="img" aria-label="'+readinessLabels[status]+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+readinessPaths[status]+'"/></svg></span>';
+  function readinessIcon(status,label=readinessLabels[status]){
+   return '<span class="dd-ready-icon" data-readiness="'+status+'" role="img" aria-label="'+label+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+readinessPaths[status]+'"/></svg></span>';
   }
+  const loadComplete=(line,maximum)=>Boolean(line.loadedConfirmedAt&&maximum>0&&line.loaded>=maximum&&!hasUnallocatedRemainder(line)&&!line.resolution?.issue&&!line.resolution?.pending);
   function compactLine(list,line,index){
    const key=list.id+'|'+line.taskId,expanded=state.expanded===key,photos=line.photos||[];
-   const maximum=line.resolution?.maximum??line.quantity,remaining=line.readiness?.remaining;
-   const status=readinessFor(line,list);
-   const waiting=status==='REVIEW'?'Stock availability could not be confirmed.':status==='AWAITING_ALLOCATION'?'The full batch is awaiting allocation.':'';
+   const maximum=line.resolution?.maximum??line.quantity;
+   const remaining=Number.isSafeInteger(maximum)&&Number.isSafeInteger(line.loaded)?Math.max(0,maximum-line.loaded):null;
+   const status=readinessFor(line,list),complete=loadComplete(line,maximum);
+   const awaitingSupport=status==='AWAITING_ALLOCATION'&&maximum>0&&hasUnallocatedRemainder(line);
+   const statusLabel=complete?'Loaded':awaitingSupport?'Awaiting Support':readinessLabels[status];
+   const waiting=awaitingSupport?'Support must confirm the remaining cartons before loading.':status==='REVIEW'?'Stock availability could not be confirmed.':'';
    const editable=!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
    const pending=pendingFor(list.id,line.taskId),failed=state.failed.get(key);
-   const message=window.departmentMessages?.cell?.({...line,id:line.chatContexts?.[0]?.id||line.taskId},'','SUPPORT','DELIVERY')||'';
    const cbm=Number.isFinite(line.cbm)&&line.cbm>0?line.cbm.toFixed(4):'—';
    return '<li><button type="button" class="dd-compact-grid dd-compact-trigger" data-dd-expand="'+esc(line.taskId)+'" aria-expanded="'+expanded+'" aria-controls="dd-line-'+index+'">'
-    +'<span>'+String(index+1).padStart(3,'0')+'</span><span>'+image(line)+'</span><strong>'+esc(line.name)+'</strong><span>'+number(maximum)+'</span>'+readinessIcon(status)+'</button>'
+    +'<span>'+String(index+1).padStart(3,'0')+'</span><span>'+image(line)+'</span><strong>'+esc(line.name)+'</strong><span>'+number(maximum)+'</span>'+readinessIcon(complete?'LOADED':status,statusLabel)+'</button>'
     +'<div id="dd-line-'+index+'" class="dd-compact-detail" '+(expanded?'':'hidden')+'>'
-    +'<p><strong>'+esc(readinessLabels[status])+'</strong>'+(waiting?' · '+esc(waiting):'')+'</p><p>'+[line.barcode,line.packing].filter(Boolean).map(esc).join(' · ')+'</p>'
-    +'<dl><div><dt>Requested</dt><dd>'+number(line.requestedQuantity??line.quantity)+'</dd></div><div><dt>To load</dt><dd>'+number(remaining)+'</dd></div><div><dt>Loaded</dt><dd>'+number(line.loaded)+'</dd></div><div><dt>CBM / CTN</dt><dd>'+cbm+'</dd></div><div><dt>P.I.C.</dt><dd>'+esc(list.sentBy||'—')+'</dd></div><div><dt>Expiry</dt><dd>'+expiryDay(line.expiryDate)+'</dd></div></dl>'
+    +'<p><strong>'+esc(statusLabel)+'</strong>'+(waiting?' · '+esc(waiting):'')+'</p><p>'+[line.barcode,line.packing].filter(Boolean).map(esc).join(' · ')+'</p>'
+    +'<dl><div><dt>To load</dt><dd>'+number(awaitingSupport?null:remaining)+'</dd></div><div><dt>Loaded</dt><dd>'+number(line.loaded)+'</dd></div><div><dt>CBM / CTN</dt><dd>'+cbm+'</dd></div><div><dt>P.I.C.</dt><dd>'+esc(list.sentBy||'—')+'</dd></div><div><dt>Expiry</dt><dd>'+expiryDay(line.expiryDate)+'</dd></div></dl>'
     +(photos.length?'<details class="dd-saved-photos"><summary>'+photos.length+' line photos</summary>'+photos.map(photo=>'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener">'+esc(photo.name||'View photo')+'</a>').join('')+'</details>':'')
-    +(message?'<div>'+message+'</div>':'')+(failed?'<p class="dd-input-error" role="alert">'+esc(failed.error)+'</p>':'')
-    +(editable?'<div class="dd-compact-actions">'+(!state.readyUnavailable&&canLoadLine(line)?'<button type="button" class="dd-action" data-dd-load="'+esc(line.taskId)+'" '+(pending?'disabled':'')+'>Confirm Loaded</button>':'')
-    +'<button type="button" class="dd-refresh" data-dd-expiry="'+esc(line.taskId)+'" '+(state.queue.length?'disabled':'')+'>Edit expiry</button></div>':'')+'</div></li>';
+    +(failed?'<p class="dd-input-error" role="alert">'+esc(failed.error)+'</p>':'')
+    +(editable||complete?'<div class="dd-compact-actions">'+(complete?'<span class="dd-action dd-operation-complete">Loaded</span>':editable&&!state.readyUnavailable&&canLoadLine(line)?'<button type="button" class="dd-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" '+(pending?'disabled':'')+'>Confirm Loaded</button>':'')
+    +(editable?'<button type="button" class="dd-refresh '+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" '+(state.queue.length?'disabled':'')+'>Edit expiry</button>':'')+'</div>':'')+'</div></li>';
   }
   function render(){
    if(!activePage())return;
@@ -179,16 +185,18 @@
     const photoCount=selected.photos?.length||0;
     const locked=state.history||selected.awaitingDeskArchive||selected.batchComplete||selected.currentAuthorization===false;
     const photoAction=locked?'<small class="dd-photo-lock">'+(selected.awaitingDeskArchive?'Uploads locked · awaiting Support archive':'Uploads locked · completed')+'</small>':
-     photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
+     photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add '+(photoCount?'dd-operation-complete':'dd-operation-pending')+'"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
     html+='<div class="dd-container-photos"><strong>Container photos <span>'+photoCount+' / 30</span></strong>'+photoAction+'<div class="dd-photo-strip">'+(selected.photos||[]).map(photo=>{const preview=previews.get(photo.fileId);return preview?'<button type="button" data-dd-preview="'+esc(photo.fileId)+'" title="'+esc(stamp(photo.at))+'"><img src="'+esc(preview)+'" alt="Container photo"></button>':'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener" title="'+esc(stamp(photo.at))+'">▧</a>';}).join('')+'</div></div>';
     if(compactDelivery.matches){
      html+='<div class="dd-compact-list"><div class="dd-compact-grid dd-compact-head" aria-hidden="true"><span>Row</span><span>Image</span><span>Product</span><span>Alloc</span><span>Ready</span></div><ul>'+selected.lines.map((line,index)=>compactLine(selected,line,index)).join('')+'</ul></div>';
     }else{
     html+='<div class="dd-table-scroll"><table class="dd-task-table"><thead><tr>'+['No.','Image','Descriptions','Alloc Qty','Loaded Qty','P.I.C','Line CBM','Expiry','Message'].map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>';
     html+=selected.lines.map((line,index)=>{const pending=pendingFor(selected.id,line.taskId),confirmed=Boolean(line.loadedConfirmedAt),maximum=line.resolution?.maximum??line.quantity,difference=confirmed&&(line.resolution?.issue??line.loaded!==maximum),message=window.departmentMessages?.cell?.({...line,id:line.chatContexts?.[0]?.id||line.taskId},'','SUPPORT','DELIVERY')||'',failed=state.failed.get(selected.id+'|'+line.taskId);
-     const canLoad=!state.history&&!selected.awaitingDeskArchive&&!selected.batchComplete&&!pending&&canLoadLine(line);
-     const loaded=confirmed?pill(line.loaded,difference?'dd-qty-problem':'dd-qty-done'):'<span class="dd-load-icon" aria-hidden="true">⇧</span>';
-     return '<tr><td class="dd-row-no">'+String(index+1).padStart(3,'0')+'</td><td class="dd-product-image">'+image(line)+'</td><td class="dd-description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="dd-number">'+(maximum?pill(maximum,'dd-qty-done'):'<span class="dd-muted">Pending</span>')+'</td><td class="dd-number">'+(canLoad?'<button type="button" class="dd-loaded-action" data-dd-load="'+esc(line.taskId)+'" aria-label="Confirm Loaded '+esc(line.name)+'">'+loaded+'</button>':confirmed?loaded:maximum?pill(line.loaded,'dd-qty-pending'):'<span class="dd-muted">Pending</span>')+(pending?'<small>Saving…</small>':'')+(failed?'<small class="dd-input-error">'+esc(failed.error)+'</small>':'')+'</td><td class="dd-pic"><span>'+esc(selected.sentBy||'—')+'</span><small>'+esc(stamp(selected.sentAt))+'</small></td><td class="dd-number">'+number(Number.isFinite(line.cbm)?line.cbm*(confirmed?line.loaded:maximum):null)+'</td><td class="dd-expiry">'+(state.history||selected.awaitingDeskArchive?expiryDay(line.expiryDate):'<button type="button" class="'+(line.expiryDate?'dd-expiry-date':'')+'" data-dd-expiry="'+esc(line.taskId)+'" aria-label="Edit expiry '+esc(line.name)+'" '+(state.queue.length?'disabled':'')+'>'+(line.expiryDate?expiryDay(line.expiryDate):'✎')+'</button>')+'</td><td>'+message+'</td></tr>';}).join('');
+     const canLoad=!locked&&!state.readyUnavailable&&!pending&&canLoadLine(line);
+     const awaitingSupport=!locked&&maximum>0&&hasUnallocatedRemainder(line);
+     const waiting=awaitingSupport?'<small class="dd-muted">Awaiting Support</small>':'';
+     const loaded=confirmed?pill(line.loaded,loadComplete(line,maximum)?'dd-operation-complete':difference?'dd-qty-problem':'dd-qty-done'):'<span class="dd-load-icon" aria-hidden="true">⇧</span>';
+     return '<tr><td class="dd-row-no">'+String(index+1).padStart(3,'0')+'</td><td class="dd-product-image">'+image(line)+'</td><td class="dd-description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="dd-number">'+(maximum?pill(maximum,'dd-qty-done'):'<span class="dd-muted">Pending</span>')+'</td><td class="dd-number">'+(canLoad?'<button type="button" class="dd-loaded-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" aria-label="Confirm Loaded '+esc(line.name)+'">'+loaded+'</button>':confirmed?loaded:maximum?pill(line.loaded,'dd-qty-pending'):'<span class="dd-muted">Pending</span>')+waiting+(pending?'<small>Saving…</small>':'')+(failed?'<small class="dd-input-error">'+esc(failed.error)+'</small>':'')+'</td><td class="dd-pic"><span>'+esc(selected.sentBy||'—')+'</span><small>'+esc(stamp(selected.sentAt))+'</small></td><td class="dd-number">'+number(Number.isFinite(line.cbm)?line.cbm*(confirmed?line.loaded:maximum):null)+'</td><td class="dd-expiry">'+(state.history||selected.awaitingDeskArchive?expiryDay(line.expiryDate):'<button type="button" class="'+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" aria-label="Edit expiry '+esc(line.name)+'" '+(state.queue.length?'disabled':'')+'>'+(line.expiryDate?expiryDay(line.expiryDate):'✎')+'</button>')+'</td><td>'+message+'</td></tr>';}).join('');
     html+='</tbody></table></div>';
     }
    }
@@ -254,7 +262,7 @@
    dialog.querySelectorAll('[data-dd-close]').forEach(button=>button.onclick=()=>dialog.close());dialog.querySelector('#dd-confirm').onclick=confirm;if(!dialog.open)dialog.showModal();
   }
   function open(list,line){
-   if(state.history||!list||!line||list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false||line.resolution?.resolved||!(line.readyQuantity>0)||pendingFor(list.id,line.taskId))return;
+   if(state.history||!list||!line||list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false||state.readyUnavailable||!canLoadLine(line)||pendingFor(list.id,line.taskId))return;
    const retained=state.failed.get(list.id+'|'+line.taskId)?.draft;editing={listId:list.id,taskId:line.taskId,action:'DESK_LOAD'};const maximum=line.resolution?.maximum??line.quantity;
    const available=Math.min(maximum,line.loaded+line.readyQuantity);
    modal('Loaded Qty 实装数量','<strong>'+esc(line.name)+'</strong><p class="dd-allocation-hint">Alloc '+number(maximum)+' CTN'+(available<maximum?' · Available '+number(available):'')+'</p><label>Loaded<input type="number" id="dd-loaded-input" min="'+line.loaded+'" max="'+available+'" step="1" value="'+(retained?.loaded??available)+'"></label><div class="dd-reasons" hidden>'+Object.entries(reasonNames).map(([value,label])=>'<label><input type="checkbox" value="'+value+'" '+((retained?.reasonCodes||line.reasonCodes)?.includes(value)?'checked':'')+'>'+label+'</label>').join('')+'</div>',()=>{

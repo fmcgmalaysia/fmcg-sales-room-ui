@@ -51,7 +51,7 @@ test('Open Task exposes a Desk before procurement while COMMITTED and Loaded rem
   assert.equal((await f.stock()).onHand,150);
 });
 
-test('later allocation appears without a new Open Task and confirmed loading deducts only its increase',async()=>{
+test('later allocation appears without a new Open Task but only full allocation permits loading without a Support split',async()=>{
   const f=await setup(),opened=await f.send();
   f.receive(60);
   let list=await f.current(opened.id),context=await f.context(),task=context.tasks.find(row=>row.id==='C');
@@ -59,13 +59,14 @@ test('later allocation appears without a new Open Task and confirmed loading ded
   assert.equal(list.lines[0].requestedQuantity,100);
   assert.equal(readDeskCommitments(context.activity,'NCT','C',task,await f.state()).quantity,60);
   const first=await f.request({action:'DESK_LOAD',id:list.id,revision:list.revision,taskId:'C',loaded:60,reasonCodes:[]});
-  await f.save(first);await f.save(first);
-  assert.equal((await f.stock()).onHand,150);
+  await assert.rejects(f.save(first),/Support must confirm the remaining cartons/);
+  assert.equal((await f.stock()).onHand,210);
   f.receive(100);list=await f.current(opened.id);
   assert.equal(list.lines[0].quantity,100);
-  assert.equal(list.lines[0].loaded,60);
+  assert.equal(list.lines[0].loaded,0);
   assert.equal(list.lines[0].loadedConfirmedAt,undefined);
-  await f.save(await f.request({action:'DESK_LOAD',id:list.id,revision:list.revision,taskId:'C',loaded:100,reasonCodes:[]}));
+  const full=await f.request({action:'DESK_LOAD',id:list.id,revision:list.revision,taskId:'C',loaded:100,reasonCodes:[]});
+  await f.save(full);await f.save(full);
   assert.equal((await f.stock()).onHand,150);
 });
 
@@ -115,11 +116,22 @@ test('splitting an unallocated open Desk leaves the split quantity pending witho
 
 test('received but unloaded allocation follows a pre-invoice split into Pending',async()=>{
   const f=await setup();f.receive(60);const opened=await f.send();
+  const before=await f.current(opened.id);
+  assert.equal(before.lines[0].quantity,60);
+  const stale=await f.request({action:'DESK_LOAD',id:before.id,revision:before.revision,
+    taskId:'C',membershipVersion:before.lines[0].membershipVersion,loaded:60,reasonCodes:[]});
+  await assert.rejects(f.save(stale),/Support must confirm the remaining cartons/);
+  assert.equal((await f.stock()).onHand,210);
   await f.assign(await f.request({action:'DESK_SPLIT',customerId:'CUSTOMER-C',taskId:'C',desk:1,revision:(await f.state()).revision,parts:[{desk:1,quantity:59},{desk:0,quantity:41}]},'SUPPORT'));
-  const [line]=(await f.current(opened.id)).lines;
+  const list=await f.current(opened.id),[line]=list.lines;
   assert.equal(line.requestedQuantity,59);
   assert.equal(line.quantity,59);
   assert.equal(line.loaded,0);
+  const current=await f.request({action:'DESK_LOAD',id:list.id,revision:list.revision,
+    taskId:'C',membershipVersion:line.membershipVersion,loaded:59,reasonCodes:[]});
+  assert.equal((await f.save(current)).list.lines[0].loaded,59);
+  await f.save(current);
+  assert.equal((await f.stock()).onHand,151);
 });
 
 test('a lost container-photo receipt resumes the original file and adds no stock outflow',async()=>{

@@ -100,6 +100,7 @@ export function changeDeskDelivery({context,list,input,actor,id,revision,at}){
  if(!qty(input.loaded)||current?.quantity===0)throw Error('Desk wait for stock allocation before loading.');
  const disposition=current&&shortloadStatus(context.physicalContext.activity,list,current);
  if(disposition?.revision&&((input.resolutionRevision||'')!==disposition.revision||input.loaded>disposition.maximum))throw Error('Desk remainder was resolved by Support. Refresh the authorized quantity before loading.');
+ if(disposition.maximum<(current.requestedQuantity??current.quantity)-disposition.removed)throw Error('Desk is awaiting Support. Support must confirm the remaining cartons before loading.');
  if(!current||input.loaded>current.quantity||input.loaded<current.loaded)throw Error('Desk Loaded must stay within authorized cartons and cannot reduce a confirmed outflow.');
  if(!Array.isArray(codes)||codes.length>3||new Set(codes).size!==codes.length||codes.some(code=>!issues.includes(code))||note.length>1000)throw Error('Desk select valid reasons.');
  if(input.loaded!==(disposition?.maximum??current.quantity)&&!codes.length)throw Error('Desk select a reason for the undelivered cartons.');
