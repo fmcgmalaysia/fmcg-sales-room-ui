@@ -1,0 +1,72 @@
+/* Adopt the MASTER dialog frame without changing Purchase actions or contents. */
+body.purchase-dialog-standard {
+  --purchase-dialog-head: #dceaf7;
+  --purchase-dialog-edge: #b4cce1;
+  --purchase-dialog-foot: #f5f9fd;
+  --purchase-dialog-gutter: 16px;
+  --purchase-dialog-close: 34px;
+}
+body.purchase-dialog-standard > :is(dialog#modal,dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals) {
+  border: 1px solid var(--purchase-dialog-edge);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+body.purchase-dialog-standard > :is(dialog#modal,dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals)::backdrop {
+  background: rgb(19 43 67 / 43%);
+}
+body.purchase-dialog-standard > #modal[open] > #dialogContent > .dialoghead,
+body.purchase-dialog-standard > :is(dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals) > :is(.dialoghead,header) {
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  box-sizing: border-box;
+  padding: 8px var(--purchase-dialog-gutter) !important;
+  color: #234768;
+  background: var(--purchase-dialog-head);
+  border-bottom: 1px solid var(--purchase-dialog-edge);
+}
+body.purchase-dialog-standard > #modal > #dialogContent > .dialoghead :is(h2,strong),
+body.purchase-dialog-standard > :is(dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals) > :is(.dialoghead,header) :is(h2,strong) {
+  color: var(--master-text,#203047);
+  font-family: var(--master-font,"Segoe UI",Arial,sans-serif);
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+body.purchase-dialog-standard > #modal > #dialogContent > .dialoghead .po-dialog-supplier { font-size: 20px; }
+body.purchase-dialog-standard > :is(dialog#modal,dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals)
+  :is(.dialoghead,header) > :is(.close,button[aria-label*="Close"]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: var(--purchase-dialog-close);
+  min-height: var(--purchase-dialog-close);
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #234768;
+  font-size: 21px;
+  line-height: 1;
+}
+body.purchase-dialog-standard > :is(dialog#modal,dialog.task-dialog,dialog.stock-dialog) :is(.dialogbody,.stock-body) {
+  padding: 12px var(--purchase-dialog-gutter);
+}
+body.purchase-dialog-standard > #modal > #dialogContent > .dialogfoot,
+body.purchase-dialog-standard > :is(dialog.task-dialog,dialog.stock-dialog,dialog.tc-dialog,dialog#departmentTaskSignals) > :is(.dialogfoot,footer) {
+  padding: 8px var(--purchase-dialog-gutter);
+  background: var(--purchase-dialog-foot);
+  border-top: 1px solid #cfdfed;
+}
+@media(max-width:700px) {
+  body.purchase-dialog-standard {
+    --purchase-dialog-gutter: 12px;
+    --purchase-dialog-close: 44px;
+  }
+  body.purchase-dialog-standard > :is(dialog#modal,dialog.task-dialog,dialog.stock-dialog) {
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+}
