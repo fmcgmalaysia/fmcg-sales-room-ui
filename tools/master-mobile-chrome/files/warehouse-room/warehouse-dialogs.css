@@ -440,3 +440,17 @@
   #entry.incoming-receipt .receipt-reject-entry:not([hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
   #entry.incoming-receipt .receipt-reject-entry input { min-height: 44px; }
 }
+
+
+.warehouse-completion { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.warehouse-completion-badge {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #deedff;
+  color: #174d99;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.warehouse-completion time { color: #506783; font-size: 11px; white-space: nowrap; }
