@@ -95,7 +95,7 @@ function render(){
  $('receivingCompleteCount').textContent=data.filter(row=>(row.workroomStatus||row.status)==='COMPLETE'&&month(row.workroomCompletedAt||row.completedAt||row.history.at(-1)?.at)===current).length;
  $('tables').querySelectorAll('[data-entry]').forEach(button=>button.onclick=()=>openEntry(button.dataset.entry));window.warehouseWorkroom?.hydrate();}
 const receiptPhotos=new Map();
-let receiptPhotoReading=false;
+let receiptPhotoReading=null;
 function receiptThumbnail(line){
  const url=/^https:\/\/[^\s<>"']+$/i.test(line.productImageUrl||'')?line.productImageUrl:'';
  return url?'<img class="receipt-thumb" src="'+esc(url)+'" alt="" width="54" height="54">':'<span class="receipt-thumb" aria-hidden="true">'+icon('box')+'</span>';
@@ -125,10 +125,22 @@ async function selectReceiptPhoto(event){
  const section=input.closest('[data-line]'),line=selected.lines[Number(section.dataset.line)],file=input.files[0];
  input.value='';
  if(!receiptPhotos.has(line.taskId)&&receiptPhotos.size>=3){$('entryError').textContent='Up to three product photos per receipt. 每次收货最多三张商品照片。';return;}
- receiptPhotoReading=true;setSaving(false);$('entryError').textContent='';
- try{const photo=await window.warehouseWorkroom.preparePhoto(file);receiptPhotos.set(line.taskId,photo);renderReceiptPhoto(section,line);section.querySelector('[data-receipt-zoom]').focus();}
- catch(error){$('entryError').textContent=error.message;}
- finally{receiptPhotoReading=false;setSaving(false);}
+ const reading={};receiptPhotoReading=reading;setSaving(false);$('entryError').textContent='';
+ const timeout=new Promise((_,reject)=>{
+  reading.timer=setTimeout(()=>reject(Error('Photo processing timed out. Choose the photo again. 照片处理超时，请重新选取。')),20000);
+ });
+ try{
+  const photo=await Promise.race([window.warehouseWorkroom.preparePhoto(file),timeout]);
+  if(receiptPhotoReading!==reading)return;
+  const restoreFocus=document.activeElement===input;
+  receiptPhotos.set(line.taskId,photo);renderReceiptPhoto(section,line);
+  if(restoreFocus)section.querySelector('[data-receipt-zoom]').focus();
+ }
+ catch(error){if(receiptPhotoReading===reading)$('entryError').textContent=error.message;}
+ finally{
+  clearTimeout(reading.timer);
+  if(receiptPhotoReading===reading){receiptPhotoReading=null;setSaving(false);}
+ }
 }
 function removeReceiptPhoto(event){
  const button=event.target.closest('[data-receipt-remove]');if(!button||pending||saving||receiptPhotoReading)return;
@@ -216,9 +228,11 @@ function setSaving(value){
  button.hidden=entryReadOnly||(!pending&&!$('entryLines').querySelector('[data-field="accepted"]'));
  button.disabled=busy||button.hidden;
  button.textContent=value?'Saving…':pending?'Retry':view==='receiving'&&mobileIncoming?.matches?'Confirm Receipt':'Confirm';
- $('entryLines').querySelectorAll('input,select,[data-receipt-remove],[data-receipt-action]').forEach(element=>element.disabled=busy||Boolean(pending)||(correcting&&element.dataset.field==='kind'));
+ $('entryLines').querySelectorAll('input,select,[data-receipt-remove],[data-receipt-action]').forEach(element=>element.disabled=Boolean(value||pending||
+  receiptPhotoReading&&element.matches('[data-receipt-remove],[data-receipt-action]')||(correcting&&element.dataset.field==='kind')));
+ $('receiptPhotoStatus').hidden=!receiptPhotoReading;
  const canMinimize=backgroundReceipt&&Boolean(pending);
- receiptPhotoLocks();$('cancelEntry').disabled=busy&&!canMinimize;$('closeEntry').disabled=busy&&!canMinimize;
+ receiptPhotoLocks();$('cancelEntry').disabled=value&&!canMinimize;$('closeEntry').disabled=value&&!canMinimize;
  $('cancelEntry').textContent=canMinimize?'Back to list':entryReadOnly?'Close':'Cancel';
 }
 let receiptRecovery=null;
@@ -310,9 +324,10 @@ window.addEventListener('message',event=>{if(event.source!==parent)return;const 
 function close(){
  if(!$('entryPoReview').hidden){setReceiptReview(false);$('entryReview').focus();return;}
  if(backgroundReceipt&&pending){$('entry').close();return;}
- if(saving||receiptPhotoReading)return;
+ if(saving)return;
  if(pending){$('entryError').textContent='这次保存尚未确认，请先重试以免重复登记。';return;}
  if(backgroundReceipt){backgroundReceipt=false;receiptFeedback('');}
+ if(receiptPhotoReading){receiptPhotoReading=null;setSaving(false);}
  $('entry').close();
 }
 if(window.departmentMessages)window.departmentMessages.onIssue=issue=>{if(saving)return false;if(issue.kind==='STOCK'){document.querySelector('[data-view="issues"]').click();return view==='issues';}if(!rows.some(r=>r.id===issue.poId))return false;openEntry(issue.poId);return true;};

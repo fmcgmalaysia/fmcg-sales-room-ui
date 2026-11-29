@@ -192,3 +192,17 @@
   .warehouse-save-feedback span { min-width: 0; overflow-wrap: anywhere; }
   .warehouse-save-feedback button { flex: none; min-height: 44px; padding: 0 9px; color: #245688; background: #fff; border: 1px solid #bdcde0; border-radius: 5px; }
 }
+
+#entry #entryFooter { flex-wrap: wrap; }
+#entry #entryFooter :is(#entryError,#receiptPhotoStatus) {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#entry #entryError { background: #fff1ed; color: #a32323; }
+#entry #entryError:empty { display: none; }
+#entry #receiptPhotoStatus { background: #edf3fa; color: #174f83; }
+#entry #receiptPhotoStatus[hidden] { display: none; }
