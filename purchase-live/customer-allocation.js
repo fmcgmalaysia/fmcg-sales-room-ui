@@ -8,6 +8,13 @@
     (total!==quote.assigned?'<div class="alloc-sources">'+(quote.useFree?stat('Use stock',quote.useFree):'')+(borrowed?stat('Borrow',borrowed):'')+stat('After change',total)+'</div>':'')+
     '<details class="alloc-stock-details"><summary>Stock details</summary><p>Incoming <strong>'+quantity(quote.waiting||0)+' CTN</strong></p><p>Available stock <strong>'+quantity(quote.freeQuantity)+' CTN</strong></p></details></section>';
  }
+ function loanActions(loan,esc){
+  const id=esc(loan.id);
+  return '<button class="btn" data-repay-loan="'+id+'">Repay with received stock</button> <button class="btn" data-return-loan="'+id+'">Return original cartons</button>';
+ }
+ function loanDirection(loan,name,esc,quantity){
+  return '<strong>'+esc(name(loan.borrowerTaskId))+'</strong> owes <strong>'+esc(name(loan.lenderTaskId))+'</strong> '+quantity(loan.outstanding)+' CTN';
+ }
  function borrowQuote(context,taskId){
   if(!context||!window.customerAllocationPlan)return null;
   try{
@@ -51,7 +58,7 @@
     selection={input,context,quote};
     const debts=context.loans.filter(loan=>loan.outstanding>0&&(loan.borrowerTaskId===taskId||loan.lenderTaskId===taskId));
     const early=quote.waiting>0&&!shortfallRemainderRevision?(fulfilNow?'<p>Use received stock now. Outstanding borrowed stock must be repaid.</p>':'<p>Waiting for '+quantity(quote.waiting)+' CTN to arrive <button class="btn" id="chooseEarlyAllocation">Use Stock Now</button></p>'):'';
-    const summary=allocationSummary(row,quote,esc,quantity)+early+debts.map(loan=>'<p>Return to '+esc(name(context,loan.lenderTaskId))+': <strong>'+quantity(loan.outstanding)+' CTN</strong> <button class="btn" data-repay-loan="'+esc(loan.id)+'">Repay</button> <button class="btn" data-return-loan="'+esc(loan.id)+'">Return Unshipped</button></p>').join('');
+    const summary=allocationSummary(row,quote,esc,quantity)+early+debts.map(loan=>'<p>'+loanDirection(loan,id=>name(context,id),esc,quantity)+'</p><p>'+loanActions(loan,esc)+'</p>').join('');
     if(borrowing){
      const donors=quote.shortage>0?quote.donors.filter(donor=>donor.quantity>=quote.shortage):[];
      dialog('Borrow Stock',name(context,taskId),allocationSummary(row,quote,esc,quantity,donors.length?quote.shortage:0)+'<label class="alloc-lender">Borrow from<select id="borrowCustomer" required><option value="">Select a customer</option>'+donors.map(donor=>'<option value="'+esc(donor.taskId)+'">'+esc(name(context,donor.taskId))+' · Available to borrow: '+quantity(donor.quantity)+' CTN</option>').join('')+'</select></label><p>'+(donors.length?'Borrow <strong>'+quantity(quote.shortage)+' CTN</strong>. This quantity must be repaid.':'There is insufficient received stock to borrow. Wait for stock or arrange replenishment.')+'</p>',donors.length?'<button class="btn primary" id="confirmCustomerBorrow" disabled>Borrow '+quantity(quote.shortage)+' CTN</button>':'','task');
@@ -59,14 +66,14 @@
      if(confirm)borrower.addEventListener('change',()=>{confirm.disabled=!borrower.value;});
     }else{
      const receivable=debts.some(loan=>loan.lenderTaskId===taskId),canSave=!receivable&&quote.useFree>0;
-     dialog('Use Stock',name(context,taskId),summary+'<div class="alloc-outcome '+(quote.shortage>0?'has-gap':'covered')+'"><div><span>Still short</span><strong>'+quantity(quote.shortage)+' CTN</strong></div>'+(quote.shortage>0&&!receivable?'<button class="btn alloc-borrow" id="chooseCustomerBorrow">Borrow</button>':'')+'</div>'+(receivable?'<p>Use Repay to allocate stock and clear the borrowing balance together.</p>':''),(canSave?'<button class="btn primary" id="confirmCustomerAllocation">Use '+quantity(quote.useFree)+' CTN</button>':''),'task');
+     dialog(debts.length?'Borrowed Stock':'Use Stock',name(context,taskId),summary+'<div class="alloc-outcome '+(quote.shortage>0?'has-gap':'covered')+'"><div><span>Still short</span><strong>'+quantity(quote.shortage)+' CTN</strong></div>'+(quote.shortage>0&&!receivable?'<button class="btn alloc-borrow" id="chooseCustomerBorrow">Borrow</button>':'')+'</div>'+(receivable?'<p>Use received replacement stock to repay, or return the original cartons before loading.</p>':''),(canSave?'<button class="btn primary" id="confirmCustomerAllocation">Use '+quantity(quote.useFree)+' CTN</button>':''),'task');
     }
    }catch(error){status(error.message,true);}
   }
   function repayment(loanId,returning=false){
    if(blocked())return;const context=workspace().allocationContext,loan=context?.loans.find(row=>row.id===loanId);if(!loan?.outstanding)return;
    selection={context,input:{action:'ALLOCATE',planMode:returning?'RETURN':'REPAY',version:context.version,loanId}};
-   dialog(returning?'Return Borrowed Stock':'Repay Borrowed Stock',name(context,loan.lenderTaskId),'<p >Outstanding <strong>'+quantity(loan.outstanding)+' CTN</strong></p><label>Quantity<input id="repayQuantity" type="number" min="1" max="'+loan.outstanding+'" step="1" value="'+loan.outstanding+'"></label><p>'+(returning?'Return unshipped cartons to their original source. First release the unstarted Desk instruction.':'Use received, unassigned stock to repay. Repayment requires confirmation.')+'</p>','<button class="btn primary" id="confirmCustomerRepayment">Confirm</button>','task');
+   dialog(returning?'Return Borrowed Stock':'Repay Borrowed Stock',name(context,loan.lenderTaskId),'<p>'+loanDirection(loan,id=>name(context,id),esc,quantity)+'</p><label>Quantity<input id="repayQuantity" type="number" min="1" max="'+loan.outstanding+'" step="1" value="'+loan.outstanding+'"></label><p>'+(returning?'Return unshipped cartons to their original source. First release the unstarted Desk instruction.':'Use received, unassigned stock to repay. Repayment requires confirmation.')+'</p>','<button class="btn primary" id="confirmCustomerRepayment">Confirm</button>','task');
   }
   function correction(sourceId,taskId,batchId){
    if(blocked())return;const context=workspace().allocationContext,source=context.sources.find(row=>row.id===sourceId);if(!source)return;
@@ -121,7 +128,7 @@
  function outstanding(workspace,esc,quantity){
   const context=workspace.allocationContext,loans=context?.loans.filter(row=>row.outstanding>0)||[];if(!loans.length)return '';
   const name=id=>{const task=context.tasks.find(row=>row.id===id);return workspace.customers.find(row=>row.id===task?.customerId)?.name||task?.customerId||id;};
-  return '<section class="panel reallocation-panel"><h3>Outstanding Borrowing 待补回借货</h3><table class="rowlist"><thead><tr><th>Product 产品</th><th>Borrower 借货客户</th><th>Return to 补回客户</th><th>Outstanding</th><th></th></tr></thead><tbody>'+loans.map(loan=>'<tr><td>'+esc(workspace.tasks.find(row=>row.id===loan.borrowerTaskId)?.name||'')+'</td><td>'+esc(name(loan.borrowerTaskId))+'</td><td>'+esc(name(loan.lenderTaskId))+'</td><td>'+quantity(loan.outstanding)+' CTN</td><td><button class="btn" data-repay-loan="'+esc(loan.id)+'">Repay</button> <button class="btn" data-return-loan="'+esc(loan.id)+'">Return Unshipped</button></td></tr>').join('')+'</tbody></table><p>本项与客户缺货对应同一补货责任。请先核对在途采购；到货后再确认补回。</p></section>';
+  return '<section class="panel reallocation-panel"><h3>Outstanding Borrowing 待补回借货</h3><table class="rowlist"><thead><tr><th>Product 产品</th><th>Borrower 借货客户</th><th>Return to 补回客户</th><th>Outstanding</th><th></th></tr></thead><tbody>'+loans.map(loan=>'<tr><td>'+esc(workspace.tasks.find(row=>row.id===loan.borrowerTaskId)?.name||'')+'</td><td>'+esc(name(loan.borrowerTaskId))+'</td><td>'+esc(name(loan.lenderTaskId))+'</td><td>'+quantity(loan.outstanding)+' CTN</td><td>'+loanActions(loan,esc)+'</td></tr>').join('')+'</tbody></table><p>本项与客户缺货对应同一补货责任。请先核对在途采购；到货后再确认补回。</p></section>';
  }
  function actions(workspace,esc,quantity){
   const context=workspace.allocationContext,issues=(context?.sources||[]).filter(source=>source.company===context.company&&Number.isSafeInteger(source.usableReceived)&&source.targets.reduce((n,target)=>n+target.quantity,0)>source.usableReceived);
