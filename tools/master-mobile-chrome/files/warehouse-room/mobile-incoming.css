@@ -186,3 +186,9 @@
   #entry.incoming-receipt footer button { min-height: 44px; }
   #entry.incoming-receipt footer #saveReceipt { flex: 1 1 auto; }
 }
+
+@media (max-width: 700px) {
+  #receiptSaveFeedback:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #receiptSaveFeedback span { min-width: 0; overflow-wrap: anywhere; }
+  #reviewReceiptSave { flex: none; min-height: 44px; padding: 0 9px; color: #245688; background: #fff; border: 1px solid #bdcde0; border-radius: 5px; }
+}
