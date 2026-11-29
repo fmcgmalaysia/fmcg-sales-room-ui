@@ -11,6 +11,7 @@ import { createShortloadResolutionOperations, pendingShortloadResolutions } from
 import { deskTaskPortions, readShortloadResolutions, readDeskCommitments } from 'backend/shortloadResolutionModel.js';
 import { readPhysicalOutflows, deskLoadedInvoiceQuantity } from 'backend/physicalOutflow.js';
 import { indexWarehouseCbm, validCbm, warehouseCbm } from 'backend/warehouseCbm.js';
+import { readWarehouseDeliveryCbm } from 'backend/warehouseStockProductIndex.js';
 const readContext=async(company,staff,options)=>projectPackingContext(await readFulfilmentContext(company,staff,options));
 const saveDeskOperation=createPackingListOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext,documentService:requestPurchaseDocument});
 const resolveShortload=createShortloadResolutionOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext});
@@ -32,7 +33,10 @@ export async function readPackingWorkroom(company,staff,{activityRead}={}){
  if(staff.packingDepartment==='WAREHOUSE'){
   const cbmEvidence=indexWarehouseCbm(context.physicalContext.activity);
   const orderTasks=new Map(context.physicalContext.tasks.map(task=>[task.id,task]));
-  const authorized=currentDeskDeliveries(lists,desks).filter(list=>list.lines.length).map(list=>{
+  const deliveryLists=currentDeskDeliveries(lists,desks).filter(list=>list.lines.length);
+  const currentCbm=deliveryLists.some(list=>list.status!=='COMPLETED'&&!list.batchComplete)
+    ? await readWarehouseDeliveryCbm() : new Map();
+  const authorized=deliveryLists.map(list=>{
    const available=new Map(packingAvailability(context,list.id).map(row=>[row.taskId,row]));
    const state=desks.find(row=>row.customerId===list.customerId),batchId=list.desk.batchId||supportDeskBatchId(state,list.desk.number);
    const invoice=issued.find(row=>row.customerId===list.customerId&&row.desk===list.desk.number&&row.snapshot.batchId===batchId);
@@ -41,7 +45,11 @@ export async function readPackingWorkroom(company,staff,{activityRead}={}){
     const productImageUrl=line.productImageUrl||(orderTask&&orderTask.customerId===list.customerId?orderTask.productImageUrl:'');
     const canFillCbm=!invoice&&list.status!=='COMPLETED'&&!list.batchComplete&&orderTask&&orderTask.customerId===list.customerId&&!orderTask.archived&&!orderTask.procurementSource&&!orderTask.specialPurchase;
     const confirmed=cbmEvidence.get(line.taskId)?.some(event=>event.details?.supportRefresh===true);
-    const cbm=canFillCbm&&(!validCbm(line.cbm)||confirmed)?warehouseCbm(company,orderTask,cbmEvidence):null;
+    const pointbase=canFillCbm&&!confirmed&&!line.loaded&&!line.loadedConfirmedAt&&line.barcode===orderTask.barcode
+      ? currentCbm.get(line.barcode) : null;
+    const matchingCarton=pointbase?.ea===orderTask?.ea&&validCbm(pointbase?.cbmPerCtn);
+    const cbm=matchingCarton?pointbase.cbmPerCtn
+      : canFillCbm&&(!validCbm(line.cbm)||confirmed)?warehouseCbm(company,orderTask,cbmEvidence):null;
     return {...line,...(productImageUrl?{productImageUrl}:{}),...(validCbm(cbm)?{cbm}:{}),readyQuantity:stock&&!stock.review?Math.max(0,Math.min((line.resolution?.maximum??line.quantity)-line.loaded,stock.readyToArrange)):0};
    });
    const order=invoice?.snapshot.rowOrder??state?.rowOrders?.find(row=>row.desk===list.desk.number&&row.batchId===batchId)?.taskIds??[];
