@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const baseline = require('./purchase-dialogs-pages-base.json');
-const overlay = require('./purchase-dialogs-release-files.json');
+const baseline = {...require('./purchase-dialogs-pages-base.json'), ...require('./purchase-dialogs-release-files.json')};
+const overlay = require('./purchase-receipt-feedback-release-files.json');
 const publicBase = new URL('https://fmcgmalaysia.github.io/fmcg-sales-room-ui/');
-const build = '20261129-purchase-english-dialogs-v1';
+const build = '20261129-purchase-english-dialogs-v2';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const root = path.join(__dirname, '..');
 
@@ -30,8 +30,8 @@ async function readPublic(name) {
 
 async function run(mode, output) {
   assert.ok(mode, 'Provide a local baseline, stage-live, or verify-live.');
-  assert.equal(Object.keys(baseline).length, 174);
-  assert.equal(Object.keys(overlay).length, 12);
+  assert.equal(Object.keys(baseline).length, 177);
+  assert.equal(Object.keys(overlay).length, 2);
   assert.ok(Object.keys(overlay).every(name => name.startsWith('purchase-live/')));
   const expected = {...baseline, ...overlay};
   const files = Object.entries(expected);
@@ -55,7 +55,7 @@ async function run(mode, output) {
       fs.writeFileSync(target, bytes, {flag: 'wx'});
     }));
   }
-  console.log(`${build} · ${files.length} assets ${verify ? 'verified' : 'staged'} · 165 previous assets preserved`);
+  console.log(`${build} · ${files.length} assets ${verify ? 'verified' : 'staged'} · 175 previous assets preserved`);
 }
 
 run(...process.argv.slice(2)).catch(error => { console.error(error); process.exitCode = 1; });

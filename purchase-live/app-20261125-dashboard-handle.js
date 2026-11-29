@@ -479,6 +479,15 @@ const stages=[
       document.getElementById('dialogError').textContent=before+'Review the current quantities and confirm again.';
     }
   }
+  const warehouseFeedbackLabels=new Map([
+    ['Supplier short-shipped','Short delivery'],
+    ['Supplier short-shipped 供应商少发货','Short delivery'],
+    ['Short delivery 供应商少发货','Short delivery'],
+    ['Damaged goods rejected 货物损坏，拒收','Damaged goods rejected'],
+    ['Wrong goods supplied 供应商发错货','Wrong goods supplied'],
+  ]);
+  const warehouseFeedbackLabel=reason=>warehouseFeedbackLabels.get(reason)??reason;
+
   function receiptStatement({row,item,demand,covered,shortage}){
     const decision=item.decision||{};
     const audit=(date,actor)=>[Number.isFinite(Date.parse(date))?shortTime(date):'',actor].filter(Boolean).join(' · ');
@@ -496,7 +505,7 @@ const stages=[
         (stamp?'<small>'+esc(stamp)+'</small>':'')+'</li>';
     }).join('');
     const reason=item.warehouseFeedback?.reason||entries.findLast(entry=>entry.reason)?.reason;
-    const feedback=reason==='Supplier short-shipped'?'Short delivery':reason;
+    const feedback=warehouseFeedbackLabel(reason);
     const decisionStamp=audit(decision.at,decision.by);
     return '<section class="receipt-statement"><div class="receipt-statement-heading"><h3>Supplier delivery</h3><span class="receipt-statement-status">'+status+'</span></div>'+
       '<dl class="receipt-statement-metrics">'+metric('Ordered',item.planned)+metric('Received total',item.accepted)+
@@ -980,7 +989,7 @@ const stages=[
       if(!docType)return formDialog('Upload Document',row.number,'<div class="po-document-choice">'+[['PO','PO'],['PI','PI'],['DO','DO'],['INV','INV'],['CN','CN']].map(([type,label])=>'<button class="btn" data-po-upload="'+esc(row.id)+'" data-po-doc-type="'+type+'">'+label+'</button>').join('')+'</div>','','po-upload',row.supplierName);
       const type=docType==='SO'?'PI':docType;if(!['PO','PI','DO','INV','CN'].includes(type))return;
       dialogContext.documentType=type;const label=type,amountRequired=['PI','SO','INV','CN'].includes(type);
-      return formDialog('Upload '+label+' Document',row.number,'<div class="form-grid">'+'<label class="field"><span class="field-title">Document No.</span><input id="poDocumentNumber" maxlength="120"></label>'+(amountRequired?'<label class="field"><span class="field-title">Amount MYR</span><input id="poDocumentAmount" inputmode="decimal" placeholder="0.00"></label>':'<input type="hidden" id="poDocumentAmount" value="">')+(type==='CN'?'<label class="field">Reason<select id="poCnReason"><option value="">Select reason</option><option value="DISCOUNT_REBATE">Discount or rebate</option><option value="SHORT_DELIVERY">Short delivery</option><option value="GOODS_DAMAGED">Damaged goods</option><option value="GOODS_EXPIRED">Expired goods</option></select></label>'+((row.cnRequirements||[]).length>1?'<label class="field">Related shortfall<select id="poCnCase"><option value="">Not related to a shortfall</option>'+row.cnRequirements.map(item=>'<option value="'+esc(item.caseId)+'">'+esc((row.quantityCases||[]).find(c=>c.id===item.caseId)?.warehouseFeedback?.reason||'Receiving shortfall')+' · '+esc(item.quantity)+' CTN</option>').join('')+'</select></label>':''):'')+'<label class="field"><span class="field-title">PDF</span><input type="file" id="poDocumentFile" accept="application/pdf,.pdf"></label></div>',poData.documentsConnected&&(type!=='PO'||poData.documentTypes?.includes('PO'))?'<button class="btn primary" id="uploadPurchaseDocument">Upload</button>':'<p>Upload connection pending</p>','po-upload',row.supplierName||row.supplierShortName);
+      return formDialog('Upload '+label+' Document',row.number,'<div class="form-grid">'+'<label class="field"><span class="field-title">Document No.</span><input id="poDocumentNumber" maxlength="120"></label>'+(amountRequired?'<label class="field"><span class="field-title">Amount MYR</span><input id="poDocumentAmount" inputmode="decimal" placeholder="0.00"></label>':'<input type="hidden" id="poDocumentAmount" value="">')+(type==='CN'?'<label class="field">Reason<select id="poCnReason"><option value="">Select reason</option><option value="DISCOUNT_REBATE">Discount or rebate</option><option value="SHORT_DELIVERY">Short delivery</option><option value="GOODS_DAMAGED">Damaged goods</option><option value="GOODS_EXPIRED">Expired goods</option></select></label>'+((row.cnRequirements||[]).length>1?'<label class="field">Related shortfall<select id="poCnCase"><option value="">Not related to a shortfall</option>'+row.cnRequirements.map(item=>'<option value="'+esc(item.caseId)+'">'+esc(warehouseFeedbackLabel((row.quantityCases||[]).find(c=>c.id===item.caseId)?.warehouseFeedback?.reason)||'Receiving shortfall')+' · '+esc(item.quantity)+' CTN</option>').join('')+'</select></label>':''):'')+'<label class="field"><span class="field-title">PDF</span><input type="file" id="poDocumentFile" accept="application/pdf,.pdf"></label></div>',poData.documentsConnected&&(type!=='PO'||poData.documentTypes?.includes('PO'))?'<button class="btn primary" id="uploadPurchaseDocument">Upload</button>':'<p>Upload connection pending</p>','po-upload',row.supplierName||row.supplierShortName);
     }
     if(['SUBMIT_FINANCE','WITHDRAW_FINANCE','REQUEST_RETURN'].includes(kind))return formDialog(({SUBMIT_FINANCE:'Submit to Finance',WITHDRAW_FINANCE:'Withdraw Submission',REQUEST_RETURN:'Request Return'})[kind],row.number,`<p>${esc(row.supplierName)} · MYR ${num(row.amount)} · ${row.taskIds.length} lines</p><p>${kind==='SUBMIT_FINANCE'?'Confirm the saved P.O. details. Submitting locks Purchase edits.':kind==='WITHDRAW_FINANCE'?'You can edit and resubmit after withdrawing this request.':'The request stays locked until Finance reviews and returns it.'}</p>${kind==='SUBMIT_FINANCE'?'<label><input id="poUrgent" type="checkbox"> Urgent</label>':''}<label class="field">Reason<textarea id="poChangeReason" maxlength="2000" rows="2"></textarea></label>`,'<button class="btn primary" id="savePurchaseOrderMeta">Confirm</button>','po');
     if(kind==='TERM'){
