@@ -208,7 +208,7 @@ function openEntry(id){
  $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';$('entry').showModal();
  if(mobileIncoming?.matches&&$('entry').classList.contains('incoming-receipt'))$('entrySupplier').focus({preventScroll:true});
 }
-let backgroundReceipt=false;
+let backgroundReceipt=false,receiptNeedsRefresh=false;
 function receiptFeedback(text,action=false,error=false){
  const feedback=$('receiptSaveFeedback');
  feedback.hidden=!text;
@@ -242,7 +242,8 @@ function finishReceipt(){
  clearTimeout(receiptRecovery?.timer);
  receiptRecovery=null;pending=null;setSaving(false);$('entry').close();
  if(backgroundReceipt){backgroundReceipt=false;receiptFeedback('Receipt saved · '+selected.number);}
- request();
+ if(view==='receiving'||view==='history')request();
+ else receiptNeedsRefresh=true;
 }
 function scheduleReceiptCheck(){
  const state=receiptRecovery;
@@ -330,7 +331,7 @@ function close(){
  if(receiptPhotoReading){receiptPhotoReading=null;setSaving(false);}
  $('entry').close();
 }
-if(window.departmentMessages)window.departmentMessages.onIssue=issue=>{if(saving)return false;if(issue.kind==='STOCK'){document.querySelector('[data-view="issues"]').click();return view==='issues';}if(!rows.some(r=>r.id===issue.poId))return false;openEntry(issue.poId);return true;};
+if(window.departmentMessages)window.departmentMessages.onIssue=issue=>{if(issue.kind==='STOCK'){document.querySelector('[data-view="issues"]').click();return view==='issues';}if(saving||!rows.some(r=>r.id===issue.poId))return false;openEntry(issue.poId);return true;};
 function receiptHints(){
  $('entryLines').querySelectorAll('[data-line]').forEach(section=>{
   const index=Number(section.dataset.line);if(!receiptEditable(index))return;const line=selected.lines[index],field=name=>section.querySelector('[data-field="'+name+'"]'),input=field('accepted'),accepted=Number(input.value),waiting=Math.max(0,line.remaining-accepted);
@@ -422,12 +423,45 @@ $('reviewReceiptSave').onclick=reopenReceipt;
 $('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=save;$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});
  $('receivingProgress').onclick=()=>{receivingFilter='progress';window.warehouseWorkroom?.resetFilter();render();};
  $('receivingComplete').onclick=()=>{receivingFilter='complete';window.warehouseWorkroom?.resetFilter();render();};$('customer').onchange=render;$('month').value=month(new Date());$('month').onchange=render;
-$('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){notice('请先完成或关闭发货窗口。',true);return;}const leavingStock=view==='stock';view=button.dataset.view;if(view==='customers')window.warehousePackingTab?.openActive();window.warehouseWorkroom?.resetFilter();document.querySelectorAll('[data-view]').forEach(item=>item.classList.toggle('active',item===button));$('month').hidden=view!=='history';$('customer').hidden=true;$('customerQty').hidden=true;$('title').textContent=view==='dispatch'?'Customer Dispatch 客户发货':view==='customers'?'Delivery Tasks 发货任务':view==='history'?'Receiving History 收货历史':'Incoming Tasks 入库任务';render();if(view==='issues'||leavingStock&&view!=='stock')request();});render();request();
+$('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receiptNeedsRefresh=false;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};
+function switchWarehouseView(button,deliveryHistory=false){
+ const packing=window.warehousePackingTab,stockIssues=window.masterStockExceptions;
+ const dialogOpen=document.querySelector('dialog[open]')||window.warehouseStockTab?.isBusy();
+ const legacyBusy=window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy();
+ const foregroundSave=!mobileIncoming?.matches&&(stockIssues?.isBusy()||packing?.isBusy()||saving||pending);
+ if(dialogOpen||legacyBusy||foregroundSave){
+  notice('Close the current window to switch Warehouse pages. 请先关闭当前窗口再切换。',true);
+  return false;
+ }
+ const leavingStock=view==='stock';
+ view=button.dataset.view;
+ window.warehouseWorkroom?.resetFilter();
+ document.querySelectorAll('[data-view]').forEach(item=>item.classList.toggle('active',item===button));
+ if(view==='customers'){
+  if(deliveryHistory)packing?.openHistory();
+  else packing?.openActive();
+ }
+ $('month').hidden=view!=='history';
+ $('customer').hidden=true;
+ $('customerQty').hidden=true;
+ $('title').textContent=view==='dispatch'?'Customer Dispatch 客户发货':view==='customers'?'Delivery Tasks 发货任务':view==='history'?'Receiving History 收货历史':'Incoming Tasks 入库任务';
+ render();
+ const refreshReceipt=receiptNeedsRefresh&&(view==='receiving'||view==='history');
+ if(refreshReceipt&&!saving){
+  receiptNeedsRefresh=false;
+  request(true);
+ }else if(view==='issues'){
+  if(!mobileIncoming?.matches||!stockIssues?.hasDraft())request();
+ }else if(leavingStock&&view!=='stock')request();
+ return true;
+}
+document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>switchWarehouseView(button));
+render();request();
 function refreshSplitTasks(refreshReceiving=false){if((view==='customers'||refreshReceiving&&view==='receiving')&&!document.hidden&&!saving&&!pending&&!$('refresh').disabled&&$('staff').textContent&&!document.querySelector('dialog[open]')&&!window.warehousePackingTab?.isBusy()&&!window.warehouseDispatch?.isBusy()&&!window.warehouseWorkroom?.isBusy())request(true);}
 setInterval(refreshSplitTasks,10000);window.addEventListener('focus',()=>refreshSplitTasks(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSplitTasks(true);});
 window.addEventListener('customer-shipment-plan-changed',event=>{if(event.detail.company===company)refreshSplitTasks();});
 const historyMenu=document.querySelector('.wh-history-menu');
-document.querySelector('[data-delivery-history]').onclick=()=>{if(saving||pending||document.querySelector('dialog[open]')||window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy())return;document.querySelector('nav [data-view="customers"]').click();window.warehousePackingTab?.openHistory();$('title').textContent='Delivery History 发货历史';historyMenu.open=false;};
+document.querySelector('[data-delivery-history]').onclick=()=>{if(switchWarehouseView(document.querySelector('nav [data-view="customers"]'),true))historyMenu.open=false;};
 document.querySelector('nav [data-view="history"]').addEventListener('click',()=>{historyMenu.open=false;});
 document.addEventListener('click',event=>{
   if(historyMenu.open&&!historyMenu.contains(event.target))historyMenu.open=false;

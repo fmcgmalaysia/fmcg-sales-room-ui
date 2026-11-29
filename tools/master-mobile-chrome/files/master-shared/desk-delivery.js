@@ -75,7 +75,7 @@
   }
  }
  function createWarehouse(sender=sendParent){
-  const state={company:'',container:null,lists:[],completedLists:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',expanded:'',readyUnavailable:false,queue:[],running:false,notice:'',failed:new Map()};
+  const state={company:'',container:null,lists:[],completedLists:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',expanded:'',readyUnavailable:false,queue:[],running:false,notice:'',readNotice:'',failed:new Map()};
   const dialog=document.createElement('dialog');dialog.className='dd-modal dd-execution-modal';document.body.append(dialog);
   const previews=new Map();let editing=null,preparing=false;
   const date=value=>{if(!value)return '—';const day=String(value).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(day)?day.slice(8)+'-'+day.slice(5,7)+'-'+day.slice(2,4):'—';};
@@ -151,7 +151,7 @@
    let html='<section class="dd-workspace"><div class="dd-heading"><div><h2>'+(state.history?'Delivery History 发货历史':'Delivery Task 发货任务')+'</h2>'+(caption?'<p class="dd-company-caption">'+esc(caption)+'</p>':'')+'</div>';
    if(state.history)html+='<label class="dd-month-label">Month <input type="month" data-dd-month value="'+esc(state.month)+'"></label>';
    else if(active.length)html+='<select data-dd-select aria-label="Customer and Desk"><option value="">All Desks 全部任务</option>'+active.map(list=>'<option value="'+esc(list.id)+'" '+(list.id===state.selected?'selected':'')+'>'+esc(list.customerName)+' · Desk '+list.desk.number+'</option>').join('')+'</select>';
-   html+='</div>'+(state.notice?'<p class="dd-notice" role="status">'+esc(state.notice)+'</p>':'');
+   html+='</div>'+[state.notice,state.readNotice].filter(Boolean).map(text=>'<p class="dd-notice" role="status">'+esc(text)+'</p>').join('');
    if(!state.loaded)html+='<p class="dd-empty">Loading Desk tasks… 正在读取任务</p>';
    else if(!selected){
     const cards=active.map(list=>{
@@ -241,17 +241,17 @@
     const completed=(result.completedLists||[]).filter(list=>list.desk&&list.batchComplete);
     const staff=result.staff?.staffName||'';
     const day=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'});
-    changed=manual||!state.loaded||Boolean(state.notice)||staff!==state.staff||day!==state.refreshDay||
+    changed=manual||!state.loaded||Boolean(state.readNotice)||staff!==state.staff||day!==state.refreshDay||
       JSON.stringify([lists,completed])!==JSON.stringify([state.lists,state.completedLists]);
     state.readyUnavailable=false;
-    if(changed){state.lists=lists;state.completedLists=completed;state.staff=staff;state.loaded=true;state.notice='';state.refreshDay=day;}
+    if(changed){state.lists=lists;state.completedLists=completed;state.staff=staff;state.loaded=true;state.readNotice='';state.refreshDay=day;}
    }catch(error){
-    if(generation===state.generation){changed=error.message!==state.notice||!state.readyUnavailable;state.readyUnavailable=true;state.notice=error.message;}
+    if(generation===state.generation){changed=error.message!==state.readNotice||!state.readyUnavailable;state.readyUnavailable=true;state.readNotice=error.message;}
    }finally{if(generation===state.generation){state.reading=false;if(changed&&!busy())render();}}
   }
   function modal(title,body,confirm){
    dialog.setAttribute('aria-label',title);dialog.innerHTML='<header><strong>'+esc(title)+'</strong><button type="button" data-dd-close aria-label="Close">×</button></header><div class="dd-modal-body">'+body+'<p id="dd-error" role="alert"></p></div><footer><button type="button" data-dd-close>Cancel 取消</button><button type="button" id="dd-confirm" class="dd-action">Confirm 确认</button></footer>';
-   dialog.querySelectorAll('[data-dd-close]').forEach(button=>button.onclick=()=>{if(!preparing)dialog.close();});dialog.querySelector('#dd-confirm').onclick=confirm;if(!dialog.open)dialog.showModal();
+   dialog.querySelectorAll('[data-dd-close]').forEach(button=>button.onclick=()=>dialog.close());dialog.querySelector('#dd-confirm').onclick=confirm;if(!dialog.open)dialog.showModal();
   }
   function open(list,line){
    if(state.history||!list||!line||list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false||line.resolution?.resolved||!(line.readyQuantity>0)||pendingFor(list.id,line.taskId))return;
@@ -294,7 +294,16 @@
    preparing=true;state.generation++;state.reading=false;state.notice='Preparing photos 正在处理照片…';render();
    try{
     // Compression bounds each image. Save three at a time through the existing journal.
-    const evidence=[];for(const file of files)evidence.push(await window.warehouseWorkroom.preparePhoto(file));
+    const evidence=[];
+    for(const file of files){
+     let timeout;
+     try{
+      evidence.push(await Promise.race([
+       window.warehouseWorkroom.preparePhoto(file),
+       new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Photo preparation timed out. Choose the photos again. 照片处理超时，请重新选择。')),20000);})
+      ]));
+     }finally{clearTimeout(timeout);}
+    }
     for(let index=0;index<evidence.length;index+=3)state.queue.push({listId:list.id,action:'DESK_PHOTOS',requestId:crypto.randomUUID(),draft:{photos:evidence.slice(index,index+3)},photoProgress:{confirmed:Math.min(index+3,evidence.length),total:evidence.length},packet:null,uncertain:false});
     state.notice='Photos queued 照片正在保存';
    }catch(error){state.notice=error.message;}
@@ -337,18 +346,21 @@
     notify(state.company,saved);
    }catch(error){
     state.notice=error.message;
-    if((error.retryable===false||error.message.includes('Authorized task changed.'))&&command.action!=='DESK_PHOTOS'){
+    if(error.retryable===false&&command.action==='DESK_PHOTOS'){
+     state.queue=state.queue.filter(row=>row.action!=='DESK_PHOTOS'||row.listId!==command.listId);
+     const confirmed=command.photoProgress.confirmed-command.draft.photos.length;
+     state.notice+=' '+confirmed+'/'+command.photoProgress.total+' photos confirmed. Choose the remaining photos again. 已确认的照片会保留，请重新选择尚未保存的照片。';
+    }else if((error.retryable===false||error.message.includes('Authorized task changed.'))&&command.action!=='DESK_PHOTOS'){
      for(const retained of state.queue){retained.error=error.message;state.failed.set(retained.listId+'|'+retained.taskId,retained);}
      state.queue=[];state.notice+=' Input retained. Reopen the affected row after refresh.';
     }else{command.uncertain=true;command.error=error.message;}
    }
    finally{state.running=false;render();if(state.queue.length&&!state.queue[0].uncertain)pump();}
   }
-  dialog.addEventListener('cancel',event=>{if(preparing)event.preventDefault();});
   compactDelivery.addEventListener('change',()=>{if(!busy())render();});
   document.getElementById('company')?.addEventListener('change',event=>{if(state.queue.length||preparing){event.stopImmediatePropagation();event.target.value=state.company;state.notice='Confirm pending saves before changing company.';render();}},true);
   window.addEventListener('beforeunload',event=>{if(state.queue.length||preparing){event.preventDefault();event.returnValue='';}});
-  return {render(container,company){state.container=container;if(company!==state.company){state.company=company;state.lists=[];state.completedLists=[];state.history=false;state.failed.clear();previews.clear();state.selected='';state.loaded=false;state.reading=false;state.generation++;}render();if(!state.loaded&&!state.reading)refresh();},openHistory(){state.history=true;state.selected='';render();refresh(true);},openActive(){state.history=false;state.selected='';render();refresh(true);},refresh:()=>refresh(),isBusy:busy,state};
+  return {render(container,company){state.container=container;if(company!==state.company){state.company=company;state.lists=[];state.completedLists=[];state.history=false;state.failed.clear();previews.clear();state.selected='';state.loaded=false;state.reading=false;state.notice='';state.readNotice='';state.generation++;}render();if(!state.loaded&&!state.reading)refresh();},openHistory(){state.history=true;state.selected='';render();refresh(true);},openActive(){state.history=false;state.selected='';render();refresh(true);},refresh:()=>refresh(),isBusy:busy,state};
  }
 
  function decoratePurchase(){
