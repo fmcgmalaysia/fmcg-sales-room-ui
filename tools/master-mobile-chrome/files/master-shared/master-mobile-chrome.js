@@ -3,7 +3,7 @@
   const header=document.querySelector('header[data-master-workroom-header]');
   const main=document.querySelector('main');
   if(!header||!main||new URLSearchParams(location.search).has('embedded'))return;
-  document.documentElement.dataset.masterMobileChrome='20261129-master-mobile-company-short-name-v1';
+  document.documentElement.dataset.masterMobileChrome='20261129-master-unified-mobile-menu-v1';
   document.body.classList.add('master-mobile-chrome');
   header.setAttribute('data-master-mobile-masthead','');
   header.querySelector(':scope > strong:first-child')?.setAttribute('data-master-mobile-brand','');
@@ -26,7 +26,7 @@
     const css=document.createElement('link');
     css.rel='stylesheet';
     css.dataset.masterMobileStyles='';
-    css.href=new URL('master-mobile-chrome.css?v=20261129-master-mobile-company-name-alignment-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
+    css.href=new URL('master-mobile-chrome.css?v=20261129-master-unified-mobile-menu-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
     document.head.append(css);
   }
 
@@ -60,6 +60,8 @@
   toggle.setAttribute('aria-controls',nav.id);
   document.body.classList.add('touch-menu-ready');
 
+  const company=header.querySelector('select:is(#company,#companySelect)');
+  const companyLabels={NCT:'North Cape Trading Sdn. Bhd.',GHR:'Global HR Sdn. Bhd.'};
   let sourceTitle,sourceCaption,expanded=false,syncPending=false;
   function visibleInView(element) {
     return !element.closest('[hidden]')&&(!element.parentElement||element.parentElement.getClientRects().length>0);
@@ -81,7 +83,7 @@
     heading?.querySelectorAll('.company-tag').forEach(badge=>badge.remove());
     const label=heading?.textContent.trim()||currentEntry?.textContent.trim()||header.querySelector('[data-master-mobile-department]')?.textContent.trim()||'MASTER';
     title.textContent=label.replace(/([a-z0-9])(?=\p{Script=Han})/giu,'$1 ');
-    caption.textContent=nextCaption?.textContent.trim()||'';
+    caption.textContent=company ? (companyLabels[company.value]||nextCaption?.textContent.trim()||'') : companyLabels.NCT;
     caption.hidden=!caption.textContent;
     sourceTitle=setSource(sourceTitle,nextTitle);
     sourceCaption=setSource(sourceCaption,nextCaption);
@@ -125,7 +127,9 @@
     if(expanded&&!nav.contains(event.target))setOpen(false);
   },true);
   media.addEventListener('change',()=>{setOpen(false);scheduleTitle();});
+  company?.addEventListener('change',scheduleTitle);
   const observer=new MutationObserver(scheduleTitle);
+  if(company)observer.observe(company,{subtree:true,childList:true,attributes:true,attributeFilter:['selected','value']});
   for(const element of [main,nav,document.querySelector('#inventoryReport')]){
     if(element)observer.observe(element,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','aria-selected','aria-current']});
   }

@@ -71,6 +71,8 @@ function placeIncomingCompanyCaption(){
   if($('title').textContent!==title)$('title').textContent=title;
  }
  if(compact){
+  const name=company==='GHR'?'Global HR Sdn. Bhd.':'North Cape Trading Sdn. Bhd.';
+  if(caption.textContent!==name)caption.textContent=name;
   if(caption.parentElement!==titleRow)titleRow.insertBefore(caption,$('login').parentElement);
  }else if(caption.parentElement===titleRow){
   titleRow.after(caption);

@@ -8,6 +8,7 @@
  toggle.type='button';
  toggle.className='mobile-menu-toggle';
  nav.id=nav.id||'mobileDepartmentNavigation';
+ nav.dataset.masterMobileNavigation='';
  toggle.setAttribute('aria-controls',nav.id);
  toggle.setAttribute('aria-label','Menu');
  const icon=document.createElement('span');
@@ -23,6 +24,7 @@
   expanded=media.matches&&open;
   header.classList.toggle('mobile-menu-open',expanded);
   document.body.classList.toggle('touch-menu-open',expanded);
+  document.body.classList.toggle('master-mobile-menu-open',expanded);
   toggle.setAttribute('aria-expanded',String(expanded));
   nav.inert=media.matches&&!expanded;
  }
@@ -34,7 +36,7 @@
  toggle.addEventListener('click',()=>{
   if(!expanded){
    const title=slot.closest('.title-row').getBoundingClientRect();
-   nav.style.setProperty('--warehouse-menu-top',Math.ceil(title.bottom+4)+'px');
+   nav.style.setProperty('--master-mobile-menu-top',Math.ceil(title.bottom+4)+'px');
   }
   set(!expanded);
  });

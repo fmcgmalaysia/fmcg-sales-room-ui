@@ -143,9 +143,9 @@
   .warehouse-workroom .title-row:has(> #whCompanyCaption) h1 {
     grid-area: 1 / 2;
     align-self: end;
-    font-size: clamp(15px, 4.5vw, 18px) !important;
-    line-height: 1.22;
-    white-space: nowrap;
+    color: var(--master-text,#203047);
+    font: 800 clamp(15px,4.5vw,18px)/1.22 var(--master-font,"Segoe UI",Arial,sans-serif) !important;
+    overflow-wrap: anywhere;
   }
   .warehouse-workroom .title-row > #whCompanyCaption {
     grid-area: 2 / 2;
@@ -158,22 +158,6 @@
   }
   .warehouse-workroom .title-row:has(> #whCompanyCaption) > div { grid-column: 2; }
   .warehouse-workroom .warehouse-menu-slot { display: inline-flex; flex: 0 0 auto; }
-  .warehouse-workroom .warehouse-menu-slot .mobile-menu-toggle {
-    color: #234768;
-    background: #fff;
-    border-color: #b4cce1;
-  }
-  .warehouse-workroom.touch-menu-open > header + nav[aria-label="Warehouse navigation"] {
-    position: fixed !important;
-    z-index: 50;
-    top: var(--warehouse-menu-top, 110px) !important;
-    inset-inline: 12px auto;
-    width: min(310px,calc(100% - 24px));
-    max-height: min(52dvh,calc(100dvh - var(--warehouse-menu-top,110px) - 10px));
-    grid-template-columns: minmax(0,1fr);
-    border: 1px solid #b4cce1;
-    border-radius: 7px;
-  }
   html body.warehouse-workroom > header[data-master-workroom-header].has-account-menu:has(> .account-menu-trigger) > #staff {
     grid-area: 2 / 4;
     justify-self: center;
