@@ -264,3 +264,14 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
 @media (max-width: 350px) {
   #mobileWorkroomSelectPanel button { font-size: 13px; }
 }
+
+@media (max-width: 700px) {
+  #mobileWorkroomSelectPanel button { padding-block: 7px; }
+  #mobileWorkroomSelectPanel button:not([aria-pressed="true"]) { grid-template-columns: minmax(0, 1fr); }
+  #mobileWorkroomSelectPanel button span {
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}
