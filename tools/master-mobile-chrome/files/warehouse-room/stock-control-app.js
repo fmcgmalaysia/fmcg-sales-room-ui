@@ -65,9 +65,11 @@
     : { search: $('search').value.trim(), filter: $('filter').value };
   const sameCriteria = (first, second) => first?.search === second.search && first.filter === second.filter
     && (first.warehouseStockCategory || '') === (second.warehouseStockCategory || '');
+  const hasCompleteWarehouseStock = () => mobileStock?.matches && data?.warehouseStockGrouping === true
+    && shownCriteria?.warehouseStockCategory === '' && data.offset === 0 && !data.nextCursor && data.items.length === data.total;
   const matchesShownCriteria = () => {
     const current = criteria();
-    return sameCriteria(shownCriteria, current);
+    return hasCompleteWarehouseStock() || sameCriteria(shownCriteria, current);
   };
   function paging() {
     const pageUnavailable = Boolean(pending) || !matchesShownCriteria();
@@ -113,14 +115,15 @@
         else customers.set(order.customerName, (customers.get(order.customerName) || 0) + order.outstandingQuantity);
       }
     }
-    const line = (name, quantity) => '<div class="warehouse-stock-detail-line"><span>' + esc(name) + '</span><b>'
+    const line = (name, quantity, customer = false) => '<div class="warehouse-stock-detail-line"><span>'
+      + (customer ? '<span aria-hidden="true">↳</span> ' : '') + esc(name) + '</span><b>'
       + amount(quantity) + (Number.isSafeInteger(quantity) ? ' <small>CTN</small>' : '') + '</b></div>';
-    const orders = [...customers].map(([name, quantity]) => line(name, quantity)).join('')
+    const orders = [...customers].map(([name, quantity]) => line(name, quantity, true)).join('')
       + (unnamed ? line('Customer pending review 客户待核对', unnamed) : '');
     return '<div class="warehouse-stock-detail">' + (orders
-      ? '<strong>' + (confirmed ? 'For customer orders 客户备货' : 'Order demand 客户需求量') + '</strong>' + orders : '')
+      ? '<strong>' + (confirmed ? 'Customer Reservation 客户备货' : 'Order demand 客户需求量') + '</strong>' + orders : '')
       + (!confirmed && orders ? line('Usable stock reserved 已留可用货', row.reservedUsable) : '')
-      + line('Free stock 可供新订单', row.available)
+      + (row.available !== 0 ? line('Free stock 可供新订单', row.available) : '')
       + (row.isolated !== 0 ? line('On hold 暂停发货', row.isolated) : '')
       + (row.awaitingDisposal > 0 ? line('Awaiting disposal 待处置', row.awaitingDisposal) : '')
       + (row.reviewRequired ? '<small class="unknown">Review Required 待核对</small>' : '')
@@ -128,7 +131,8 @@
   }
 
   function render(appendFrom = 0) {
-    const items = data?.items || [];
+    const items = hasCompleteWarehouseStock() && stockCategory
+      ? data.items.filter(row => row.category === stockCategory) : data?.items || [];
     if (showProductImages) $('stock-image-preview').hidden = true;
     if (categoryControl) {
       categoryControl.hidden = !mobileStock?.matches || data?.warehouseStockGrouping !== true;
@@ -267,6 +271,11 @@
       if (stockCategory === button.dataset.stockCategory) return;
       stockCategory = button.dataset.stockCategory;
       expandedProduct = null;
+      if (hasCompleteWarehouseStock() && !pending && !failedRead) {
+        render();
+        layout();
+        if (Date.now() - lastRead < 60000) return;
+      }
       request();
     };
     mobileStock?.addEventListener('change', () => { stockCategory = ''; if (!dialogOpen()) request(); });
