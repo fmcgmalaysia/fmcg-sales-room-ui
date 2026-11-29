@@ -1,5 +1,5 @@
 {
-  "version": "20261129-warehouse-mobile-receipt-save-v1",
+  "version": "20261129-warehouse-mobile-receipt-save-v2",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -187,8 +187,11 @@
     "master-shared/mobile-workroom-select.js": "9a1a8405c14ada59aa99f2e26b56dbfa101e1aa09f3f639a63d3cb689f165bb6"
   },
   "overlay": {
-    "warehouse-room/index.html": "ce722b6ee157aef60c2d6e12b22eaa9239fac943dcfca827a8094d031d5e5869",
-    "warehouse-room/mobile-incoming.css": "54d3144a5bd898169c7658fe1f810beaa614de9e96eb33ad24f04a8d8f21e36f",
-    "warehouse-room/app.js": "e679377f7a4ea400a47f8fb39bf27027fa1ebfeee2be7f34b8679d80ff4b2d32"
+    "warehouse-room/index.html": "76ddd61d71dd60c77616ba24d54faf22ee60ae704e7f6b9cd6504e24745a7fe9",
+    "warehouse-room/mobile-incoming.css": "e0a2142bfa688211793a7c6d9f8b924ab69f201ce04bef783ba37004c9b86ce3",
+    "warehouse-room/app.js": "e679377f7a4ea400a47f8fb39bf27027fa1ebfeee2be7f34b8679d80ff4b2d32",
+    "master-shared/desk-delivery.js": "9711055892e17672a77f8b1c6334f994b07e5480609902bd9ef35c4639f8ea53",
+    "master-shared/task-chat.js": "ac4f25c5677a84062d916795111e6ec7341d04c7841d4a26bcd8445ecc8f84da",
+    "master-shared/stock-exceptions.js": "6cb511fb3ca6fa12fd5b5232c38c6aec924335cf23be8cc16203d8ebc5692383"
   }
 }

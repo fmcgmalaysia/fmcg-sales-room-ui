@@ -271,7 +271,8 @@
   }
   function openExpiry(list,line){
    if(state.history||list?.awaitingDeskArchive||!line||state.queue.length)return;editing={listId:list.id,taskId:line.taskId,action:'DESK_EXPIRY'};
-   modal('Expiry 有效日期','<label class="dd-expiry-entry">DD / MM / YY<input id="dd-expiry-input" inputmode="numeric" maxlength="8" placeholder="DD/MM/YY" value="'+(line.expiryDate?line.expiryDate.slice(8)+'/'+line.expiryDate.slice(5,7)+'/'+line.expiryDate.slice(2,4):'')+'"></label>',()=>{
+   const draftExpiry=state.failed.get(list.id+'|'+line.taskId)?.draft.expiryDate||line.expiryDate;
+   modal('Expiry 有效日期','<label class="dd-expiry-entry">DD / MM / YY<input id="dd-expiry-input" inputmode="numeric" maxlength="8" placeholder="DD/MM/YY" value="'+(draftExpiry?draftExpiry.slice(8)+'/'+draftExpiry.slice(5,7)+'/'+draftExpiry.slice(2,4):'')+'"></label>',()=>{
     const iso=expiryInputDate(dialog.querySelector('#dd-expiry-input').value);
     if(iso===(line.expiryDate||''))return;
     if(!iso||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso){dialog.querySelector('#dd-error').textContent='Enter a valid DD/MM/YY date.';return;}queue(list,line,{expiryDate:iso});

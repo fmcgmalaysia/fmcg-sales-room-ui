@@ -188,7 +188,7 @@
 }
 
 @media (max-width: 700px) {
-  #receiptSaveFeedback:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  #receiptSaveFeedback span { min-width: 0; overflow-wrap: anywhere; }
-  #reviewReceiptSave { flex: none; min-height: 44px; padding: 0 9px; color: #245688; background: #fff; border: 1px solid #bdcde0; border-radius: 5px; }
+  .warehouse-save-feedback:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .warehouse-save-feedback span { min-width: 0; overflow-wrap: anywhere; }
+  .warehouse-save-feedback button { flex: none; min-height: 44px; padding: 0 9px; color: #245688; background: #fff; border: 1px solid #bdcde0; border-radius: 5px; }
 }
