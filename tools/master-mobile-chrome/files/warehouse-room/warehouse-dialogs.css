@@ -421,3 +421,22 @@
   .receiving-history-qty b { font-size: 15px; }
   .receiving-history-qty small { color: #506783; font-size: 10px; }
 }
+
+
+#entry .receipt-reject-entry:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) auto;
+  align-items: center;
+  justify-content: start;
+  gap: 4px 7px;
+  margin: 7px 0 0;
+  color: #17314f;
+  font-weight: 600;
+}
+#entry .receipt-reject-entry > span { grid-column: 1/-1; }
+#entry .receipt-reject-entry input { box-sizing: border-box; width: 100%; min-width: 0; font-size: 16px; }
+#entry .receipt-reject-entry small { color: #536b84; font-size: 11px; }
+@media (max-width: 700px) {
+  #entry.incoming-receipt .receipt-reject-entry:not([hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
+  #entry.incoming-receipt .receipt-reject-entry input { min-height: 44px; }
+}
