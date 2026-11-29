@@ -191,7 +191,7 @@
     const thumbnailPreview = $('stock-image-preview');
     $('stock-rows').addEventListener('pointermove', event => {
       const image = event.target.closest('.stock-thumbnail');
-      if (event.pointerType !== 'mouse' || !image?.complete || !image.naturalWidth) { thumbnailPreview.hidden = true; return; }
+      if (mobileStock?.matches || event.pointerType !== 'mouse' || !image?.complete || !image.naturalWidth) { thumbnailPreview.hidden = true; return; }
       if (thumbnailPreview.firstElementChild.src !== image.src) thumbnailPreview.firstElementChild.src = image.src;
       thumbnailPreview.hidden = false;
       const { width, height } = thumbnailPreview.getBoundingClientRect();
@@ -201,6 +201,7 @@
       thumbnailPreview.style.top = Math.max(10, top) + 'px';
     });
     $('stock-rows').addEventListener('pointerleave', () => { thumbnailPreview.hidden = true; });
+    mobileStock?.addEventListener('change', () => { thumbnailPreview.hidden = true; });
   }
   $('stock-rows').onclick = event => {
     const button = event.target.closest('[data-key],[data-reserved],[data-stock-row]');

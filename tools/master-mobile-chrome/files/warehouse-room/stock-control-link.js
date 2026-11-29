@@ -10,7 +10,7 @@
       company = selectedCompany; activeRequest = ''; busy = false;
       frame = document.createElement('iframe');
       frame.title = 'Warehouse Stock List 库存清单';
-      frame.src = 'stock-control.html?v=20261129-warehouse-stock-inline-v1&embedded=warehouse&company=' + company;
+      frame.src = 'stock-control.html?v=20261129-warehouse-stock-inline-v2&embedded=warehouse&company=' + company;
       frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
       container.replaceChildren(frame);
     },
