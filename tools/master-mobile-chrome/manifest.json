@@ -1,5 +1,5 @@
 {
-  "version": "20261129-purchase-stop-confirm-v2",
+  "version": "20261129-purchase-sourcing-feedback-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -118,7 +118,7 @@
     "purchase-live/active-order-typography-20261125.css": "40e8762345cdfa3486c81caaa200a865b0d4cfbdff7e1d78527508bc3324f1a6",
     "purchase-live/active-orders.css": "c7cb3aa95904d71897a01abfde1afc1cb3f4843881e366b0f9870f32d1ce235f",
     "purchase-live/app-20261124-receipt-compact-v1.js": "fe6dbf84cb347775e82c50ea8204289f30476c617b0324ad59e0d89626d9640b",
-    "purchase-live/app-20261125-dashboard-handle.js": "a46f6317875cf09838149a668192e74f63335d09e9ab31fc8a5ddb4da3543cd0",
+    "purchase-live/app-20261125-dashboard-handle.js": "edf44c54df73b90c9a26d1b24934b26e2c13c5686ef1d7896162036d64937894",
     "purchase-live/app-20261125-sourcing-handoff.js": "526edab623cc301c2bf460ede16ece32f97723ebb3fa0ec02a60333078924055",
     "purchase-live/app.js": "b6f253e626a81c45d7997e7df339af88ea1d112ba02e6640c8879d6dc6007d20",
     "purchase-live/customer-allocation-plan.js": "15b5655a11b1e61a3d060b161655216d1ac30bdddb4c80edbccd40550be3552e",
@@ -127,7 +127,7 @@
     "purchase-live/dashboard.js": "7f58f63a3732eccc123c23781a2bbc2a7d1b5f72138d1e11e4255a72c49a375b",
     "purchase-live/display-rows.js": "f5b5b55be7da454f42d0160febfdb4e000560d05ef55930ca10b1838f568f06e",
     "purchase-live/header.css": "22482d3cd3bc7a1a5310f54dce0213aec6ac517b7a4fddc0a204f1ab15d46fb8",
-    "purchase-live/index-20261124-split-surplus.html": "ce86b4f0b42391d4b96cd074b2ba4928ca37a6d29e400402324125fc783b9e6e",
+    "purchase-live/index-20261124-split-surplus.html": "56542546930e5efdce87088f2f18b4bb489e1523abd33c42d3d9b792cb4d24d7",
     "purchase-live/index.html": "40d8475f0f24d9ddd4b87441328a7c55a20b5473f17b8a5d316b6a21e42f942b",
     "purchase-live/purchase-typography-20261125.css": "25725192d3fa4490c6437210799d7f833351a50be1122e3c476d5e2f1958cc8d",
     "purchase-live/receipt-compact.css": "5af9c0580dff8bf8fcd74f88d57a3868a802ee67f62232ecc9d26a1a69a97dcf",
@@ -142,7 +142,7 @@
     "purchase-live/task-grid.js": "8012fbc2a0266804dab32a38855160a703ea6ab1faf36deaa625b0cb0587e57d",
     "purchase-live/task-info-20261124-receipt-compact-v1.js": "d8d203e6feaf01900891133d48ebb55bfab21361bd0750d9db42a827079e6de9",
     "purchase-live/task-info.js": "3dfb1aa3b2251935e2f1aa8022e8df68c4ff152ec2b094bc2ff6883a47a7e185",
-    "purchase-live/workflow-closeout-20261125.css": "c291ac3cf8369c6bb162cf1d4db9865864f732131876c981871f591e2fbdccec",
+    "purchase-live/workflow-closeout-20261125.css": "f45067f338619db5e8c1ed746e497c5ad11ef3a00659cee761f457d80e85f6e3",
     "sales-room-20261123-mobile-buyer-entry.html": "91956bcbfb022e49e828c9f64f8d4d04f970e26419ae80f970a4976a9a2bda9e",
     "sales-room-20261123-workspace-entry.html": "41e64290eb51b69a0e11063d4a1b3cfedb8ff4b5037fa90920cade6a3d011771",
     "sales-room-20261124-company-switch.html": "acdf1c9bb4ece4b84f4208ee2b1e17a71c7ee63e715cfeb047d9e00154b47b17",
@@ -155,10 +155,10 @@
     "support-room/draft.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/index.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
-    "support-room/workroom-20261125-sourcing-handoff.js": "06482b61fa52617c0ab891a782e406bff196fd88a747d123dcfaab1c94a34bd7",
+    "support-room/workroom-20261125-sourcing-handoff.js": "e56c1b16fd5c533f49e4914b1d142be7b8db8e953f18fb6e1652a3ba1e104dca",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
     "support-room/workroom.css": "4a79fa824c8c55f752580cbd0351c44f90a8f04970ed82851f23bbcdc46a7205",
-    "support-room/workroom.html": "019cd26c4864406b69ad30e2c2b625f02a23e14ea6c3772f62b80f9ed5e66906",
+    "support-room/workroom.html": "6da8694ee65bf9ab01554c547b5584b433c9344ee36299c86ec3a8cfae9501c6",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
     "warehouse-room/app.js": "e679377f7a4ea400a47f8fb39bf27027fa1ebfeee2be7f34b8679d80ff4b2d32",
@@ -187,10 +187,11 @@
     "master-shared/mobile-workroom-select.js": "9a1a8405c14ada59aa99f2e26b56dbfa101e1aa09f3f639a63d3cb689f165bb6"
   },
   "overlay": {
-    "purchase-live/index-20261124-split-surplus.html": "56542546930e5efdce87088f2f18b4bb489e1523abd33c42d3d9b792cb4d24d7",
-    "support-room/workroom.html": "6da8694ee65bf9ab01554c547b5584b433c9344ee36299c86ec3a8cfae9501c6",
-    "purchase-live/app-20261125-dashboard-handle.js": "edf44c54df73b90c9a26d1b24934b26e2c13c5686ef1d7896162036d64937894",
-    "purchase-live/workflow-closeout-20261125.css": "f45067f338619db5e8c1ed746e497c5ad11ef3a00659cee761f457d80e85f6e3",
-    "support-room/workroom-20261125-sourcing-handoff.js": "e56c1b16fd5c533f49e4914b1d142be7b8db8e953f18fb6e1652a3ba1e104dca"
+    "purchase-live/index-20261124-split-surplus.html": "5be4519ef8fb27843e3200a205d0581cc38450be06287644a34003d91349d8c5",
+    "support-room/workroom.html": "6a6af5eb06e4ffb0282d4c44938e0f6a9fe1035322ab66faf0921fe3f7ef1c2b",
+    "purchase-live/app-20261125-dashboard-handle.js": "484af24031b41625dd19346393798b7b0c28555ebfe2c1758b91f679996647ec",
+    "purchase-live/workflow-closeout-20261125.css": "f66fffe7c3f44ec38b0522de1814ba993903968da43977b8de22596c4ccef0b4",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "fc71eece4357dd34a5a9974e716ab1839ad9b9b05b65031fd67dd4c9a2beeb33",
+    "support-room/workroom-20261125-sourcing-handoff.js": "8ddd447cbd94dda8dc3909b2e250219f2776654b7161440ffb318737d6fb85b2"
   }
 }

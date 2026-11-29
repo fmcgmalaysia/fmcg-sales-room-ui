@@ -88,13 +88,27 @@
     for(const edit of completed?.input?.edits||[]){const draft=drafts.get(edit.taskId);if(draft&&draft.version===edit.version&&JSON.stringify(draft.changes)===JSON.stringify(edit.changes))drafts.delete(edit.taskId);}
     if(completed?.input?.customerId===sequenceCustomerId&&JSON.stringify(completed.input.taskIds)===JSON.stringify(sequenceDraft)){sequenceDraft=null;sequenceVersions=null;sequenceCustomerId='';displaySequenceDraft=null;displayOrderVersion=null;selectedDisplayRows.clear();}
     const keepSupplier=!allocationHandled&&retainConfirmedSupplierForm(completed,result,ownsDialog,stillAtOrigin);
-    savePending=null;saveAttemptCount=null;saveOrigin=null;saveDialog=null;saveInFlight=false;saveCheckPending=false;saveIssue='';if(!unchanged)poData=null;cacheDraft();paintSaveTracker();document.querySelector('#companySelect').disabled=false;if(keepSupplier){saveButtonState(false);updateSupplierSaveButton();}else if(ownsDialog&&!allocationHandled)modal.close();if(unchanged){showStatus('No changes to save 没有变更');return;}request(true,true,false,completed);if(completed?.type==='PURCHASE_ORDER_SAVE_REQUEST'&&completed.input?.action==='REQUEST_PAYMENT')showStatus('Submitted to Account 已提交财务。正在更新申请状态…');else if(!allocationHandled){const detail=completed?.operation==='PO'?completed.input?.poNumber:completed?.input?.action==='DOCUMENT'?completed.input?.number:'';showStatus(operationFeedback(completed)[1]+(detail?' · '+detail:'')+' · Updating records 正在更新资料…');status.classList.add('complete');}}
+    const sourcingSaved=isSourcingHandoff(completed);
+    const confirm=ownsDialog&&modal.open&&sourcingSaved?document.querySelector('#saveSourcingHandoff'):null;
+    if(confirm){
+      const feedback=document.querySelector('#sourcingFeedback');
+      feedback.hidden=false;
+      feedback.textContent='Support Department has been notified.';
+      confirm.id='closeModal';
+      confirm.textContent='Done';
+      confirm.disabled=false;
+      document.querySelector('.dialogfoot .actions > #closeModal:first-child')?.remove();
+      confirm.focus();
+    }
+    savePending=null;saveAttemptCount=null;saveOrigin=null;saveDialog=null;saveInFlight=false;saveCheckPending=false;saveIssue='';if(!unchanged)poData=null;cacheDraft();paintSaveTracker();document.querySelector('#companySelect').disabled=false;if(keepSupplier){saveButtonState(false);updateSupplierSaveButton();}else if(ownsDialog&&!allocationHandled&&!confirm)modal.close();if(unchanged){showStatus('No changes to save 没有变更');return;}request(true,true,false,completed);if(sourcingSaved){showStatus('Support Department has been notified.');status.classList.add('complete');}else if(completed?.type==='PURCHASE_ORDER_SAVE_REQUEST'&&completed.input?.action==='REQUEST_PAYMENT')showStatus('Submitted to Account 已提交财务。正在更新申请状态…');else if(!allocationHandled){const detail=completed?.operation==='PO'?completed.input?.poNumber:completed?.input?.action==='DOCUMENT'?completed.input?.number:'';showStatus(operationFeedback(completed)[1]+(detail?' · '+detail:'')+' · Updating records 正在更新资料…');status.classList.add('complete');}}
   function restoreDraft(){if(restoredDraft||typeof sessionStorage==='undefined')return;restoredDraft=true;try{const cached=JSON.parse(sessionStorage.getItem(draftKey)||'null');if(!cached)return;if(typeof cached.customerId==='string')customerId=cached.customerId;if(Array.isArray(cached.drafts))for(const [id,item]of cached.drafts)if(item?.version&&item.changes)drafts.set(id,item);if(Array.isArray(cached.sequenceDraft)){sequenceDraft=cached.sequenceDraft;sequenceVersions=cached.sequenceVersions;sequenceCustomerId=cached.sequenceCustomerId||cached.customerId||'';displaySequenceDraft=Array.isArray(cached.displaySequenceDraft)?cached.displaySequenceDraft:null;displayOrderVersion=cached.displayOrderVersion||null;}if(cached.savePending?.company===company&&cached.savePending.requestId){savePending=cached.savePending;saveAttemptCount=Number.isSafeInteger(cached.saveAttemptCount)&&cached.saveAttemptCount>0?cached.saveAttemptCount:2;saveIssue=typeof cached.saveIssue==='string'?cached.saveIssue:'';saveOrigin=cached.saveOrigin||{view:customerId?'room':'dashboard',customerId,activeCustomer:''};}if(customerId)view='room';if(displaySequenceDraft){view='active';activeCustomer=sequenceCustomerId;customerId=sequenceCustomerId;}allocationUi()?.restore(cached.supplierAllocation);if(savePending){document.querySelector('#companySelect').disabled=true;const current=savePending;if(isSupplierSave(current)){current.saveMemberId??=data.staff.memberId;supplierEditor(current.supplierId,current);saveDialog={content:document.querySelector('#dialogContent'),className:modal.className,dialogContext,supplierContext};freezeDialog(true);checkSupplierSave(current);return;}saveIssue='';checkSaveReceipt(current);}}catch{showStatus('草稿无法恢复，请核对 Master 的实际记录后再编辑。',true);}}
   function readOperation(type,args={}){const requestId=crypto.randomUUID();return new Promise((resolve,reject)=>{reads.set(requestId,{resolve,reject});window.parent.postMessage({type,requestId,company,...args},'*');setTimeout(()=>{if(reads.has(requestId)){reads.delete(requestId);reject(Error('读取超时，请重试。'));}},30000);});}
   window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
   function freezeDialog(frozen){if(saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
-  function saveButtonState(busy){for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent='Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
+  function saveButtonState(busy){for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
+  const isSourcingHandoff=current=>current?.operation==='QUANTITY_CASE'&&!!current.input?.sourcingReason;
   function operationFeedback(current){
+    if(isSourcingHandoff(current))return ['Notifying Support…','Support Department has been notified.'];
     const action=current?.input?.action||current?.operation||current?.type;
     return ({DOCUMENT:['Uploading document 正在上传文件','Document uploaded 文件已上传'],DELETE_DOCUMENT:['Deleting document 正在删除文件','Document deleted 文件已删除'],CHASE:['Sending reminder 正在提交催款','Reminder sent 催款已提交'],TERM:['Saving payment term 正在保存账期','Payment term saved 账期已保存'],PO:['Creating P.O. 正在建立采购单','P.O. created 采购单已建立'],PURCHASE_SUPPLIER_SAVE_REQUEST:['Saving supplier 正在保存供应商资料','Supplier saved 供应商资料已保存']})[action]||['Saving changes 正在保存修改','Changes saved 修改已保存'];
   }
@@ -311,7 +325,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     if(costRetry){const outcome=data.tasks.find(row=>row.id===costRetry.taskId)?.history.find(event=>event.action==='COST_RETRY_RESULT'&&event.requestId===costRetry.requestId)?.retryOutcome;
       if(outcome){costRetry=null;document.querySelector('#companySelect').disabled=false;modal.close();}
     }
-    showStatus(result.customerNamesError||''); document.querySelector('nav .demo').textContent='Master CMS · '+time(result.fetchedAt); if(!preserveEditing)render();window.DeskDelivery?.setPurchase(data);allocationUi()?.receivedWorkspace();if(completedSave)recordSaveTiming(completedSave,'READBACK');if(reopenSourcesTaskId){const id=reopenSourcesTaskId;reopenSourcesTaskId=null;if(data.tasks.some(row=>row.id===id))sourceEditor(id);}if(reopenShortfallAllocation){const id=reopenShortfallAllocation;reopenShortfallAllocation=null;const task=data.tasks.find(row=>row.id===id);if(!modal.open&&task?.customerShortfall?.toArrange>0)allocationUi()?.open(id,'WHOLE',false,true);}if(quiet&&!bundledOrders&&(window.masterTaskSignals||['po','pohistory','payments'].includes(view)))loadPurchaseOrders();if(reviewAfterRefresh){reviewAfterRefresh=false;reviewDraft();}
+    showStatus(result.customerNamesError||(isSourcingHandoff(completedSave)?'Support Department has been notified.':'')); document.querySelector('nav .demo').textContent='Master CMS · '+time(result.fetchedAt); if(!preserveEditing||(isSourcingHandoff(completedSave)&&document.querySelector('#sourcingFeedback:not([hidden])')))render();window.DeskDelivery?.setPurchase(data);allocationUi()?.receivedWorkspace();if(completedSave)recordSaveTiming(completedSave,'READBACK');if(reopenSourcesTaskId){const id=reopenSourcesTaskId;reopenSourcesTaskId=null;if(data.tasks.some(row=>row.id===id))sourceEditor(id);}if(reopenShortfallAllocation){const id=reopenShortfallAllocation;reopenShortfallAllocation=null;const task=data.tasks.find(row=>row.id===id);if(!modal.open&&task?.customerShortfall?.toArrange>0)allocationUi()?.open(id,'WHOLE',false,true);}if(quiet&&!bundledOrders&&(window.masterTaskSignals||['po','pohistory','payments'].includes(view)))loadPurchaseOrders();if(reviewAfterRefresh){reviewAfterRefresh=false;reviewDraft();}
   });
   window.addEventListener('message', event => { if(event.source !== window.parent || event.data?.type !== 'PURCHASE_LOGIN_RESULT') return;
     if(event.data.ok) request(); else showStatus(event.data.error || 'Login was not completed.', true); });
@@ -591,27 +605,49 @@ const stages=[
             <div><dt>Already covered</dt><dd>${covered} CTN</dd></div>
             <div><dt>Stop sourcing</dt><dd>${remaining} CTN</dd></div>
           </dl>
-          <label for="caseSourcingReason">Reason for Support</label>
-          <select id="caseSourcingReason" required>
-            <option value="">Select a reason</option>
-            <option value="SUPPLIER_UNABLE">Supplier unable to fulfill</option>
-            <option value="COST_LOSS">Purchase cost would result in a loss</option>
-            <option value="SHORT_SHELF_LIFE">Shelf life too short</option>
-            <option value="OTHER">Other</option>
-          </select>
+          <strong id="sourcingReasonLabel">Reason for Support</strong>
+          <input type="hidden" id="caseSourcingReason">
+          <details id="sourcingReasonPicker">
+            <summary id="sourcingReasonChoice" aria-labelledby="sourcingReasonLabel sourcingReasonChoice">Select a reason</summary>
+            <div role="group" aria-labelledby="sourcingReasonLabel">
+              <button type="button" data-sourcing-reason="SUPPLIER_UNABLE">Supplier unable to fulfill</button>
+              <button type="button" data-sourcing-reason="COST_LOSS">Purchase cost would result in a loss</button>
+              <button type="button" data-sourcing-reason="SHORT_SHELF_LIFE">Shelf life too short</button>
+              <button type="button" data-sourcing-reason="OTHER">Other</button>
+            </div>
+          </details>
           <div id="caseSourcingOther" hidden>
             <label for="caseSourcingDetails">Describe the reason</label>
             <textarea id="caseSourcingDetails" rows="2" maxlength="1993"></textarea>
           </div>
+          <p id="sourcingFeedback" role="status" hidden></p>
         </div>`,
-        `<button class="btn stop-sourcing-action" id="saveSourcingHandoff">Send to Support</button>`,'task');
+        '<button class="btn primary" id="saveSourcingHandoff" disabled>Confirm</button>','task');
       const choice=document.querySelector('#caseSourcingReason'),other=document.querySelector('#caseSourcingOther');
-      choice.addEventListener('change',()=>{
+      const picker=document.querySelector('#sourcingReasonPicker'),summary=picker.querySelector('summary');
+      const details=other.querySelector('textarea'),confirm=document.querySelector('#saveSourcingHandoff');
+      const updateConfirm=()=>{confirm.disabled=!!savePending||!choice.value||(choice.value==='OTHER'&&!details.value.trim());};
+      picker.addEventListener('click',event=>{
+        if(savePending||confirm.id==='closeModal'){event.preventDefault();return;}
+        const option=event.target.closest('[data-sourcing-reason]');
+        if(!option)return;
+        choice.value=option.dataset.sourcingReason;
+        summary.textContent=option.textContent;
+        picker.open=false;
+        summary.focus();
         const explain=choice.value==='OTHER';
         other.hidden=!explain;
-        other.querySelector('textarea').required=explain;
+        details.required=explain;
         document.querySelector('#dialogError').textContent='';
+        updateConfirm();
       });
+      picker.addEventListener('keydown',event=>{
+        if(event.key!=='Escape'||!picker.open)return;
+        event.preventDefault();
+        picker.open=false;
+        summary.focus();
+      });
+      details.addEventListener('input',updateConfirm);
       return;
     }
     formDialog(financial?'Receiving Issue':'Unplaced Qty',row.po,
@@ -1203,7 +1239,7 @@ const stages=[
       const row=data.tasks.find(row=>row.id===dialogContext.taskId),item=row?.quantityCases.find(item=>item.id===dialogContext.caseId);
       const choice=document.querySelector('#caseSourcingReason'),details=document.querySelector('#caseSourcingDetails'),error=document.querySelector('#dialogError');
       const sourcingReason=choice.value,reason=sourcingReason==='OTHER'?details.value.trim():'';
-      if(!sourcingReason){error.textContent='Select a reason for Support.';choice.focus();return;}
+      if(!sourcingReason){error.textContent='Select a reason for Support.';document.querySelector('#sourcingReasonChoice').focus();return;}
       if(sourcingReason==='OTHER'&&!reason){error.textContent='Describe the reason for Support.';details.focus();return;}
       if(!canHandOffSourcing(row,item)){error.textContent='Coverage changed. Close and reopen this case.';return;}
       return mutate('PURCHASE_SAVE_REQUEST',{operation:'QUANTITY_CASE',input:{

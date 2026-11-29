@@ -95,9 +95,13 @@
 
 #modal .btn.stop-sourcing-action {
   gap: 6px;
+  padding-inline: 11px;
+  border: 1px solid #376592;
+  border-radius: 5px;
   background: #fff;
-  border-color: #b8cce0;
-  color: #203047;
+  color: #194b78;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 #modal .btn.stop-sourcing-action::before {
@@ -108,7 +112,8 @@
 }
 
 #modal .btn.stop-sourcing-action:not(:disabled):is(:hover,:focus-visible) {
-  border-color: #cf9d31;
+  background: #eaf3fb;
+  border-color: #276099;
 }
 
 /* Purchase dialogs share chrome, while their tables and forms retain their own layout. */
@@ -173,6 +178,53 @@ body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > footer {
   min-width: 0;
 }
 #modal .stop-sourcing-confirmation textarea { resize: vertical; }
+#sourcingReasonLabel { margin-top: 4px; }
+#sourcingReasonPicker {
+  border: 1px solid #a9c0d5;
+  border-radius: 5px;
+  background: #fff;
+}
+#sourcingReasonPicker summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px 12px;
+  list-style: none;
+}
+#sourcingReasonPicker summary::-webkit-details-marker { display: none; }
+#sourcingReasonPicker summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: solid #376592;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-2px);
+}
+#sourcingReasonPicker[open] summary::after { transform: rotate(225deg); }
+#sourcingReasonPicker [role="group"] { display: grid; padding: 0 4px 4px; }
+#sourcingReasonPicker [data-sourcing-reason] {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+#sourcingReasonPicker [data-sourcing-reason]:is(:hover,:focus-visible) { background: #ecf4fc; }
+#modal #sourcingFeedback { padding: 8px 10px; border-radius: 5px; background: #eaf3fb; color: #164c79; }
+#modal.supplier-allocation-dialog .allocation-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
+#modal .allocation-scroll-hint { display: none; }
 @media (max-width: 600px) {
   #modal .stop-sourcing-confirmation :is(select,textarea) { font-size: 16px; }
+  #sourcingReasonPicker :is(summary,[data-sourcing-reason]) { min-height: 40px; }
+  #modal.supplier-allocation-dialog .allocation-product { display: grid; grid-template-columns: auto minmax(0,1fr); }
+  #modal.supplier-allocation-dialog .allocation-product:not(:has(img)) { grid-template-columns: minmax(0,1fr); }
+  #modal.supplier-allocation-dialog .allocation-product-title strong { white-space: normal; overflow-wrap: anywhere; }
+  #modal.supplier-allocation-dialog .allocation-product>div:last-child { grid-column: 1/-1; justify-content: flex-end; }
+  #modal .allocation-scroll-hint { display: block; margin: 4px 0; color: #425c74; }
 }
