@@ -20,7 +20,8 @@ function incomingMobile(rows) {
  if (!rows.length) return '<p class="incoming-mobile-empty">No tasks 暂无任务</p>';
  return '<ul class="incoming-mobile-list" aria-label="Incoming purchase orders">'+rows.map((row,index)=>{
   const [tone,documentStatus]=incomingDocumentStatus(row.documentState);
-  const partial=row.status==='PARTIAL';
+  const partial=row.status!=='COMPLETE'&&(row.status==='PARTIAL'||
+    (row.lines.some(line=>line.accepted>0)&&row.lines.some(line=>line.remaining>0)));
   const receiptBadge=partial?'<span class="incoming-do incomplete">Incomplete</span>':'';
   const documentBadge=partial&&row.documentState==='MISSING'?'':'<span class="incoming-do '+tone+'">'+esc(documentStatus)+'</span>';
   const last=row.history.findLast(event=>event.lines.some(line=>line.kind!=='CORRECTION'&&(line.accepted>line.beforeAccepted||line.rejected>line.beforeRejected)));
