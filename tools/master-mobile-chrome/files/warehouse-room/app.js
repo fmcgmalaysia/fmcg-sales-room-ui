@@ -185,7 +185,6 @@ function openEntry(id){const order=rows.find(row=>row.id===id);if(!order||pendin
  const [documentTone,documentLabel]=window.warehouseWorkroom?.incomingDocumentStatus(selected.documentState)||['gray','DO Status Unavailable'];
  $('entryDo').className='incoming-do '+documentTone;
  $('entryDo').textContent=documentLabel;
- $('entryReview').dataset.whReview=selected.id;
  setReceiptReview(false);
  receiptPhotos.clear();
  renderReceiptRows();

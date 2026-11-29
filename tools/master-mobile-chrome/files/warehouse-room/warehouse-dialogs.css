@@ -90,7 +90,21 @@
   font-size: 18px;
   line-height: 1.2;
 }
-.warehouse-workroom #entry .incoming-entry-meta { min-height: 34px; }
+
+.warehouse-workroom #entry > .dialog-header > div:has(#entrySupplier) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.warehouse-workroom #entry #entryPo,
+.warehouse-workroom #warehouseAction:has(.warehouse-po-items) > .dialog-header h2 {
+  margin: 0;
+  color: var(--warehouse-dialog-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
 .warehouse-workroom #entry #entryReview {
   display: inline-flex;
   align-items: center;
@@ -258,12 +272,9 @@
   }
   .warehouse-workroom #entry.incoming-receipt #entrySupplier:focus { outline: none; }
   .warehouse-workroom #entry.incoming-receipt .incoming-entry-meta { gap: 1px 6px; }
-  .warehouse-workroom #entry.incoming-receipt.warehouse-receipt-readonly #entryLines,
-  .warehouse-workroom #entry.incoming-receipt.warehouse-receipt-multiple #entryLines {
-    border: 1px solid #d5e2ed;
-    border-top: 0;
-    border-radius: 0 0 7px 7px;
-    overflow: hidden;
+  .warehouse-workroom #entry.incoming-receipt {
+    --receipt-list-inset: 4px;
+    --receipt-list-chevron: 19px;
   }
   .warehouse-workroom #entry.incoming-receipt:is(.warehouse-receipt-readonly,.warehouse-receipt-multiple) .warehouse-receipt-list-head {
     position: sticky;
@@ -273,15 +284,26 @@
     grid-template-columns: minmax(0,1fr) auto;
     gap: 7px;
     align-items: center;
-    min-height: 31px;
-    padding: 0 9px;
-    border: 1px solid #d5e2ed;
-    border-radius: 7px 7px 0 0;
+    min-height: 28px;
+    padding-inline: var(--receipt-list-inset);
+    border-bottom: 1px solid #d5e2ed;
     background: #edf3f8;
     color: #475f77;
     font-size: 10px;
   }
-  .warehouse-workroom #entry.incoming-receipt:not(.warehouse-receipt-readonly) .warehouse-receipt-list-head { padding-inline-end: 28px; }
+  .warehouse-workroom #entry.incoming-receipt:not(.warehouse-receipt-readonly) .warehouse-receipt-list-head {
+    padding-inline-end: calc(var(--receipt-list-inset) + var(--receipt-list-chevron));
+  }
+  .warehouse-workroom #entry.incoming-receipt:not(.warehouse-receipt-multiple,.warehouse-receipt-readonly) .receive-line {
+    margin-inline: 0;
+    padding-inline: var(--receipt-list-inset);
+    border: 0;
+    border-radius: 0;
+  }
+  .warehouse-stock-list :is(#source-dialog,#reservation-dialog) .frame {
+    border: 0;
+    border-radius: 0;
+  }
   .warehouse-workroom #entry.incoming-receipt .warehouse-receipt-list-head > span:last-child {
     display: grid;
     grid-template-columns: repeat(3,44px);
@@ -291,7 +313,7 @@
   .warehouse-workroom #entry.incoming-receipt .warehouse-receipt-list-head b { font-weight: 650; }
   .warehouse-workroom #entry.incoming-receipt:is(.warehouse-receipt-readonly,.warehouse-receipt-multiple) .receive-line {
     margin: 0;
-    padding: 0 8px;
+    padding: 0 var(--receipt-list-inset);
     border: 0;
     border-bottom: 1px solid #d5e2ed;
     border-radius: 0;
