@@ -81,6 +81,27 @@ function quoteFixture(initial){
   return {operate,calls,setStaff:staff=>current=staff};
 }
 
+test('quotation assistance can be given and revoked per customer independently of ownership', async () => {
+  const helper = { ...kavi, staffAccess: p.normalizeStaffAccess({
+    ...kavi.staffAccess, quotationCustomerIds: ['CUS-YEOYO','CUS-YEOYO']
+  }) };
+  const f = quoteFixture(helper);
+  assert.deepEqual(Array.from((await f.operate('customers')).customers, c => c.customerId), ['CUS-YEOYO']);
+  assert(projectLtposWorkspaces(helper).workspaceIds.includes('sales-management'));
+  assert.equal(p.canQuoteManagedCustomer(helper, { customerId:'CUS-OTHER', assignedStaffId:helper.title }), false);
+  assert.equal(p.canUseSalesManagementReport(helper, yeoyo.title, 'NCT'), false);
+  assert.deepEqual(p.projectFmcgStaffScope(helper), p.projectFmcgStaffScope(kavi));
+  for (const action of ['quotes','cost','draft','publish']) {
+    assert.equal((await f.operate(action, 'CUS-LIM')).accessDenied, true);
+    assert.notEqual((await f.operate(action, 'CUS-YEOYO')).accessDenied, true);
+  }
+  f.setStaff({ ...helper, staffStatus:'DISABLED' });
+  assert.equal((await f.operate('publish','CUS-YEOYO')).accessDenied, true);
+  f.setStaff(kavi);
+  assert.equal((await f.operate('draft','CUS-YEOYO')).accessDenied, true);
+  assert.equal((await f.operate('publish','CUS-YEOYO')).accessDenied, true);
+});
+
 test('quote dropdown and every internal quotation action enforce current authoritative ownership',async()=>{
   for(const [staff,id]of [[lim,'CUS-LIM'],[yeoyo,'CUS-YEOYO']]) {
     const f=quoteFixture(staff),list=await f.operate('customers');

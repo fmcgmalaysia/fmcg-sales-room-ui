@@ -80,7 +80,7 @@ function managedStaffFields(row) {
   const sortedEntries = record => Object.entries(record).sort(([left], [right]) => left.localeCompare(right));
   return JSON.stringify([name, email, status, row.description, [...access.companyIds].sort(),
     sortedEntries(access.departmentAccess), sortedEntries(access.customerAccess), access.supportViewAll,
-    access.salesRoom, access.salesFunction, access.customerWork, access.quotationAccess, access.performanceAccess]);
+    access.salesRoom, access.salesFunction, access.customerWork, access.quotationAccess, access.performanceAccess, access.quotationCustomerIds ?? []]);
 }
 
 export const getManagedCustomerDirectory = webMethod(Permissions.SiteMember, async () => {

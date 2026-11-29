@@ -41,7 +41,7 @@ export function requireStaffManager(member, rows) {
 
 export function normalizeStaffAccess(input = {}) {
   if (!record(input)) throw Error('Invalid staff permissions.');
-  const fields = new Set(['departmentAccess', 'companyIds', 'customerAccess', 'supportViewAll', 'salesRoom', 'salesFunction', 'customerWork', 'quotationAccess', 'performanceAccess']);
+  const fields = new Set(['departmentAccess', 'companyIds', 'customerAccess', 'supportViewAll', 'salesRoom', 'salesFunction', 'customerWork', 'quotationAccess', 'performanceAccess', 'quotationCustomerIds']);
   if (Object.keys(input).some(key => !fields.has(key))) throw Error('Unknown staff permission.');
   if (!record(input.departmentAccess ?? {}) || !record(input.customerAccess ?? {})) throw Error('Invalid access scope.');
   const departmentAccess = {};
@@ -52,6 +52,9 @@ export function normalizeStaffAccess(input = {}) {
   if (input.supportViewAll !== undefined && typeof input.supportViewAll !== 'boolean') throw Error('Invalid Support view scope.');
   if (input.supportViewAll === true && !departmentAccess.SUPPORT) throw Error('Support department permission is required.');
   if (input.performanceAccess !== undefined && input.performanceAccess !== '' && input.performanceAccess !== 'VIEW') throw Error('Invalid performance permission.');
+  const quotationCustomerIds = input.quotationCustomerIds === undefined ? [] : input.quotationCustomerIds;
+  if (!Array.isArray(quotationCustomerIds) || quotationCustomerIds.some(id =>
+    typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(id))) throw Error('Invalid quotation customer.');
   const companyIds = input.companyIds ?? [];
   if (!Array.isArray(companyIds) || companyIds.some(id => !companies.has(id))) throw Error('Invalid company permission.');
   const salesRoom = input.salesRoom ?? '';
@@ -74,6 +77,7 @@ export function normalizeStaffAccess(input = {}) {
     salesRoom,
     salesFunction,
     customerWork: normalizeCustomerWork(input.customerWork, {salesRoom, salesFunction}),
+    ...(quotationCustomerIds.length ? { quotationCustomerIds: [...new Set(quotationCustomerIds)].sort() } : {}),
     quotationAccess: normalizeQuotationAccess(input.quotationAccess, departmentAccess, salesFunction),
     performanceAccess: input.performanceAccess ?? ''
   };
@@ -128,12 +132,15 @@ export function canCreateManagedCustomer(staff) {
 export function canEnterQuotations(staff) {
   const scope = normalizeStaffAccess(staff?.staffAccess ?? {});
   return upper(staff?.staffStatus) === 'ACTIVE' &&
-    (upper(staff.role) === 'SUPER ADMIN' || scope.quotationAccess === 'EDIT' || scope.performanceAccess === 'VIEW');
+    (upper(staff.role) === 'SUPER ADMIN' || scope.quotationAccess === 'EDIT' || scope.performanceAccess === 'VIEW' || Boolean(scope.quotationCustomerIds?.length));
 }
 
 export function canQuoteManagedCustomer(staff, customer) {
   if (!canEnterQuotations(staff) || !text(customer?.customerId)) return false;
   if (upper(staff.role) === 'SUPER ADMIN') return true;
+  const scope = normalizeStaffAccess(staff.staffAccess ?? {});
+  if (scope.quotationCustomerIds?.includes(customer.customerId)) return true;
+  if (scope.quotationAccess !== 'EDIT' && scope.performanceAccess !== 'VIEW') return false;
   return Boolean(text(customer.assignedStaffId) && upper(customer.assignedStaffId) === upper(staff.title));
 }
 
@@ -231,7 +238,8 @@ export function prepareStaffUpdate(input, rows, actorStaffId) {
     throw Error('Administrator identity cannot be changed here.');
   }
   if (input.revision !== staffManagementRevision(row)) throw Error('Employee details changed. Reopen the employee before saving.');
-  if ((own(row.staffAccess, 'customerWork') && !own(input.access, 'customerWork')) ||
+  if ((own(row.staffAccess, 'quotationCustomerIds') && !own(input.access, 'quotationCustomerIds')) ||
+      (own(row.staffAccess, 'customerWork') && !own(input.access, 'customerWork')) ||
       (own(row.staffAccess, 'quotationAccess') && !own(input.access, 'quotationAccess')) ||
       (own(row.staffAccess, 'performanceAccess') && !own(input.access, 'performanceAccess'))) {
     throw Error('Employee details changed. Reopen the employee before saving.');
