@@ -9,6 +9,11 @@
   font-weight: 700 !important;
 }
 
+#app .active-order-table.draft-column-layout #taskRows .gp-badge {
+  font-size: 9px !important;
+  font-weight: 500 !important;
+}
+
 #app .active-order-table.draft-column-layout #taskRows :is(.barcode, .packing, .source-costing, .customer-shipment, .po-entered-time, .po-entered-by),
 #app .active-order-table.draft-column-layout #taskRows .received-age :is(.task-received-date, .task-received-actor) {
   color: #536b84;
