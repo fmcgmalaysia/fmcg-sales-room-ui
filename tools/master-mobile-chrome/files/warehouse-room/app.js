@@ -65,7 +65,7 @@ function placeIncomingCompanyCaption(){
  const caption=$('whCompanyCaption');
  if(!caption)return;
  const incoming=view==='receiving';
- const compact=incoming&&compactWarehouseTitle?.matches;
+ const compact=compactWarehouseTitle?.matches;
  if(incoming){
   const title=compact?'Incoming Task 入库任务':'Incoming Tasks 入库任务';
   if($('title').textContent!==title)$('title').textContent=title;

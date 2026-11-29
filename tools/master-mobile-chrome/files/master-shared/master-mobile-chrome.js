@@ -3,7 +3,7 @@
   const header=document.querySelector('header[data-master-workroom-header]');
   const main=document.querySelector('main');
   if(!header||!main||new URLSearchParams(location.search).has('embedded'))return;
-  document.documentElement.dataset.masterMobileChrome='20261129-master-mobile-chrome-v1';
+  document.documentElement.dataset.masterMobileChrome='20261129-master-mobile-company-short-name-v1';
   document.body.classList.add('master-mobile-chrome');
   header.setAttribute('data-master-mobile-masthead','');
   header.querySelector(':scope > strong:first-child')?.setAttribute('data-master-mobile-brand','');
@@ -74,8 +74,8 @@
   function syncTitle() {
     const headings=document.querySelectorAll('#inventoryReport h1, main h1,.quotation-title-row h1');
     const nextTitle=[...headings].find(visibleInView);
-    const nextCaption=nextTitle&&[...nextTitle.parentElement.querySelectorAll('p,.muted')].find(element=>
-      /^(North Cape Trading|Global HR).*Sdn\./i.test(element.textContent.trim())&&visibleInView(element));
+    const nextCaption=nextTitle&&[...nextTitle.parentElement.querySelectorAll('p,.muted,.purchase-company-caption')].find(element=>
+      /^(?:North Cape Trading|Global HR)(?: Sdn\. Bhd\.)?$/i.test(element.textContent.trim())&&visibleInView(element));
     const currentEntry=nav.querySelector('[aria-current="page"],button.active,button[aria-selected="true"]');
     const heading=nextTitle?.cloneNode(true);
     heading?.querySelectorAll('.company-tag').forEach(badge=>badge.remove());

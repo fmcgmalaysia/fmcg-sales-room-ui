@@ -131,7 +131,7 @@
   .warehouse-workroom .title-row > div { margin-inline-start: auto; }
   .warehouse-workroom .title-row > div:has(> #login[hidden]) { display: none; }
   .warehouse-workroom .title-row:has(> #whCompanyCaption) {
-    display: grid;
+    display: grid !important;
     grid-template-columns: 44px minmax(0, 1fr);
     column-gap: 9px;
     row-gap: 2px;
@@ -181,6 +181,7 @@
     padding: 0 !important;
     text-align: center;
   }
+  .warehouse-workroom main:has(.title-row > #whCompanyCaption:not(:empty)) .dd-heading .dd-company-caption,
   .warehouse-workroom .dd-heading h2,
   .warehouse-workroom #warehouseStockIssues > h2,
   .warehouse-embedded .warehouse-stock-list .heading h1 { display: none; }
