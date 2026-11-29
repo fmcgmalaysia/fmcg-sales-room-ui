@@ -26,7 +26,7 @@
     const css=document.createElement('link');
     css.rel='stylesheet';
     css.dataset.masterMobileStyles='';
-    css.href=new URL('master-mobile-chrome.css?v=20261129-master-mobile-header-alignment-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
+    css.href=new URL('master-mobile-chrome.css?v=20261129-master-mobile-account-spacing-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
     document.head.append(css);
   }
 

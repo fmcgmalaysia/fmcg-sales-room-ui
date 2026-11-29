@@ -232,6 +232,9 @@
   html body.warehouse-workroom > header.warehouse-mobile-masthead.has-account-menu:has(> .account-menu-trigger) > #staff {
     grid-area: 2 / 3;
     align-self: center;
+    /* Keep the name visually with the avatar while preserving the 44px button. */
+    transform: translateY(-8px);
+    pointer-events: none;
     font-size: 10px !important;
     font-weight: 500 !important;
     line-height: 15px !important;

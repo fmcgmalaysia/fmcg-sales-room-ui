@@ -159,6 +159,9 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
     border: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Keep the name visually with the avatar while preserving the 44px button. */
+    transform: translateY(-8px);
+    pointer-events: none;
     font-size: 10px !important;
     font-weight: 500 !important;
     line-height: 15px !important;
