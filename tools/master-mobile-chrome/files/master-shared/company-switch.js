@@ -6,7 +6,7 @@
   const original = source.closest('label') || source;
   const widget = document.createElement('div');
   widget.className = 'workroom-company-switch';
-  widget.dataset.build = '20261129-master-mobile-company-short-name-v1';
+  widget.dataset.build = '20261129-master-mobile-company-popover-v1';
   widget.innerHTML = `<span class="workroom-company-name" aria-live="polite"></span>
     <button type="button" class="workroom-company-trigger" title="Switch company" aria-label="Switch company" aria-haspopup="dialog" aria-controls="workroomCompanyChoices" aria-expanded="false">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4"/></svg>
@@ -44,7 +44,7 @@
   }
 
   function positionMenu() {
-    if (!menu.open || compact.matches) return;
+    if (!menu.open) return;
     const anchor = trigger.getBoundingClientRect();
     const width = menu.offsetWidth;
     menu.style.left = `${Math.max(8, Math.min(anchor.right - width, document.documentElement.clientWidth - width - 8))}px`;
@@ -54,10 +54,13 @@
   trigger.addEventListener('click', () => {
     sync();
     if (trigger.hidden || trigger.disabled || menu.open) return;
+    close.textContent = compact.matches ? '×' : 'Close';
     choices.replaceChildren(...destinations().map(option => {
       const item = document.createElement('button');
       item.type = 'button';
-      item.textContent = option.textContent.trim();
+      const label = option.textContent.trim();
+      item.textContent = compact.matches && /^(NCT|GHR)$/.test(option.value) ? option.value : label;
+      if (item.textContent !== label) item.setAttribute('aria-label', label);
       item.addEventListener('click', () => {
         if (source.matches(':disabled') || !destinations().includes(option)) return;
         menu.close();
