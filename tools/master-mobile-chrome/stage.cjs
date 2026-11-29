@@ -39,7 +39,10 @@ async function run(mode,output) {
    fs.writeFileSync(file,bytes,{flag:'wx'});
   });
   await batch(Object.entries(overlay),([name,digest])=>{
-   const bytes=fs.readFileSync(path.join(root,'files',name));
+   const pinnedFile=path.join(root,'files',name);
+   const bytes=fs.existsSync(pinnedFile)
+    ? fs.readFileSync(pinnedFile)
+    : Buffer.from(fs.readFileSync(path.join(root,'../..',name),'utf8').replaceAll('\r\n','\n'));
    assert.equal(hash(bytes),digest,`Candidate asset changed: ${name}`);
    const file=path.join(output,name);
    fs.mkdirSync(path.dirname(file),{recursive:true});

@@ -575,10 +575,31 @@ const stages=[
     }
     const handoff=canHandOffSourcing(row,item);
     dialogContext={kind:'quantity-case',taskId:row.id,caseId:id,caseVersion:data.quantityCasesVersion};const decision=item.decision||{},financial=item.kind==='RECEIPT';
+    if(preferStop&&handoff){
+      const source=row.supplyAllocation;
+      const covered=qtyDigits(source.received+source.waiting);
+      const remaining=qtyDigits(source.unplaced);
+      return formDialog('Stop Sourcing',row.po,`
+        <div class="stop-sourcing-confirmation">
+          <strong class="stop-sourcing-product">${esc(row.name)}</strong>
+          <dl class="stop-sourcing-quantities">
+            <div><dt>Already covered</dt><dd>${covered} CTN</dd></div>
+            <div><dt>Stop sourcing</dt><dd>${remaining} CTN</dd></div>
+          </dl>
+          <p id="sourceHandoffNote">Support will split the order and keep the covered quantity.</p>
+          <input id="caseCustomer" type="hidden" value="STOP">
+          <input id="caseDate" type="hidden" value="${esc(decision.expectedDate||'')}">
+          <label for="caseReason">Internal reason</label>
+          <textarea id="caseReason" rows="2" maxlength="2000" placeholder="Why are we stopping?" required></textarea>
+          <label for="caseMessage">Customer update <span>Visible to the customer</span></label>
+          <textarea id="caseMessage" rows="2" maxlength="1000" required>${esc(decision.customerMessage||'')}</textarea>
+        </div>`,
+        `<button class="btn stop-sourcing-action" id="saveQuantityCase">Stop ${remaining} CTN</button>`,'task');
+    }
     formDialog(financial?'Receiving Issue':'Unplaced Qty',row.po,
       '<div class="task-identity"><b>'+esc(row.barcode)+'</b><b>'+esc(row.name)+'</b><span>'+esc(row.packing)+'</span></div><p><b>'+qtyDigits(item.quantity)+' CTN</b> · '+(financial?'Finance review required':'Purchase decision')+'</p><div class="source-purchase-form"><label for="caseCustomer">Customer</label><select id="caseCustomer"><option value="PENDING">Pending</option><option value="WAIT">Wait</option><option value="STOP">'+(handoff?'Stop sourcing · Send to Support':'Stop waiting')+'</option></select>'+(handoff?'<p id="sourceHandoffNote" class="muted" hidden>Support will split the '+qtyDigits(row.supplyAllocation.received+row.supplyAllocation.waiting)+' CTN covered by issued orders or stock from the remaining '+qtyDigits(row.supplyAllocation.unplaced)+' CTN. Pending receipts are still required before shipment.</p>':'')+(financial?'<label for="caseSupplier">Resolution</label><select id="caseSupplier"><option value="PENDING">Awaiting supplier response</option><option value="REPLENISH">Replenishment or replacement</option><option value="REFUND">CN + refund</option><option value="CREDIT">CN + future deduction</option><option value="INTERNAL">Internal loss for Admin review</option></select>':'')+'<label for="caseDate">Expected date</label><input id="caseDate" type="date" value="'+esc(decision.expectedDate||'')+'"><label for="caseMessage">Customer update</label><textarea id="caseMessage" rows="2" maxlength="1000">'+esc(decision.customerMessage||'')+'</textarea><label for="caseReason">Internal note</label><textarea id="caseReason" rows="2" maxlength="2000"></textarea></div><p class="muted">'+(financial?'Finance clears the risk after review. Internal notes are private.':'Customer demand is unchanged. Any other receiving issue stays open.')+'</p>'+(decision.at?'<p class="muted">'+esc(time(decision.at))+' · by '+esc(decision.by)+'</p>':''),'<button class="btn primary" id="saveQuantityCase">Save & Notify</button>','task');
     const customerChoice=document.querySelector('#caseCustomer');
-    customerChoice.value=preferStop&&handoff?'STOP':decision.customerDecision||'PENDING';
+    customerChoice.value=decision.customerDecision||'PENDING';
     if(financial)document.querySelector('#caseSupplier').value=decision.supplierDecision||'PENDING';
     const note=document.querySelector('#sourceHandoffNote');
     if(note){
