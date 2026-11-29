@@ -31,7 +31,16 @@
     text-overflow: ellipsis;
   }
   .receiving-status-filter { width: 100%; }
-  .receiving-status-filter button { flex: 1; justify-content: center; min-height: 44px; }
+  .receiving-status-filter button {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 5px;
+    font-size: clamp(14px, 4.1vw, 16px);
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
   .incoming-panel > .table-scroll { display: none; }
   .incoming-panel > .incoming-mobile { display: block !important; }
   .incoming-mobile-list { margin: 0; padding: 0; list-style: none; }
