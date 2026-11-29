@@ -30,7 +30,26 @@
   $('login').hidden = embedded;
   let cursor = null, previous = [], queued = null, shownCriteria = null;
   let failedRead = null, lastRead = 0;
-  const setRetry = attempt => { failedRead = attempt; $('refresh').hidden = !attempt; };
+  const continuation = $('stock-continuation');
+  const continuationStatus = $('stock-continuation-status');
+  const continuationRetry = $('stock-continuation-retry');
+  const setRetry = attempt => { failedRead = attempt; $('refresh').hidden = !attempt || attempt.continuing; };
+  const continuationObserver = continuation && new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting) && canContinue()) request(data.nextCursor, [], true);
+  }, { rootMargin: '160px 0px' });
+  function canContinue() {
+    return Boolean(mobileStock?.matches && data?.nextCursor && !pending && !failedRead && matchesShownCriteria());
+  }
+  function updateContinuation() {
+    if (!continuation) return;
+    const more = mobileStock?.matches && matchesShownCriteria() && data?.nextCursor;
+    continuation.hidden = !more;
+    continuationStatus.textContent = pending?.continuing ? 'Loading more stock… 正在读取更多库存…' : '';
+    continuationRetry.hidden = !failedRead?.continuing;
+    continuationRetry.textContent = failedRead?.restart ? 'Refresh stock list 刷新库存清单' : 'Retry loading more 重试';
+    continuationObserver.unobserve(continuation);
+    if (canContinue()) continuationObserver.observe(continuation);
+  }
   const dialogOpen = () => $('source-dialog').open || Boolean($('reservation-dialog')?.open);
   function layout() {
     if (embedded) parent.postMessage({ type: 'STOCK_CONTROL_LAYOUT', company,
@@ -55,22 +74,26 @@
     $('previous').disabled = pageUnavailable || !previous.length;
     $('next').disabled = pageUnavailable || !data?.nextCursor;
     $('refresh').disabled = !!pending;
+    updateContinuation();
   }
-  function request(nextCursor = null, nextPrevious = []) {
+  function request(nextCursor = null, nextPrevious = [], continuing = false) {
     if (dialogOpen()) return;
     if (pending) { queued = { cursor: nextCursor, previous: nextPrevious }; return; }
     const query = criteria();
     setRetry(null);
-    requestId = crypto.randomUUID(); pending = { id: requestId, company, cursor: nextCursor, previous: nextPrevious, query };
+    requestId = crypto.randomUUID(); pending = { id: requestId, company, cursor: nextCursor, previous: nextPrevious, query, continuing };
     if (embedded) $('login').hidden = true;
-    notice(label('Reading stock…', '正在读取库存…')); paging(); clearTimeout(timer);
+    if (!continuing) notice(label('Reading stock…', '正在读取库存…'));
+    paging(); clearTimeout(timer);
     parent.postMessage({ type: readType + '_READ_REQUEST', company, requestId,
       input: { ...query, cursor: nextCursor, pageSize: 50 } }, '*');
     const id = requestId;
-    timer = setTimeout(() => { if (pending?.id !== id) return; const failed = pending; pending = null; requestId = ''; paging();
+    timer = setTimeout(() => { if (pending?.id !== id) return; const failed = pending; pending = null; requestId = '';
       if (drainQueued()) return;
       setRetry(failed);
-      notice(label('Stock read is unconfirmed. Previous results are retained.', '库存读取尚未确认，原结果保留。'), true); }, 30000);
+      if (!failed.continuing) notice(label('Stock read is unconfirmed. Previous results are retained.', '库存读取尚未确认，原结果保留。'), true);
+      paging();
+    }, 30000);
   }
   function drainQueued() {
     if (!queued || pending) return false;
@@ -104,7 +127,7 @@
       + '</div>';
   }
 
-  function render() {
+  function render(appendFrom = 0) {
     const items = data?.items || [];
     if (showProductImages) $('stock-image-preview').hidden = true;
     if (categoryControl) {
@@ -115,17 +138,11 @@
       for (const button of categoryControl.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.stockCategory === stockCategory));
       }
-      const sortStamp = $('warehouse-sort-updated');
-      const sortTime = data?.warehouseSortUpdatedAt ? new Date(data.warehouseSortUpdatedAt) : null;
-      sortStamp.hidden = categoryControl.hidden || !sortTime || !Number.isFinite(sortTime.getTime());
-      sortStamp.textContent = sortStamp.hidden ? '' : 'Product order updated ' + new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      }).format(sortTime);
     }
     if (!items.some(row => row.key === expandedProduct)) expandedProduct = null;
-    $('stock-rows').innerHTML = items.map((row, index) => {
+    const rows = items.slice(appendFrom).map((row, index) => {
       if (mobileStock?.matches) {
-        const expanded = expandedProduct === row.key, detailsId = 'warehouse-stock-detail-' + index;
+        const expanded = expandedProduct === row.key, detailsId = 'warehouse-stock-detail-' + (appendFrom + index);
         return '<tr data-stock-row="' + esc(row.key) + '"><td class="stock-image">' + productImage(row) + '</td>'
           + '<td><button type="button" class="product" data-key="' + esc(row.key) + '" aria-expanded="' + expanded
           + '" aria-controls="' + detailsId + '">' + esc(row.name) + '<small>' + esc(row.packing) + '</small></button></td>'
@@ -142,6 +159,8 @@
       + (finance ? '<td class="num">' + unitCost(row.valuation?.averageCost) + '</td><td class="num">' + money(row.valuation?.valueCents) + '</td><td><span class="stock-status ' + (row.valuation?.status === 'CONFIRMED' ? 'confirmed' : 'pending') + '">' + (row.valuation?.status === 'CONFIRMED' ? 'Confirmed' : 'Cost review') + '</span></td>' : '') + '</tr>';
     }).join('')
       || '<tr><td colspan="' + (finance ? 8 : mobileStock?.matches ? 3 : showProductImages ? 6 : 5) + '" class="empty">' + (data ? label('No matching stock records', '没有符合条件的库存记录') : label('Waiting for verified stock data', '等待已确认的库存资料')) + '</td></tr>';
+    if (appendFrom) $('stock-rows').insertAdjacentHTML('beforeend', rows);
+    else $('stock-rows').innerHTML = rows;
     $('total').textContent = data ? data.total + label(' products', '项产品') : '';
     $('page-label').textContent = data && data.total ? (data.offset + 1) + '–' + (data.offset + items.length) + ' of ' + data.total : '';
     const counts = data?.counts;
@@ -236,10 +255,11 @@
     const current = criteria();
     const sameQuery = failedRead.company === company && sameCriteria(failedRead.query, current);
     clearTimeout(searchTimer);
-    if (sameQuery) request(failedRead.cursor, failedRead.previous);
+    if (sameQuery && !failedRead.restart) request(failedRead.cursor, failedRead.previous, failedRead.continuing);
     else request();
   }
   $('refresh').onclick = retryStockRead;
+  if (continuationRetry) continuationRetry.onclick = retryStockRead;
   if (categoryControl) {
     categoryControl.onclick = event => {
       const button = event.target.closest('[data-stock-category]');
@@ -254,7 +274,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || pending || queued || dialogOpen() || document.activeElement === $('search')) return;
     if (failedRead) retryStockRead();
-    else if (lastRead && Date.now() - lastRead >= 60000 && matchesShownCriteria()) request(cursor, previous);
+    else if (lastRead && Date.now() - lastRead >= 60000 && matchesShownCriteria()) request(mobileStock?.matches ? null : cursor, previous);
   });
   $('login').onclick = () => parent.postMessage({ type: loginType + '_LOGIN_REQUEST', company }, '*');
   $('next').onclick = () => { if (matchesShownCriteria() && data?.nextCursor) request(data.nextCursor, [...previous, cursor]); };
@@ -286,8 +306,11 @@
           $('staff').textContent = ''; $('read-at').textContent = ''; render(); layout();
         }
       }
-      if (!['SIGN_IN_REQUIRED', 'ACCESS_DENIED'].includes(message.readStatus)) setRetry(current);
-      notice(error || label('Stock could not be read', '库存读取未完成'), true);
+      if (!['SIGN_IN_REQUIRED', 'ACCESS_DENIED'].includes(message.readStatus)) {
+        const restart = current.continuing && /Stock (changed while paging|page changed)\./.test(error || '');
+        setRetry({ ...current, restart });
+      }
+      if (!failedRead?.continuing) notice(error || label('Stock could not be read', '库存读取未完成'), true);
       paging();
       return;
     }
@@ -295,11 +318,26 @@
     if (result?.company !== company || !Array.isArray(result.items) || !result.counts || !Number.isSafeInteger(result.total)
       || result.permissions?.read !== true || !result.summary || finance && !result.summary.valuation) { setRetry(current); notice(label('Stock response requires review', '库存回执需核对'), true); paging(); return; }
     lastRead = Date.now();
-    data = result; cursor = current.cursor; previous = current.previous; shownCriteria = current.query;
+    let appendFrom = 0;
+    if (current.continuing) {
+      if (result.offset !== data.items.length || result.items.length === 0
+        || result.nextCursor && result.nextCursor.offset !== result.offset + result.items.length) {
+        setRetry({ ...current, restart: true });
+        paging();
+        return;
+      }
+      appendFrom = data.items.length;
+      data = { ...result, items: [...data.items, ...result.items], offset: 0 };
+    } else {
+      data = result;
+      cursor = current.cursor;
+      previous = current.previous;
+    }
+    shownCriteria = current.query;
     $('staff').textContent = result.staff?.staffName || ''; $('login').hidden = embedded || !!result.staff?.staffName;
     const at = new Date(result.readAt);
     $('read-at').textContent = Number.isFinite(at.getTime()) ? label('Updated', '更新时间') + ' ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(at) : '';
-    notice(''); render();
+    notice(''); render(appendFrom);
     layout();
   });
   render(); request();

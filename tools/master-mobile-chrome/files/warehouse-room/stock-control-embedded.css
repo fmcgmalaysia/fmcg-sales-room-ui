@@ -27,22 +27,40 @@
 @media(max-width:650px){.warehouse-stock-list main .stock-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 
-.warehouse-stock-categories[hidden], #warehouse-sort-updated[hidden] { display: none !important; }
+.warehouse-stock-categories[hidden] { display: none !important; }
 @media(max-width:700px) {
   .warehouse-stock-list.warehouse-grouping-ready main .tools { display: none !important; }
   .warehouse-stock-list main :is(.stock-summary, #read-at) { display: none; }
-  .warehouse-stock-categories { display: flex; gap: 8px; margin: 0 0 10px; }
-  .warehouse-stock-categories > button {
-    flex: 1;
-    min-height: 44px;
+  html:not(.warehouse-embedded) body.warehouse-stock-list > main { padding-block-start: 0; }
+  body.warehouse-stock-list.master-mobile-chrome .master-mobile-page-heading { padding-block: 8px 6px; }
+  :is(.warehouse-embedded .warehouse-stock-list, .warehouse-stock-list.master-mobile-chrome) main > .heading:has(#login[hidden]) { display: none; }
+  .warehouse-stock-list main > #notice:empty, .warehouse-stock-list main > .pager { display: none; }
+  .warehouse-stock-list #stock-continuation { min-height: 1px; color: #506783; text-align: center; }
+  .warehouse-stock-list #stock-continuation-status:not(:empty) { display: block; padding: 8px; }
+  .warehouse-stock-list #stock-continuation-retry { min-height: 44px; margin: 6px 0; }
+  .warehouse-stock-list main > #notice:not(:empty) { margin: 6px 0; }
+  .warehouse-stock-categories {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0 0 6px;
     border: 1px solid #b8cce0;
-    border-radius: 5px;
+    border-radius: 6px;
     background: #fff;
+  }
+  .warehouse-stock-categories > button {
+    min-height: 44px;
+    min-width: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
     color: #17314f;
     font: 650 13px var(--master-font, 'Stock Inter', sans-serif);
   }
-  .warehouse-stock-categories > [aria-pressed="true"] { background: #e7f0fc; color: #13478b; border-color: #8eabd1; }
-  #warehouse-sort-updated { display: block; color: #506783; margin: 0 0 8px; }
+  .warehouse-stock-categories > button + button { border-inline-start: 1px solid #dce6ef; }
+  .warehouse-stock-categories > [aria-pressed="true"] { background: #e7f0fc; color: #13478b; }
+  .warehouse-stock-list main > .frame thead th { padding-block: 6px; }
+  .warehouse-stock-list main > .frame thead small { margin-block-start: 1px; }
   .warehouse-stock-list main > .frame { overflow: visible; }
   .warehouse-stock-list main > .frame > table { min-width: 0; width: 100%; }
   .warehouse-stock-list main th:nth-child(2) { width: auto; }
