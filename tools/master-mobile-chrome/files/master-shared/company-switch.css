@@ -95,7 +95,7 @@ body > dialog.workroom-company-menu {
   .workroom-company-name { font-size: 12px; }
   html body > header[data-master-workroom-header] > .workroom-company-switch > .workroom-company-name[data-company-short] {
     color: #fff;
-    font-size: 20px;
+    font-size: 24px;
     font-weight: 800;
     line-height: 1.1;
     white-space: nowrap;

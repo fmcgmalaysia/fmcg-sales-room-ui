@@ -190,7 +190,8 @@
 @media (max-width: 700px) {
   html body.warehouse-workroom > header.warehouse-mobile-masthead {
     grid-template-columns: minmax(0,1fr) auto 44px;
-    grid-template-rows: minmax(44px,auto) minmax(15px,auto);
+    grid-template-rows: 28px 15px;
+    align-content: center;
     align-items: center;
     gap: 0 8px !important;
     min-height: 68px !important;
@@ -210,11 +211,11 @@
     color: #d4e4f5;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .workroom-company-switch {
-    grid-area: 1 / 2;
+    grid-area: 1 / 2 / 3 / 3;
     max-width: min(38vw, 168px);
     min-width: 0;
     gap: 0;
-    margin: 0;
+    margin: 5px 0 0;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead .workroom-company-name {
     color: #edf5ff;
@@ -232,8 +233,7 @@
   html body.warehouse-workroom > header.warehouse-mobile-masthead.has-account-menu:has(> .account-menu-trigger) > #staff {
     grid-area: 2 / 3;
     align-self: center;
-    /* Keep the name visually with the avatar while preserving the 44px button. */
-    transform: translateY(-8px);
+    /* Keep the overlapping edge of the 44px account button tappable. */
     pointer-events: none;
     font-size: 10px !important;
     font-weight: 500 !important;
