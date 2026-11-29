@@ -73,6 +73,15 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
     return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot });
   }
 
+  function sameFields(saved, next) {
+    return saved && Object.keys(saved).length === Object.keys(next).length &&
+      Object.keys(next).every(key => saved[key] === next[key]);
+  }
+
+  async function stillCurrent(customerId, selectionId, revision) {
+    return ((await revisions.latest(customerId, selectionId))?.revision ?? 0) === revision;
+  }
+
   async function currentCosts(rows) {
     if (!readCurrentCosts || !rows.length) return null;
     try {
@@ -161,6 +170,9 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       const previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
       if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
       const note = text.trim();
+      const savedNote = previous.staffNote;
+      if ((savedNote?.selectionEpoch ?? '') === selectionEpoch && (savedNote?.text ?? '') === note &&
+          await stillCurrent(customerId, selectionId, revision)) return { revision, text: note };
       const saved = await append(customerId, selectionId, revision, requestId, digest('staff-note', staffId, selectionEpoch, note),
         { ...previous, staffNote: { text: note, selectionEpoch, updatedBy: staffId } });
       return { revision: saved.revision, text: note };
@@ -177,6 +189,10 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
       const cost = readCurrentCosts ? rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) : {};
       const draft = calculatePrice(input ?? {}, row, customer, { ...previous, ...cost });
+      if (sameFields(currentDraft(previous, selectionEpoch), draft) &&
+          Object.keys(cost).every(key => key === 'costDetails'
+            ? sameFields(previous.costDetails, cost.costDetails) : previous[key] === cost[key]) &&
+          await stillCurrent(customerId, selectionId, revision)) return { revision };
       const saved = await append(customerId, selectionId, revision, requestId, digest('draft', staffId, input.mode, input.value, ...(selectionEpoch ? [selectionEpoch] : [])),
         { ...previous, ...cost, draft, draftSelectionEpoch: selectionEpoch });
       return { revision: saved.revision };

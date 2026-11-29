@@ -160,6 +160,9 @@ test('persistent MASTER quotation supplies the FMCG buyer price and resumes with
   const workroom = createService();
   const draft = await workroom.saveDraft(scope, { selectionId: selection.id, revision: 0, requestId: randomUUID(), input: { mode: 'GP', value: 50 } });
   assert.deepEqual(draft, { revision: 1 });
+  const repeatDraft = {selectionId: selection.id, revision: 1, requestId: randomUUID(), input: {mode:'GP',value:50}};
+  assert.deepEqual(await workroom.saveDraft(scope, repeatDraft), {revision:1});
+  assert.deepEqual(await workroom.saveNote(scope, {selectionId: selection.id, revision: 1, requestId:randomUUID(), text:''}), {revision:1,text:''});
   const command = { selectionId: selection.id, revision: 1, requestId: randomUUID(), enabled: true };
   assert.equal((await workroom.publish(scope, command)).pending, true);
   assert.equal((await workroom.list(scope))[0].published, null);
@@ -177,6 +180,7 @@ test('persistent MASTER quotation supplies the FMCG buyer price and resumes with
   dropReceipt = false;
   const restarted = createService();
   assert.deepEqual(await restarted.publish(scope, command), { revision: 3 });
+  await assert.rejects(restarted.saveDraft(scope, repeatDraft), /changed/);
   assert.deepEqual(await restarted.publish(scope, command), { revision: 3 });
   assert.deepEqual(submitted[0], submitted[1]);
   assert.equal(submitted.length, 2);
@@ -192,4 +196,10 @@ test('persistent MASTER quotation supplies the FMCG buyer price and resumes with
   assert.equal(withdrawn.vipPriceEa || withdrawn.quotePerPc, 0);
   assert.deepEqual(await restarted.publish(scope, command), { revision: 3 });
   assert.equal((await receiptStore.latest(customer.customerId, selection.id)).version, 2);
+  const note = {selectionId: selection.id, revision:5, requestId:randomUUID(), text:'MOQ 50'};
+  assert.deepEqual(await workroom.saveNote(scope, note), {revision:6,text:'MOQ 50'});
+  assert.deepEqual(await workroom.saveNote(scope, {...note,revision:6,requestId:randomUUID(),text:' MOQ 50 '}), {revision:6,text:'MOQ 50'});
+  assert.deepEqual(await workroom.saveNote(scope, {...note,revision:6,requestId:randomUUID(),text:''}), {revision:7,text:''});
+  assert.deepEqual(await workroom.saveDraft({...scope,customer:{...customer,rateToMyr:5}},
+    {...repeatDraft,revision:7,requestId:randomUUID()}), {revision:8});
 });
