@@ -190,7 +190,7 @@
 @media (max-width: 700px) {
   html body.warehouse-workroom > header.warehouse-mobile-masthead {
     grid-template-columns: minmax(0,1fr) auto 44px;
-    grid-template-rows: minmax(38px,auto) minmax(16px,auto);
+    grid-template-rows: minmax(44px,auto) minmax(15px,auto);
     align-items: center;
     gap: 0 8px !important;
     min-height: 68px !important;
@@ -198,19 +198,19 @@
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .master-brand {
     grid-area: 1 / 1;
-    align-self: end;
+    align-self: center;
     line-height: 24px !important;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .department-name {
     grid-area: 2 / 1;
-    align-self: start;
+    align-self: center;
     justify-self: start;
     font-size: 11px !important;
     line-height: 15px !important;
     color: #d4e4f5;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .workroom-company-switch {
-    grid-area: 1 / 2 / 3 / 3;
+    grid-area: 1 / 2;
     max-width: min(38vw, 168px);
     min-width: 0;
     gap: 0;
@@ -231,10 +231,10 @@
   html body.warehouse-workroom > header.warehouse-mobile-masthead .account-menu-trigger .account-menu-avatar { transform: scale(.75); }
   html body.warehouse-workroom > header.warehouse-mobile-masthead.has-account-menu:has(> .account-menu-trigger) > #staff {
     grid-area: 2 / 3;
-    align-self: start;
+    align-self: center;
     font-size: 10px !important;
     font-weight: 500 !important;
-    line-height: 13px !important;
+    line-height: 15px !important;
     color: #d4e4f5;
   }
   html body.warehouse-workroom > header.warehouse-mobile-masthead > .app-header-search { grid-area: 3 / 1 / 4 / -1; }
