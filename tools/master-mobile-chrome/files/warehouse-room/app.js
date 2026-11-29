@@ -187,7 +187,9 @@ function openEntry(id){const order=rows.find(row=>row.id===id);if(!order||pendin
  setReceiptReview(false);
  receiptPhotos.clear();
  renderReceiptRows();
- $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';$('entry').showModal();}
+ $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';$('entry').showModal();
+ if(mobileIncoming?.matches&&$('entry').classList.contains('incoming-receipt'))$('entrySupplier').focus({preventScroll:true});
+}
 function setSaving(value){
  saving=value;
  const busy=value||receiptPhotoReading;

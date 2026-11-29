@@ -1,5 +1,5 @@
 {
-  "version": "20261129-master-mobile-company-name-alignment-v1",
+  "version": "20261129-warehouse-mobile-incoming-card-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -187,7 +187,7 @@
   },
   "overlay": {
     "master-shared/master-mobile-chrome.css": "772166b5c28364343df313fb0a5f37e71b090b90f75f4f3f56a66a0784632184",
-    "warehouse-room/warehouse-dialogs.css": "593c4e9cd6787a70ad023aea48d06bb5ec8cba29a4d2ccf9e2ee186960921b7c",
+    "warehouse-room/warehouse-dialogs.css": "07167b9e3d71a29b8d04cb0dcd6859f0a69d116ade847543b0c08ee886b83e2d",
     "master-shared/company-switch.css": "239b15ff20fb08aec91bd106fd7a08e38fc4c1a911ab42050daaa15fd4946d13",
     "master-shared/company-switch.js": "8e6acb6d7de0dce12ddb22575c5c319d9f04d28bcb3162814a3a813b543152a4",
     "master-shared/master-mobile-chrome.js": "127fb9277f7d563b323e4f28aaf0756af11177eb20703f9c5358efedd11a3a87",
@@ -195,8 +195,11 @@
     "account-room/index.html": "7b2bb753fc1fe9856dae7cb12b5890ac0ae9bb492918e46cd5929ed81ddcb7f8",
     "account-room/stock-list.html": "8b687b4a03dc1f9960d0bc267399b590d20b8da8434877720f5d8e345dcd40fa",
     "support-room/workroom.html": "ca23913e10b007ace827ac0dcc23cd780ae8f4c7d19761984f6a233a6831636d",
-    "warehouse-room/index.html": "840b8700e2d01f23e83028b7b4896a70febe22e6575942c7945f58d924de3357",
+    "warehouse-room/index.html": "4122d9f233bb97ae230777e536b0a3a8a228c11aad37dad7e82e5d037bbf6512",
     "warehouse-room/stock-control.html": "2311fa11fc46991c7a7aa897367109a7c8811fcbe76aff0d6c5ba8efcfaf8174",
-    "master-staff/index.html": "1b73ae082a932f23460a1009c887deeb0d00adddabb114610d5505fb3c7a8118"
+    "master-staff/index.html": "1b73ae082a932f23460a1009c887deeb0d00adddabb114610d5505fb3c7a8118",
+    "warehouse-room/workroom.js": "91e142a591d21f0dc845b8b29ac687cf1d058b73da18b174d73696f579db3ab2",
+    "warehouse-room/mobile-incoming.css": "5d851a5650644cdc3aeeaeb7a1bcefdac1525992c3bcaa2a5a9efc5abafc8803",
+    "warehouse-room/app.js": "d06c2a00effd500328e2b81c4a23ec2d5096cf39033722bc1a17e1ca59e47f16"
   }
 }

@@ -258,7 +258,21 @@
   .warehouse-workroom #entry.incoming-receipt .incoming-receipt-input .receipt-qty-label { justify-self: start; }
   .warehouse-workroom #entry.incoming-receipt .receipt-photo-actions { width: 100%; }
   .warehouse-workroom #entry.incoming-receipt .incoming-photo-label { white-space: nowrap; }
-  .warehouse-workroom #entry.incoming-receipt #entryReview { min-height: 44px; }
+  .warehouse-workroom #entry.incoming-receipt #entryReview {
+    min-height: 44px;
+    padding-inline: 10px;
+    border: 1px solid #95b2cf;
+    border-radius: 6px;
+    background: #fff;
+    color: #174d88;
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .warehouse-workroom #entry.incoming-receipt #entryReview:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: -3px;
+  }
+  .warehouse-workroom #entry.incoming-receipt #entrySupplier:focus { outline: none; }
   .warehouse-workroom #entry.incoming-receipt .incoming-entry-meta { gap: 1px 6px; }
   .warehouse-workroom #entry.incoming-receipt.warehouse-receipt-readonly #entryLines,
   .warehouse-workroom #entry.incoming-receipt.warehouse-receipt-multiple #entryLines {

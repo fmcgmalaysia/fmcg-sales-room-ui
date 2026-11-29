@@ -20,10 +20,13 @@ function incomingMobile(rows) {
  if (!rows.length) return '<p class="incoming-mobile-empty">No tasks 暂无任务</p>';
  return '<ul class="incoming-mobile-list" aria-label="Incoming purchase orders">'+rows.map((row,index)=>{
   const [tone,documentStatus]=incomingDocumentStatus(row.documentState);
+  const partial=row.status==='PARTIAL';
+  const receiptBadge=partial?'<span class="incoming-do incomplete">Incomplete</span>':'';
+  const documentBadge=partial&&row.documentState==='MISSING'?'':'<span class="incoming-do '+tone+'">'+esc(documentStatus)+'</span>';
   const last=row.history.findLast(event=>event.lines.some(line=>line.kind!=='CORRECTION'&&(line.accepted>line.beforeAccepted||line.rejected>line.beforeRejected)));
   const receivedAt=last&&stamp(last.at);
   const label=row.status==='COMPLETE'?'View receipt':'Open receipt';
-  return '<li><button type="button" class="incoming-card" data-entry="'+esc(row.id)+'" aria-label="'+label+' '+esc(row.number)+' · '+esc(row.supplierName)+'"><span class="incoming-row"><small>Row</small><b>'+String(index+1).padStart(3,'0')+'</b></span><span class="incoming-card-content"><strong>'+esc(row.supplierName)+'</strong><span class="incoming-transport">'+(row.selfCollect?'Self Collect':'Deliver by Supplier')+'</span><span class="incoming-po"><small>Our P.O. No.</small><b>'+esc(row.number)+'</b></span><span class="incoming-meta"><span class="incoming-do '+tone+'">'+esc(documentStatus)+'</span>'+(receivedAt&&receivedAt!=='—'?'<time datetime="'+esc(last.at)+'">'+(row.status==='COMPLETE'?'Received ':'Last received ')+esc(receivedAt.split(' ')[0])+'</time>':'')+'</span></span><span class="incoming-chevron" aria-hidden="true">›</span></button></li>';
+  return '<li><button type="button" class="incoming-card" data-entry="'+esc(row.id)+'" aria-label="'+label+' '+esc(row.number)+' · '+esc(row.supplierName)+'"><span class="incoming-row"><small>Row</small><b>'+String(index+1).padStart(3,'0')+'</b></span><span class="incoming-card-content"><strong>'+esc(row.supplierName)+'</strong><span class="incoming-transport">'+(row.selfCollect?'Self Collect':'Deliver by Supplier')+'</span><span class="incoming-po"><b>'+esc(row.number)+'</b></span><span class="incoming-meta">'+receiptBadge+documentBadge+(receivedAt&&receivedAt!=='—'?'<time datetime="'+esc(last.at)+'">'+(row.status==='COMPLETE'?'Received ':'Last received ')+esc(receivedAt.split(' ')[0])+'</time>':'')+'</span></span><span class="incoming-chevron" aria-hidden="true">›</span></button></li>';
  }).join('')+'</ul>';
 }
 function incoming(rows,title){
