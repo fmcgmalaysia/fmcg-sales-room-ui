@@ -31,5 +31,5 @@ if (header && window.parent !== window) {
 
 // The live Wix Quotations HTML uses this existing account entry point.
 if (document.body.classList.contains('wix-quotation-workroom')) {
-  void import('../master-shared/master-mobile-chrome.js?v=20261129-master-unified-mobile-menu-v1');
+  void import('../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-wide-filters-v1');
 }

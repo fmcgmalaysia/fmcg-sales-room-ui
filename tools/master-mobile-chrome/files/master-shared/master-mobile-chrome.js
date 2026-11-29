@@ -2,8 +2,10 @@
   if(document.documentElement.dataset.masterMobileChrome)return;
   const header=document.querySelector('header[data-master-workroom-header]');
   const main=document.querySelector('main');
-  if(!header||!main||new URLSearchParams(location.search).has('embedded'))return;
-  document.documentElement.dataset.masterMobileChrome='20261129-master-unified-mobile-menu-v1';
+  if(!header||!main)return;
+  void import('./mobile-workroom-select.js?v=20261129-master-mobile-wide-filters-v1');
+  if(new URLSearchParams(location.search).has('embedded'))return;
+  document.documentElement.dataset.masterMobileChrome='20261129-master-mobile-wide-filters-v1';
   document.body.classList.add('master-mobile-chrome');
   header.setAttribute('data-master-mobile-masthead','');
   header.querySelector(':scope > strong:first-child')?.setAttribute('data-master-mobile-brand','');
@@ -26,7 +28,7 @@
     const css=document.createElement('link');
     css.rel='stylesheet';
     css.dataset.masterMobileStyles='';
-    css.href=new URL('master-mobile-chrome.css?v=20261129-master-unified-mobile-menu-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
+    css.href=new URL('master-mobile-chrome.css?v=20261129-master-mobile-wide-filters-v1',document.currentScript?.src||'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/master-shared/').href;
     document.head.append(css);
   }
 

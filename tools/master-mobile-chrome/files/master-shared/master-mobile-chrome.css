@@ -172,3 +172,89 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
   }
   html body.master-mobile-chrome header[data-master-mobile-masthead] > .app-header-search { grid-area: 3 / 1 / 4 / -1; }
 }
+
+.mobile-workroom-select-trigger { display: none !important; }
+
+@media (max-width: 700px) {
+  select[data-mobile-workroom-select] { display: none !important; }
+  body .mobile-workroom-select-trigger:not([hidden]) {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 6px 12px;
+    border: 1px solid #b4c8dc;
+    border-radius: 5px;
+    background: #fff;
+    color: #203047;
+    font: 500 14px/1.25 var(--master-font,"Segoe UI",Arial,sans-serif);
+    text-align: start;
+  }
+  .warehouse-workroom .filters > .mobile-workroom-select-trigger,
+  .dd-heading > .mobile-workroom-select-trigger,
+  .quotation-title-row .mobile-workroom-select-trigger { inline-size: 100%; }
+  .mobile-workroom-select-trigger span,
+  #mobileWorkroomSelectPanel button span {
+    min-inline-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-workroom-select-trigger::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin-inline: 2px;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .mobile-workroom-select-trigger:disabled { opacity: .55; }
+  html body > dialog#mobileWorkroomSelectPanel.mobile-workroom-select-panel[open] {
+    position: fixed;
+    inset: 0 8px auto;
+    display: block;
+    box-sizing: border-box;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: 3px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #b4c8dc;
+    border-radius: 8px;
+    background: #fff;
+    color: #203047;
+    box-shadow: 0 8px 25px #102e492a;
+  }
+  html body > dialog#mobileWorkroomSelectPanel.mobile-workroom-select-panel::backdrop { background: transparent; }
+  #mobileWorkroomSelectPanel button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15px;
+    gap: 7px;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 4px;
+    background: #fff;
+    color: inherit;
+    font: 500 14px/1.25 var(--master-font,"Segoe UI",Arial,sans-serif);
+    text-align: start;
+  }
+  #mobileWorkroomSelectPanel button[aria-pressed="true"] { background: #edf4fc; color: #174e86; }
+  #mobileWorkroomSelectPanel button[aria-pressed="true"]::after { content: '✓'; color: #235a91; }
+  #mobileWorkroomSelectPanel button:focus-visible { outline: 2px solid #3567a1; outline-offset: -2px; }
+  #mobileWorkroomSelectPanel button:disabled { opacity: .5; }
+}
+
+@media (max-width: 350px) {
+  #mobileWorkroomSelectPanel button { font-size: 13px; }
+}
