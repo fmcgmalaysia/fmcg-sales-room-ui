@@ -79,7 +79,8 @@
     const currentEntry=nav.querySelector('[aria-current="page"],button.active,button[aria-selected="true"]');
     const heading=nextTitle?.cloneNode(true);
     heading?.querySelectorAll('.company-tag').forEach(badge=>badge.remove());
-    title.textContent=heading?.textContent.trim()||currentEntry?.textContent.trim()||header.querySelector('[data-master-mobile-department]')?.textContent.trim()||'MASTER';
+    const label=heading?.textContent.trim()||currentEntry?.textContent.trim()||header.querySelector('[data-master-mobile-department]')?.textContent.trim()||'MASTER';
+    title.textContent=label.replace(/([a-z0-9])(?=\p{Script=Han})/giu,'$1 ');
     caption.textContent=nextCaption?.textContent.trim()||'';
     caption.hidden=!caption.textContent;
     sourceTitle=setSource(sourceTitle,nextTitle);
