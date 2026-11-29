@@ -194,8 +194,14 @@ body.master-mobile-chrome :is(.master-mobile-page-heading,[data-master-mobile-on
     text-align: start;
   }
   .warehouse-workroom .filters > .mobile-workroom-select-trigger,
-  .dd-heading > .mobile-workroom-select-trigger,
-  .quotation-title-row .mobile-workroom-select-trigger { inline-size: 100%; }
+  .dd-heading > .mobile-workroom-select-trigger { inline-size: 100%; }
+  .quotation-title-row .customer-control .mobile-workroom-select-trigger {
+    inline-size: min(100%, 180px);
+    min-block-size: 38px;
+    margin-block: 3px;
+    padding: 3px 8px;
+    font-size: 16px;
+  }
   .mobile-workroom-select-trigger span,
   #mobileWorkroomSelectPanel button span {
     min-inline-size: 0;
