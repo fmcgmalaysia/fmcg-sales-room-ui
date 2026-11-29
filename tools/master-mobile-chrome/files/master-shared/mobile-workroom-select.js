@@ -4,6 +4,7 @@ const controls = new Map();
 const panel = document.createElement('dialog');
 panel.className = 'mobile-workroom-select-panel';
 panel.id = 'mobileWorkroomSelectPanel';
+const quotationLoading = document.getElementById('quote-cost-wait');
 let current;
 
 function available(option) {
@@ -92,7 +93,7 @@ function update() {
     if (source.multiple || source.size > 1 || source.closest('dialog,table')) continue;
     const control = controls.get(source);
     if (control) sync(source, control);
-    else add(source);
+    else if (!quotationLoading || (!quotationLoading.open && !source.disabled)) add(source);
   }
 }
 
@@ -149,6 +150,7 @@ const observer = new MutationObserver(() => {
 for (const scope of document.querySelectorAll('main,.quotation-title-row')) {
   observer.observe(scope, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled','hidden','selected','label','value'] });
 }
+quotationLoading?.addEventListener('close', update);
 mobile.addEventListener('change', () => { if (!mobile.matches && panel.open) panel.close(); else update(); });
 window.addEventListener('resize', position);
 update();
