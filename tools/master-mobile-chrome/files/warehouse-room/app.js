@@ -79,7 +79,9 @@ function placeIncomingCompanyCaption(){
  }
 }
 compactWarehouseTitle?.addEventListener('change',placeIncomingCompanyCaption);
-function render(){placeIncomingCompanyCaption();const narrowIncoming=view==='receiving'&&Boolean(mobileIncoming?.matches);$('search').hidden=narrowIncoming;
+function render(){
+ document.body.classList.toggle('receiving-history-view',view==='history');
+ placeIncomingCompanyCaption();const narrowIncoming=view==='receiving'&&Boolean(mobileIncoming?.matches);$('search').hidden=narrowIncoming;
  const title=$('title');
  if(view==='stock')title.textContent='Stock List 库存清单';
  if(view==='issues')title.textContent='Stock Issues 库存异常';
