@@ -24,7 +24,7 @@ test('waiting coverage keeps normal view; early choice previews150, short50, len
 });
 test('early fulfilment uses free20 first, then only borrows the missing30',()=>{
  const f=fixture(),source=f.context.sources[0];f.context.sources.push({...source,id:'FREE',usableReceived:20,availablePhysical:20,targets:[]});
- f.ui.open('A');f.click('chooseEarlyAllocation');f.click('chooseCustomerBorrow');assert.match(f.dialogs.at(-1)[2],/本次借货 <strong>30 CTN/);f.click('confirmCustomerBorrow');assert.equal(f.saves.length,1);
+ f.ui.open('A');f.click('chooseEarlyAllocation');f.click('chooseCustomerBorrow');assert.match(f.dialogs.at(-1)[2],/Borrow <strong>30 CTN/);f.click('confirmCustomerBorrow');assert.equal(f.saves.length,1);
  const result=load('customerAllocationPlan.js').planCustomerAllocation(f.context,f.saves[0][1].input);assert.equal(result.loan.quantity,30);assert.equal(result.assigned,200);
 });
 test('early free stock allocation can confirm without a loan; reopen defaults to waiting',()=>{

@@ -93,8 +93,56 @@
   color: #fff;
 }
 
-#modal .btn.stop-sourcing-action:not(:disabled) {
-  background: #E51B2B;
-  border-color: #E51B2B;
-  color: #fff;
+#modal .btn.stop-sourcing-action {
+  gap: 6px;
+  background: #fff;
+  border-color: #b8cce0;
+  color: #203047;
 }
+
+#modal .btn.stop-sourcing-action::before {
+  content: "";
+  flex: 0 0 15px;
+  height: 15px;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f5c445' d='M6.66 2.38a1.54 1.54 0 0 1 2.68 0l5.98 10.39A1.52 1.52 0 0 1 14 15H2a1.52 1.52 0 0 1-1.32-2.23z'/%3E%3Cpath stroke='%23624808' stroke-linecap='round' stroke-width='1.5' d='M8 5.8v3.6m0 2.6h.01'/%3E%3C/svg%3E");
+}
+
+#modal .btn.stop-sourcing-action:not(:disabled):is(:hover,:focus-visible) {
+  border-color: #cf9d31;
+}
+
+/* Purchase dialogs share chrome, while their tables and forms retain their own layout. */
+body :is(#modal, #stockExceptions, #departmentTaskSignals, .tc-dialog) {
+  border: 1px solid #b8ccdf;
+  border-radius: 8px;
+  color: #203047;
+  background: #fff;
+}
+
+body #modal[open] > #dialogContent > .dialoghead,
+body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > header {
+  padding: 7px 16px !important;
+  border-top: 0;
+  border-bottom: 1px solid #cfdfed;
+  background: #e5eef6;
+}
+
+body #modal > #dialogContent > .dialoghead h2,
+body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > header strong {
+  color: #203047;
+  font-family: var(--master-font, Arial, sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+body #modal > #dialogContent > .dialoghead :is(.muted, .close) { color: #425c74; }
+
+body #modal > #dialogContent > .dialogfoot,
+body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > footer {
+  padding: 8px 16px;
+  border-top: 1px solid #cfdfed;
+  background: #f5f9fd;
+}
+
+#modal .dialogfoot > .actions { margin-inline-start: auto; }
