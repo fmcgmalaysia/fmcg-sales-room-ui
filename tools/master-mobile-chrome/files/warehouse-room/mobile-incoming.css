@@ -36,8 +36,8 @@
     justify-content: center;
     min-height: 44px;
     padding-inline: 5px;
-    font-size: clamp(14px, 4.1vw, 16px);
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
   }
