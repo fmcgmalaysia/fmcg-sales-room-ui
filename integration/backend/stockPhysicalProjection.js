@@ -1,3 +1,4 @@
+import { quarantinePosition } from 'backend/stockExceptionState.js';
 // Read-only candidate. Financial settlement is not evidence of physical removal.
 // The caller supplies the existing stockPosition result; no second movement ledger.
 export function projectPhysicalStock(stock) {
@@ -16,6 +17,11 @@ export function projectPhysicalStock(stock) {
     const sentBack = movements.reduce((sum, row) => sum + row.quantity, 0);
     if (sentBack > item.quantity) throw Error('Physical returns exceed the isolated quantity.');
     returned += sentBack;
+    if(item.resolution?.writeOff || item.resolution?.release){
+      const flow=quarantinePosition(item.quantity,item.resolution);
+      isolated+=flow.remaining; writtenOff+=flow.writtenOff; awaitingDisposal+=flow.disposalPending;
+      continue;
+    }
     const outcome = item.resolution?.financeApproval?.outcome;
     if (outcome === 'RELEASED') {
       if (sentBack) throw Error('Released stock cannot also be a supplier return.');

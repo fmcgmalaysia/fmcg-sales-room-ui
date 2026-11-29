@@ -101,6 +101,8 @@ test('original approved replacement does not remove unreturned old goods; actual
 test('isolated free stock releases only after original separate Admin and Finance approvals', async () => {
   const f = fixture(); await f.save(f.request);
   const original = [...f.records.values()].find(r => r.action === 'STOCK_EXCEPTION_REPORTED');
+  // Replay a pre-workflow report with an existing Admin approval.
+  delete original.details.workflow;
   const quarantined = prepareFreeQuarantine({ state: f.state, rows: currentRows(f.state), event: original, generation: 0 });
   const caseEvent = quarantined.plan.writes[0].after; f.records.set(caseEvent._id, caseEvent);
   const context = async () => ({ ...f.context, activity: [...f.records.values()] }), orders = [{ id: 'PO-ID', version: 'PV', taskIds: ['T'] }];

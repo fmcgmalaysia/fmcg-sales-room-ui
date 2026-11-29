@@ -1,3 +1,4 @@
+import { sourceCost } from 'backend/stockValuationService.js';
 import { readStockExceptions, stockExceptionVersion } from 'backend/inventoryExceptions.js';
 import { stockResolutionVersion } from 'backend/stockExceptionResolution.js';
 const text=value=>String(value??'').trim();
@@ -15,9 +16,16 @@ export function projectStockWorkspace(context,orders,staff){
  const cases=readStockExceptions(context.activity).filter(row=>row.company===context.company).map(item=>{
   const source=sources.find(row=>row.id===item.sourceTaskId),po=orders.find(row=>row.taskIds.includes(item.sourceTaskId));
   if(!source||!po)throw Error('Stock case supplier source requires review.');
-  const result={...item,source};
+  const originalBuyer=context.tasks.find(row=>row.id===item.sourceTaskId)?.history?.find(e=>e.action==='PURCHASE_PO_ASSIGNED'&&e.result==='SAVED')?.actor;
+  const buyer=item.reportedBuyer||originalBuyer||item.resolution?.purchaseOwner?.by||'Purchase supervisor';
+  const result={...item,source,buyer};
+  const valuation=context.tasks.find(row=>row.id===item.sourceTaskId);
+  if(financial && valuation){
+   const cost=sourceCost(valuation);
+   result.remainingCostCents=Number.isSafeInteger(item.follow.remaining) && cost.status==='CONFIRMED' && Math.round(cost.unit*item.quantity*100)===item.referenceCostCents?Math.round(cost.unit*item.follow.remaining*100):null;
+  }
   if(financial)result.finance={poId:po.id,amounts:po.finance.amounts,quantityClaims:po.finance.quantityClaims,stockCases:po.stockCases,documents:po.documents.filter(doc=>doc.type==='CN'&&doc.linked&&!doc.superseded),refunds:po.finance.payments.filter(payment=>payment.direction==='REFUND'&&payment.confirmed&&payment.proof?.linked),balanceCents:po.finance.balanceCents};
   return result;
  });
- return {company:context.company,version:stockExceptionVersion(context),resolutionVersion:stockResolutionVersion(context,orders),sources,cases,permissions:{report:staff.canReportStockException,decide:staff.canPlanStockResolution,approve:staff.canApproveStockLoss,close:staff.canCloseStockException},staff:{staffName:staff.staffName},readAt:new Date().toISOString()};
+ return {company:context.company,version:stockExceptionVersion(context),resolutionVersion:stockResolutionVersion(context,orders),sources,cases,permissions:{departmentActor:staff.role!=='SUPER ADMIN',report:staff.role!=='SUPER ADMIN'&&staff.canReportStockException,decide:staff.canPlanStockResolution,approve:staff.canApproveStockLoss,close:staff.canCloseStockException},staff:{staffName:staff.staffName},readAt:new Date().toISOString()};
 }
