@@ -149,6 +149,10 @@ body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > footer {
 
 #modal .stop-sourcing-confirmation { display: grid; gap: 6px; font-size: 13px; }
 #modal .stop-sourcing-confirmation :is(p, dl, dd) { margin: 0; }
+#modal .stop-sourcing-product { display: flex; align-items: center; gap: 9px; }
+#modal .stop-sourcing-product img { width: 42px; height: 42px; object-fit: contain; flex: none; }
+#modal .stop-sourcing-product :is(span,strong) { display: block; overflow-wrap: anywhere; }
+#modal .stop-sourcing-product span { color: #526980; }
 #modal .stop-sourcing-quantities {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -161,15 +165,14 @@ body :is(#stockExceptions, #departmentTaskSignals, .tc-dialog) > footer {
 }
 #modal .stop-sourcing-quantities > div:last-child { background: #fff3dc; }
 #modal .stop-sourcing-quantities dd { margin-top: 2px; font-weight: 700; }
-#modal .stop-sourcing-confirmation :is(p, label span) { color: #526980; }
 #modal .stop-sourcing-confirmation label { display: block; margin-top: 4px; font-weight: 600; }
-#modal .stop-sourcing-confirmation label span { margin-inline-start: 4px; font-size: 11px; font-weight: 400; }
-#modal .stop-sourcing-confirmation textarea {
+#modal .stop-sourcing-confirmation [hidden] { display: none; }
+#modal .stop-sourcing-confirmation :is(select,textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  resize: vertical;
 }
+#modal .stop-sourcing-confirmation textarea { resize: vertical; }
 @media (max-width: 600px) {
-  #modal .stop-sourcing-confirmation textarea { font-size: 16px; }
+  #modal .stop-sourcing-confirmation :is(select,textarea) { font-size: 16px; }
 }

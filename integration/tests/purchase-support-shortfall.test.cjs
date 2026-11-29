@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const load=require('./load-master-module.cjs');
 const {projectPurchaseWorkspace}=load('purchaseProjection.js');
 const {createQuantityCaseOperations}=load('purchaseQuantityCases.js');
+const {customerCaseFeedback}=load('purchaseQuantityCases.js');
 const {createSupportDeskOperations,readSupportDesks}=load('supportDesk.js');
 const {projectPurchaseQuantities}=load('purchaseQuantityProjection.js');
 const {deskTaskPortions}=load('shortloadResolutionModel.js');
@@ -31,6 +32,40 @@ function fixture({shortReceipt=true}={}){
   const split=(id,qty,revision)=>({company:'NCT',staff,requestId:uuid(id),input:{action:'DESK_SPLIT',customerId:'FAKE',taskId:'TASK',desk:1,revision:'',shortfallRevision:revision,parts:[{desk:1,quantity:qty},{desk:0,quantity:50-qty}]}});
   return {activity,inputs,workspace,receipt,request,decide,desk,split,receive,store};
 }
+test('Support-only sourcing records the reason without exposing it in customer fulfilment',async()=>{
+ const f=fixture({shortReceipt:false});
+ const {orders:[order],tasks:[task]}=f.inputs();
+ order.orderQtyInCtn=task.purchaseQtyInCtn=200;
+ Object.assign(f.activity().find(event=>event.title==='PLAN').details,{totalCtn:110,customerCtn:110,expectedExtra:0});
+ const row=()=>f.workspace().tasks.find(line=>line.id==='TASK');
+ const request={company:'NCT',staff,requestId:uuid(120),input:{action:'DECIDE',
+  id:row().quantityCases.find(item=>item.kind==='UNPLACED').id,version:f.workspace().quantityCasesVersion,
+  customerDecision:'STOP',customerShortfallRoute:'SUPPORT_SPLIT',sourcingReason:'OTHER'}};
+ await assert.rejects(f.decide(request),/description for Other/);
+ await assert.rejects(f.decide({...request,requestId:uuid(121),input:{...request.input,sourcingReason:'UNRECOGNIZED'}}),/valid sourcing reason/);
+ const decision={...request,requestId:uuid(122),input:{...request.input,reason:'Test internal cost detail',customerMessage:'Test message that must never be stored',expectedDate:'2026-11-30'}};
+ const saved=await f.decide(decision);
+ assert.deepEqual(await f.decide(decision),saved);
+ const taskRow=row(), recorded=taskRow.quantityCases.find(item=>item.kind==='UNPLACED').decision;
+ assert.equal(recorded.reason,'Other: Test internal cost detail');
+ assert.equal(recorded.customerMessage,'');
+ assert.equal(recorded.expectedDate,null);
+ assert.equal(taskRow.customerShortfall.splitQuantity,110);
+ assert.equal(taskRow.customerShortfall.toArrange,90);
+ assert.equal(customerCaseFeedback(taskRow.quantityCases).customerMessage,'');
+ assert.ok(!JSON.stringify(taskRow.customerShortfall).includes('Test internal cost detail'));
+ const {readPackingWorkroom}=load('packingListService.js',{
+  'customerFulfilmentService.js':{fulfilmentStore:{},readFulfilmentContext:async()=>({physicalContext:f.workspace()})},
+  'packingListContext.js':{projectPackingContext:context=>context},
+  'packingListOperations.js':{createPackingListOperations:()=>null,projectPackingWorkroom:()=>({lists:[],tasks:[{taskId:'TASK',customerId:'FAKE'}]})},
+  'purchaseDocumentClient.js':{},
+  'shortloadResolution.js':{createShortloadResolutionOperations:()=>null,pendingShortloadResolutions:()=>[]}
+ });
+ const support=await readPackingWorkroom('NCT',staff);
+ assert.equal(support.tasks[0].customerShortfall.purchaseSourcingReason,'Other: Test internal cost detail');
+ const warehouse=await readPackingWorkroom('NCT',{...staff,packingDepartment:'WAREHOUSE'});
+ assert.ok(!JSON.stringify(warehouse).includes('Test internal cost detail'));
+});
 test('stopping sourcing without the new route still requires a Support split of the 100 issued cartons', async () => {
  const f = fixture({shortReceipt:false});
  const {orders:[order],tasks:[task]} = f.inputs();

@@ -579,22 +579,40 @@ const stages=[
       const source=row.supplyAllocation;
       const covered=qtyDigits(source.received+source.waiting);
       const remaining=qtyDigits(source.unplaced);
-      return formDialog('Stop Sourcing',row.po,`
+      const image=/^https:\/\/[^\s<>"']+$/i.test(row.productImageUrl||'')
+        ? `<img src="${esc(row.productImageUrl)}" alt="" referrerpolicy="no-referrer">`
+        : '';
+      formDialog('Stop Sourcing',row.po,`
         <div class="stop-sourcing-confirmation">
-          <strong class="stop-sourcing-product">${esc(row.name)}</strong>
+          <div class="stop-sourcing-product">
+            ${image}<div><span>${esc(row.barcode)}</span><strong>${esc(row.name)}</strong></div>
+          </div>
           <dl class="stop-sourcing-quantities">
             <div><dt>Already covered</dt><dd>${covered} CTN</dd></div>
             <div><dt>Stop sourcing</dt><dd>${remaining} CTN</dd></div>
           </dl>
-          <p id="sourceHandoffNote">Support will split the order and keep the covered quantity.</p>
-          <input id="caseCustomer" type="hidden" value="STOP">
-          <input id="caseDate" type="hidden" value="${esc(decision.expectedDate||'')}">
-          <label for="caseReason">Internal reason</label>
-          <textarea id="caseReason" rows="2" maxlength="2000" placeholder="Why are we stopping?" required></textarea>
-          <label for="caseMessage">Customer update <span>Visible to the customer</span></label>
-          <textarea id="caseMessage" rows="2" maxlength="1000" required>${esc(decision.customerMessage||'')}</textarea>
+          <label for="caseSourcingReason">Reason for Support</label>
+          <select id="caseSourcingReason" required>
+            <option value="">Select a reason</option>
+            <option value="SUPPLIER_UNABLE">Supplier unable to fulfill</option>
+            <option value="COST_LOSS">Purchase cost would result in a loss</option>
+            <option value="SHORT_SHELF_LIFE">Shelf life too short</option>
+            <option value="OTHER">Other</option>
+          </select>
+          <div id="caseSourcingOther" hidden>
+            <label for="caseSourcingDetails">Describe the reason</label>
+            <textarea id="caseSourcingDetails" rows="2" maxlength="1993"></textarea>
+          </div>
         </div>`,
-        `<button class="btn stop-sourcing-action" id="saveQuantityCase">Stop ${remaining} CTN</button>`,'task');
+        `<button class="btn stop-sourcing-action" id="saveSourcingHandoff">Send to Support</button>`,'task');
+      const choice=document.querySelector('#caseSourcingReason'),other=document.querySelector('#caseSourcingOther');
+      choice.addEventListener('change',()=>{
+        const explain=choice.value==='OTHER';
+        other.hidden=!explain;
+        other.querySelector('textarea').required=explain;
+        document.querySelector('#dialogError').textContent='';
+      });
+      return;
     }
     formDialog(financial?'Receiving Issue':'Unplaced Qty',row.po,
       '<div class="task-identity"><b>'+esc(row.barcode)+'</b><b>'+esc(row.name)+'</b><span>'+esc(row.packing)+'</span></div><p><b>'+qtyDigits(item.quantity)+' CTN</b> · '+(financial?'Finance review required':'Purchase decision')+'</p><div class="source-purchase-form"><label for="caseCustomer">Customer</label><select id="caseCustomer"><option value="PENDING">Pending</option><option value="WAIT">Wait</option><option value="STOP">'+(handoff?'Stop sourcing · Send to Support':'Stop waiting')+'</option></select>'+(handoff?'<p id="sourceHandoffNote" class="muted" hidden>Support will split the '+qtyDigits(row.supplyAllocation.received+row.supplyAllocation.waiting)+' CTN covered by issued orders or stock from the remaining '+qtyDigits(row.supplyAllocation.unplaced)+' CTN. Pending receipts are still required before shipment.</p>':'')+(financial?'<label for="caseSupplier">Resolution</label><select id="caseSupplier"><option value="PENDING">Awaiting supplier response</option><option value="REPLENISH">Replenishment or replacement</option><option value="REFUND">CN + refund</option><option value="CREDIT">CN + future deduction</option><option value="INTERNAL">Internal loss for Admin review</option></select>':'')+'<label for="caseDate">Expected date</label><input id="caseDate" type="date" value="'+esc(decision.expectedDate||'')+'"><label for="caseMessage">Customer update</label><textarea id="caseMessage" rows="2" maxlength="1000">'+esc(decision.customerMessage||'')+'</textarea><label for="caseReason">Internal note</label><textarea id="caseReason" rows="2" maxlength="2000"></textarea></div><p class="muted">'+(financial?'Finance clears the risk after review. Internal notes are private.':'Customer demand is unchanged. Any other receiving issue stays open.')+'</p>'+(decision.at?'<p class="muted">'+esc(time(decision.at))+' · by '+esc(decision.by)+'</p>':''),'<button class="btn primary" id="saveQuantityCase">Save & Notify</button>','task');
@@ -603,10 +621,7 @@ const stages=[
     if(financial)document.querySelector('#caseSupplier').value=decision.supplierDecision||'PENDING';
     const note=document.querySelector('#sourceHandoffNote');
     if(note){
-      const save=document.querySelector('#saveQuantityCase');
-      function renderChoice(){const stopping=customerChoice.value==='STOP';note.hidden=!stopping;save.classList.toggle('stop-sourcing-action',stopping);save.textContent=stopping?'Stop Sourcing and Send to Support':'Save & Notify';}
-      customerChoice.addEventListener('change',renderChoice);
-      renderChoice();
+      customerChoice.addEventListener('change',()=>{if(customerChoice.value==='STOP')quantityCaseEditor(id,true);});
     }
   }
   function purchasePlanEditor(id){
@@ -1183,6 +1198,18 @@ const stages=[
       if(delivery==='STOP'&&routeControl&&!route){document.querySelector('#dialogError').textContent='Choose how to handle the customer shortage.';return;}
       const supplierDecision=delivery==='WAIT'?'PENDING':chosen[0].value;
       return mutate('PURCHASE_SAVE_REQUEST',{operation:'QUANTITY_CASE',input:{action:'DECIDE',id:item.id,version:snapshot.version,supplierDeliveryDecision:delivery,supplierDecision,...(route?{customerShortfallRoute:route}:{}),reason:delivery==='WAIT'?'Waiting for supplier to complete delivery':chosen[0].parentElement.textContent.trim()}});
+    }
+    if(control.id==='saveSourcingHandoff'){
+      const row=data.tasks.find(row=>row.id===dialogContext.taskId),item=row?.quantityCases.find(item=>item.id===dialogContext.caseId);
+      const choice=document.querySelector('#caseSourcingReason'),details=document.querySelector('#caseSourcingDetails'),error=document.querySelector('#dialogError');
+      const sourcingReason=choice.value,reason=sourcingReason==='OTHER'?details.value.trim():'';
+      if(!sourcingReason){error.textContent='Select a reason for Support.';choice.focus();return;}
+      if(sourcingReason==='OTHER'&&!reason){error.textContent='Describe the reason for Support.';details.focus();return;}
+      if(!canHandOffSourcing(row,item)){error.textContent='Coverage changed. Close and reopen this case.';return;}
+      return mutate('PURCHASE_SAVE_REQUEST',{operation:'QUANTITY_CASE',input:{
+        action:'DECIDE',id:item.id,version:dialogContext.caseVersion,customerDecision:'STOP',
+        customerShortfallRoute:'SUPPORT_SPLIT',sourcingReason,...(reason?{reason}:{})
+      }});
     }
     if(control.id==='saveQuantityCase'){
 

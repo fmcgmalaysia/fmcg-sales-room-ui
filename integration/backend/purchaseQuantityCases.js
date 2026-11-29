@@ -2,6 +2,12 @@ import { requireConfirmedProcurement } from 'backend/purchasePlan.js';
 import { operationId, createOperationJournal } from 'backend/purchaseOperationJournal.js';
 const text=value=>String(value??'').trim();
 const integer=value=>Number.isSafeInteger(value)&&value>=0;
+const sourcingReasons=new Map([
+ ['SUPPLIER_UNABLE','Supplier unable to fulfill'],
+ ['COST_LOSS','Purchase cost would result in a loss'],
+ ['SHORT_SHELF_LIFE','Shelf life too short'],
+ ['OTHER','Other']
+]);
 export const QUANTITY_CASE_ACTION='PURCHASE_QUANTITY_CASE_DECIDED';
 
 // Sourcing decisions never double as receiving or financial clearance.
@@ -92,8 +98,7 @@ export function createQuantityCaseOperations({store,names,readWorkspace,now=()=>
    if(item.decision?.customerShortfallRoute==='SUPPORT_SPLIT')throw Error('This shortage was already sent to Support. The original decision is read-only.');
    const supplierDeliveryDecision=input.supplierDeliveryDecision,compact=supplierDeliveryDecision!==undefined;
    if(compact&&(item.kind!=='RECEIPT'||!['WAIT','STOP'].includes(supplierDeliveryDecision)))throw Error('Select whether to wait for the supplier delivery.');
-   const reason=text(input.reason),customerMessage=text(compact?item.decision?.customerMessage:input.customerMessage),customerDecision=compact?(item.decision?.customerDecision||'PENDING'):input.customerDecision;
-   if(!reason||reason.length>2000||!customerMessage&&!compact||customerMessage.length>1000||!['WAIT','STOP','PENDING'].includes(customerDecision))throw Error('Enter an internal reason and a customer-safe update.');
+   const customerDecision=compact?(item.decision?.customerDecision||'PENDING'):input.customerDecision;
    const supplierDecision=item.kind==='UNPLACED'?'NOT_APPLICABLE':input.supplierDecision;
    if(compact){if(supplierDeliveryDecision==='WAIT'?supplierDecision!=='PENDING':!['CN_PROMISED','FUTURE_DEDUCTION','SUPPLIER_REFUSED'].includes(supplierDecision))throw Error('Select exactly one supplier response.');}
    else if(item.kind==='RECEIPT'&&!['REPLENISH','REFUND','CREDIT','INTERNAL','PENDING'].includes(supplierDecision))throw Error('Select the supplier shortage resolution.');
@@ -106,7 +111,16 @@ export function createQuantityCaseOperations({store,names,readWorkspace,now=()=>
    if(coverage&&!sourcingHandoff)throw Error('Stopping the remaining sourcing requires a Support split.');
    if(route!==undefined&&!sourcingHandoff&&(!compact||supplierDeliveryDecision!=='STOP'||!['ALLOCATE','SUPPORT_SPLIT'].includes(route)))throw Error('Select a valid customer shortage action.');
    if(sourcingHandoff&&!coverage)throw Error('Issued purchase coverage changed. Refresh before sending the remaining quantity to Support.');
-   const expectedDate=compact?item.decision?.expectedDate:input.expectedDate;
+   const internalSourcing=input.sourcingReason!==undefined;
+   let reason=text(input.reason),customerMessage=text(compact?item.decision?.customerMessage:input.customerMessage);
+   if(internalSourcing){
+    if(!sourcingHandoff||requestedRoute!=='SUPPORT_SPLIT'||!sourcingReasons.has(input.sourcingReason))throw Error('Select a valid sourcing reason for Support.');
+    if(input.sourcingReason==='OTHER'&&(!reason||reason.length>1993))throw Error('Enter a description for Other.');
+    reason=input.sourcingReason==='OTHER'?sourcingReasons.get('OTHER')+': '+reason:sourcingReasons.get(input.sourcingReason);
+    customerMessage='';
+   }
+   if(!reason||reason.length>2000||!customerMessage&&!compact&&!internalSourcing||customerMessage.length>1000||!['WAIT','STOP','PENDING'].includes(customerDecision))throw Error('Enter an internal reason and a customer-safe update.');
+   const expectedDate=internalSourcing?null:compact?item.decision?.expectedDate:input.expectedDate;
    if((customerDecision==='WAIT'||supplierDecision==='REPLENISH')&&(!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate||'')||!Number.isFinite(Date.parse(expectedDate))||new Date(expectedDate).toISOString().slice(0,10)!==expectedDate))throw Error('Enter the expected replenishment date.');
    const id=operationId(company,requestId,staff.memberId,'QUANTITY_CASE_DECISION');
    return {version:input.version,coverage,event:{_id:id,title:id,description:item.customerDemandTaskId,imageAltText:item.taskId,action:QUANTITY_CASE_ACTION,result:'SAVED',actorType:'STAFF',initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,activityTime:now().toISOString(),message:reason,details:{caseId:item.id,kind:item.kind,quantity:item.quantity,signature:item.signature,beforeRevision:item.revision,customerDecision,supplierDecision,customerMessage,reason,expectedDate:expectedDate||null,...(compact?{supplierDeliveryDecision,company}:{}),...(route?{customerShortfallRoute:route}:{})}}};

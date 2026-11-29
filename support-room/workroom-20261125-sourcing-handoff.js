@@ -424,8 +424,9 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     };preview();deskSplitDialog.showModal();
   }
   function openPurchaseSplit(line){
-    const {received,demand,revision,stage,splitQuantity=received}=line.customerShortfall;
+    const {received,demand,revision,stage,splitQuantity=received,purchaseSourcingReason}=line.customerShortfall;
     const sourcing=stage==='SOURCING';
+    const reason=sourcing&&purchaseSourcingReason?'<p><strong>Purchase reason</strong><br>'+esc(purchaseSourcingReason)+'</p>':'';
     const remaining=demand-splitQuantity;
     const details=sourcing?'Purchase stopped sourcing. '+number(splitQuantity)+' CTN have confirmed coverage, including '+number(received)+' CTN physically received. The remaining '+number(remaining)+' CTN will stay unassigned. Shipment still requires physical stock.':
       'Purchase stopped waiting for the supplier. '+number(received)+' CTN can be arranged for this shipment. The remaining '+number(remaining)+' CTN will be unassigned in All Desks.<br><small>Purchase 通知不再等货。已收到 '+number(received)+' 箱，可安排本批出货。余下 '+number(remaining)+' 箱本批无法出货，拆单后进入 All Desk 的未分配列表。</small>';
@@ -434,7 +435,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     if(!desk||deskLock(desk)){$('notice').textContent='No Desk is available for this split 当前没有可拆分的 Desk。';return;}
     if(!deskSplitDialog){deskSplitDialog=document.createElement('dialog');deskSplitDialog.className='desk-split-dialog';document.body.append(deskSplitDialog);}
     deskSplitDialog.setAttribute('aria-labelledby','desk-split-title');
-    deskSplitDialog.innerHTML='<form><header class="dialog-header"><h2 id="desk-split-title">Split shipment 分批出货</h2></header><div class="split-body"><b>'+esc(line.name)+'</b><p>'+details+'</p><div class="split-pending"><span>Desk '+desk+' 本批</span><strong>'+number(splitQuantity)+' CTN</strong></div><div class="split-pending"><span>Unassigned 未分配</span><strong>'+number(remaining)+' CTN</strong></div><p id="split-status" role="status"></p></div><footer><button type="button" data-close>Cancel 取消</button><button type="submit" class="primary">Confirm split 确认拆单</button></footer></form>';
+    deskSplitDialog.innerHTML='<form><header class="dialog-header"><h2 id="desk-split-title">Split shipment 分批出货</h2></header><div class="split-body"><b>'+esc(line.name)+'</b>'+reason+'<p>'+details+'</p><div class="split-pending"><span>Desk '+desk+' 本批</span><strong>'+number(splitQuantity)+' CTN</strong></div><div class="split-pending"><span>Unassigned 未分配</span><strong>'+number(remaining)+' CTN</strong></div><p id="split-status" role="status"></p></div><footer><button type="button" data-close>Cancel 取消</button><button type="submit" class="primary">Confirm split 确认拆单</button></footer></form>';
     const form=deskSplitDialog.querySelector('form'),button=form.querySelector('[type=submit]');
     const canClose=()=>!deskBusy&&!deskPending();
     form.querySelector('[data-close]').onclick=()=>{if(canClose())deskSplitDialog.close();};

@@ -58,7 +58,15 @@ export async function readPackingWorkroom(company,staff,{activityRead}={}){
  const resolved=new Set([...readShortloadResolutions(physical.activity).map(row=>row.taskId),...desks.flatMap(state=>state.assignments.filter(row=>row.parts).map(row=>row.taskId))]),flows=readPhysicalOutflows(physical.activity);
  const portions=physical.tasks.filter(task=>!task.archived&&!task.procurementSource&&!task.specialPurchase&&(resolved.has(task.id)||(()=>{const commitment=readDeskCommitments(physical.activity,company,task.id);return commitment.quantity>0&&commitment.quantity<(task.requested??task.ord);})())).flatMap(task=>deskTaskPortions(physical.activity,desks.find(row=>row.customerId===task.customerId),task,flows).map(part=>({...part,taskId:task.id,customerId:task.customerId,invoiced:deskLoadedInvoiceQuantity(physical,task.id,part.desk).reserved})));
  const receiptReadiness=desks.flatMap(state=>[1,2,3].filter(desk=>deskReceiptsComplete(physical,state,state.customerId,desk,flows)).map(desk=>({customerId:state.customerId,desk,batchId:supportDeskBatchId(state,desk),revision:state.revision})));
- const shortfalls=new Map(physical.tasks.filter(task=>task.customerShortfall).map(task=>[task.id,task.customerShortfall]));
- const tasks=view.tasks.map(task=>shortfalls.has(task.taskId)?{...task,customerShortfall:shortfalls.get(task.taskId)}:task);
+ const shortfalls=new Map(physical.tasks.filter(task=>task.customerShortfall).map(task=>[task.id,task]));
+ const tasks=view.tasks.map(task=>{
+  const source=shortfalls.get(task.taskId);
+  if(!source)return task;
+  const customerShortfall=source.customerShortfall;
+  const decision=staff.packingDepartment==='SUPPORT'&&customerShortfall.stage==='SOURCING'
+   ? source.quantityCases?.find(item=>item.kind==='UNPLACED'&&item.decision?.revision===customerShortfall.revision)?.decision
+   : null;
+  return {...task,customerShortfall:decision?.reason?{...customerShortfall,purchaseSourcingReason:decision.reason}:customerShortfall};
+ });
  return {...view,...common,tasks,lists,portions,receiptReadiness,deskSummaries:projectDeskDeliverySummaries(physical.activity),pendingResolutions:pendingShortloadResolutions(physical.activity,company,staff.memberId),pendingAuthorizations:pendingDeskAuthorizations(physical.activity,company,staff.memberId)};
 }
