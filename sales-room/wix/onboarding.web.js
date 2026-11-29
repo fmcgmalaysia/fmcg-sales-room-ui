@@ -180,6 +180,21 @@ export const createSalesRoomCustomer = webMethod(
   }
 );
 
+async function readSalesMemberLogins() {
+  try {
+    let page = await wixData.query('Members/FullData').limit(100).find({ suppressAuth: true });
+    const items = [...page.items];
+    while (page.hasNext()) {
+      page = await page.next();
+      items.push(...page.items);
+    }
+    return { items };
+  } catch (error) {
+    console.warn('Sales Room member sign-ins unavailable', error?.code);
+    return { items: [] };
+  }
+}
+
 async function loadSalesRoomCustomers() {
     const staff = await requireAuthorizedStaffContext();
     let query = wixData.query(CUSTOMER_COLLECTION).limit(1000);
@@ -193,7 +208,7 @@ async function loadSalesRoomCustomers() {
     const [customerResult, userResult, memberResult] = await Promise.all([
       query.find({ suppressAuth: true, consistentRead: true }),
       wixData.query(CUSTOMER_USER_COLLECTION).limit(1000).find({ suppressAuth: true }),
-      wixData.query('Members/FullData').limit(1000).find({ suppressAuth: true }).catch(() => ({ items: [] }))
+      readSalesMemberLogins()
     ]);
     const customerIds = new Set(
       customerResult.items.map((item) => normalize(item.customerId))
@@ -334,6 +349,23 @@ async function readWebQuoteCounters(customers, listRows) {
   return { counts: result, selections: webRows };
 }
 
+function buyerSelectionDays(customers, listRows, now = Date.now()) {
+  const days = new Map(customers.map(customer => [customer.customerId, new Map()]));
+  const cutoff = now - 30 * 86400000;
+  for (const { data } of listRows) {
+    const customerDays = days.get(data.customerId);
+    const at = Date.parse(data.selectedAt);
+    if (!customerDays || data.selectedByType !== 'CUSTOMER_USER' || !data.selectedById ||
+        !Number.isFinite(at) || at < cutoff || at > now) continue;
+    const day = new Date(at + 8 * 3600000).toISOString().slice(0, 10);
+    const bucket = customerDays.get(day) || { count: 0, latest: 0 };
+    bucket.count += 1;
+    bucket.latest = Math.max(bucket.latest, at);
+    customerDays.set(day, bucket);
+  }
+  return days;
+}
+
 export const getSalesRoomCustomersOperational = webMethod(
   Permissions.SiteMember,
   async () => {
@@ -345,6 +377,7 @@ export const getSalesRoomCustomersOperational = webMethod(
     ]);
 
     const visibleCustomers = base.customers || [];
+    const selectionDays = buyerSelectionDays(visibleCustomers, listRows);
     const { counts: webCounts, selections } = await readWebQuoteCounters(visibleCustomers, listRows);
     const incomingStatuses = new Set(['CONFIRMED', 'PROCESSING', 'PROFORMA REQUESTED']);
     const incomingOrders = orderRows.filter((row) => incomingStatuses.has(upper(row.data.status)) && !row.data.receiptOnly);
@@ -378,6 +411,7 @@ export const getSalesRoomCustomersOperational = webMethod(
         quoteWorkStatusAvailable: Boolean(quote),
         pendingQuoteCount: quote?.awaiting ?? null,
         selectedItemCount: selections.get(customer.customerId)?.length ?? 0,
+        buyerSelectionDays: Array.from(selectionDays.get(customer.customerId).values()),
         pendingQuoteReceivedAt: quote?.pendingQuoteReceivedAt || '',
         lastQuoteSyncedAt: quote?.lastQuoteSyncedAt || '',
         confirmedOrderCount: incoming.count,
