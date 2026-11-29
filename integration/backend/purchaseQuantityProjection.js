@@ -5,22 +5,22 @@ import { readSalesShipmentDate, shipmentDateLocked, readShipmentPlans } from 'ba
 import { readShortage } from 'backend/purchaseShortage.js';
 import { preparationSummary } from 'backend/warehousePreparation.js';
 import { resolveBatchEntitlements } from 'backend/shipmentBatchAllocation.js';
-import { readDeskCommitments, deskTaskPortions, shortloadStatus, deskExpiryDates } from 'backend/shortloadResolutionModel.js';
+import { readDeskCommitments, deskTaskPortions, deskExpiryDates } from 'backend/shortloadResolutionModel.js';
 import { readSupportDesks, currentSupportDeskState } from 'backend/supportDesk.js';
 import { readPhysicalOutflows } from 'backend/physicalOutflow.js';
 import { projectPackingContext } from 'backend/packingListContext.js';
 import { currentDeskDeliveries } from 'backend/warehouseDeliveryView.js';
-import { changeDeskDelivery } from 'backend/deskDelivery.js';
+import { deskLineReadiness } from 'backend/deskDelivery.js';
 export function projectPurchaseQuantities({customerId,requests,orders,tasks,activity,purchaseOrders=[],workspace=null}) {
   if(typeof customerId!=='string'||!customerId||!Array.isArray(requests)||!requests.length||requests.length>100)throw Error('Invalid quantity request.');
   if(activity.some(event=>event.action==='PURCHASE_QUANTITY_CASE_DECIDED'&&event.result==='SAVED')&&!workspace)throw Error('Current quantity case feedback is required.');
   const output=[],packing=workspace?projectPackingContext({...workspace,activity}):null;
   const deliveries=packing?currentDeskDeliveries(packing.lists,readSupportDesks(activity,workspace.company)):[];
-  // A pure preview of the same Warehouse loading validator. No journal, file or stock writes.
+  // Preserve the customer contract: only batch identity, remaining demand and readiness travel.
   const readyFor=taskId=>deliveries.filter(list=>list.lines.some(line=>line.taskId===taskId)).map(list=>{
-    const line=list.lines.find(row=>row.taskId===taskId),status=shortloadStatus(activity,list,line);
-    let ready=false;if(status.maximum>line.loaded)try{changeDeskDelivery({context:packing,list,input:{action:'DESK_LOAD',revision:list.revision,taskId,loaded:status.maximum,resolutionRevision:status.revision||'',reasonCodes:[],note:''},actor:'WAREHOUSE',id:list.id,revision:list.revision,at:list.updatedAt||list.sentAt});ready=true;}catch(_){/* A blocked load cannot be advertised as ready. */}
-    return {id:list.id,desk:list.desk.number,remaining:Math.max(0,status.maximum-line.loaded),ready};
+    const line=list.lines.find(row=>row.taskId===taskId);
+    const {remaining,ready}=deskLineReadiness(packing,list,line);
+    return {id:list.id,desk:list.desk.number,remaining,ready};
   });
   for(const request of requests){
     if(!request.orderId||!request.submissionId)throw Error('Accepted order identity is required.');

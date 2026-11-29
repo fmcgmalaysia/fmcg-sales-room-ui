@@ -1,7 +1,8 @@
-import { warehouseCbm } from 'backend/warehouseCbm.js';
+import { indexWarehouseCbm, warehouseCbm } from 'backend/warehouseCbm.js';
 import { changePackingList, packingAvailability } from 'backend/packingListModel.js';
 import { readSupportDesks, supportDeskForTask, currentSupportDeskLocks, currentSupportDeskState, supportDeskBatchId } from 'backend/supportDesk.js';
-import { readPhysicalOutflows } from 'backend/physicalOutflow.js';
+import { readPhysicalOutflows, loadingOutflowId, planLoadedSources, assertLoadedOutflows } from 'backend/physicalOutflow.js';
+import { requireConfirmedProcurement } from 'backend/purchasePlan.js';
 import { operationId } from 'backend/purchaseOperationJournal.js';
 import { shortloadStatus, deskTaskPortions, readDeskCommitments, deskMembershipHold, hasDeskMembership, adjustableDeliveryLine } from 'backend/shortloadResolutionModel.js';
 
@@ -29,7 +30,8 @@ export function planDeskDelivery({context,input,actor,id,revision,at}){
  draft.lines=draft.lines.map(line=>({...line,requestedQuantity:line.quantity,quantity:selected.find(row=>row.task.id===line.taskId).allocated}));
  const next=changePackingList({list:draft,input:{action:'SEND',revision},context,actor,id,revision,at});
  next.desk={number:input.desk,taskScope:'ALL',revision:state.revision,batchId:supportDeskBatchId(state,input.desk),references:copy((state.references||[]).find(row=>row.desk===input.desk)||null),shipment:copy(state.shipments.find(row=>row.desk===input.desk)||null)};
- next.lines=next.lines.map(line=>{const task=selected.find(row=>row.task.id===line.taskId).task;return {...line,...(task.productImageUrl?{productImageUrl:task.productImageUrl}:{}),orderId:task.orderId,orderQty:task.requested??task.ord,authorizedTotal:task.supplyAllocation?.planned??task.inc,pricePc:task.sellingPricePc??null,priceCtn:Number.isFinite(task.sellingPricePc)?task.sellingPricePc*task.ea:null,cbm:warehouseCbm(physical.company,task,physical.activity)};});
+ const cbmEvidence=indexWarehouseCbm(physical.activity);
+ next.lines=next.lines.map(line=>{const task=selected.find(row=>row.task.id===line.taskId).task;return {...line,...(task.productImageUrl?{productImageUrl:task.productImageUrl}:{}),orderId:task.orderId,orderQty:task.requested??task.ord,authorizedTotal:task.supplyAllocation?.planned??task.inc,pricePc:task.sellingPricePc??null,priceCtn:Number.isFinite(task.sellingPricePc)?task.sellingPricePc*task.ea:null,cbm:warehouseCbm(physical.company,task,cbmEvidence)};});
  return next;
 }
 // The existing Desk instruction owns visibility. Allocation is derived from the
@@ -41,12 +43,13 @@ export function projectOpenDeskDelivery(context,list){
  if(currentSupportDeskLocks(physical).some(lock=>lock.status==='ISSUED'&&lock.customerId===list.customerId&&lock.desk===list.desk.number))return list;
  const flows=readPhysicalOutflows(physical.activity);
  const membership=deskMembershipHold(state,list),membershipIds=new Set(Object.keys(membership?.membershipChanges||{}));
+ const cbmEvidence=indexWarehouseCbm(physical.activity);
  const existing=new Set(list.lines.map(line=>line.taskId));
  const added=physical.tasks.filter(task=>hasDeskMembership(state,list,task.id,physical.activity)&&!existing.has(task.id)&&!task.archived&&!task.procurementSource&&!task.specialPurchase&&task.customerId===list.customerId&&task.transactionCurrency===list.currency).map(task=>({
   taskId:task.id,barcode:task.barcode||'',name:task.name||'',packing:task.packing||'',productImageUrl:task.productImageUrl||'',
   quantity:0,requestedQuantity:0,packed:0,loaded:0,reason:'',photos:[],orderId:task.orderId,orderQty:task.requested??task.ord,
   pricePc:task.sellingPricePc??null,priceCtn:Number.isFinite(task.sellingPricePc)?task.sellingPricePc*task.ea:null,
-  cbm:warehouseCbm(physical.company,task,physical.activity)
+  cbm:warehouseCbm(physical.company,task,cbmEvidence)
  }));
  const retiredLines=[...(list.retiredLines||[])],lines=list.lines.concat(added).flatMap(line=>{
   const task=physical.tasks.find(row=>row.id===line.taskId);
@@ -111,6 +114,38 @@ export function changeDeskDelivery({context,list,input,actor,id,revision,at}){
  if(next.lines.every(line=>line.loadedConfirmedAt||line.requestedQuantity===0))next=changePackingList({list:next,input:{action:'COMPLETE',revision:next.revision},context,actor,id,revision,at});
  next.lines=next.lines.map(line=>({...line,quantity:list.lines.find(row=>row.taskId===line.taskId).quantity}));
  return next;
+}
+// This read-only result also feeds the existing Buyer Room and Sales Room
+// quantity contract. An allocated subset is never the batch's demand.
+export function deskLineReadiness(context,list,line,stock){
+ const status=shortloadStatus(context.physicalContext.activity,list,line);
+ const requested=line.requestedQuantity??line.quantity;
+ const required=requested-status.removed;
+ const remaining=Math.max(0,required-line.loaded);
+ const of=state=>({state,remaining,ready:state==='READY'});
+ if(!qty(requested)||!qty(required)||!qty(line.loaded)||line.loaded>required)return {state:'REVIEW',remaining:0,ready:false};
+ if(!remaining)return of(line.loadedConfirmedAt&&line.loaded>0?'LOADED':'CLOSED');
+ if(list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false||status.resolved)return of('CLOSED');
+ if(status.issue&&!status.pending)return of('REVIEW');
+ if(status.maximum-line.loaded<remaining)return of('AWAITING_ALLOCATION');
+ const available=stock??packingAvailability(context,list.id).find(row=>row.taskId===line.taskId);
+ if(!available||available.review||!qty(available.readyToArrange))return of('REVIEW');
+ // Allocate the usable balance once, in the same order as the confirmed Desk portions.
+ const portions=(available.deskReady||[]).filter(portion=>portion.desk>0);
+ const index=portions.findIndex(portion=>portion.desk===list.desk.number);
+ const reservedEarlier=index>0?portions.slice(0,index).reduce((sum,portion)=>sum+portion.quantity,0):0;
+ const ready=index>=0?Math.min(available.readyToArrange,Math.max(0,available.ready-reservedEarlier)):available.readyToArrange;
+ if(ready<remaining)return of('WAITING_STOCK');
+ try{
+  requireConfirmedProcurement(context,list.lines.map(row=>row.taskId));
+  changeDeskDelivery({context,list,input:{action:'DESK_LOAD',revision:list.revision,taskId:line.taskId,
+   membershipVersion:line.membershipVersion||'',loaded:required,resolutionRevision:status.revision||'',reasonCodes:[],note:''},
+   actor:'WAREHOUSE',id:list.id,revision:list.revision,at:list.updatedAt||list.sentAt});
+  const id=loadingOutflowId(list.company,'PACKING',list.id,line.taskId);
+  const sources=planLoadedSources(context.physicalContext,{id,taskId:line.taskId,loaded:required,previous:line.physicalSources||[]});
+  assertLoadedOutflows(context.physicalContext,[{id,taskId:line.taskId,quantity:required,sources}]);
+  return of('READY');
+ }catch(_){return of('REVIEW');}
 }
 export function projectDeskDeliverySummaries(activity){
  const groups=new Map();
