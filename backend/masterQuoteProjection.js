@@ -7,8 +7,8 @@ const fields = ['customerId', 'selectionId', 'barcode', 'requestId', 'version', 
 const validMoney = value => Number.isFinite(value) && value > 0;
 
 function priceInstruction(command) {
-  const keys = Object.hasOwn(command || {}, 'selectionEpoch') ? [...fields, 'selectionEpoch'] : fields;
-  if (!command || Object.keys(command).length !== keys.length || keys.some(key => !Object.hasOwn(command, key)) ||
+  const keys = Object.prototype.hasOwnProperty.call(command || {}, 'selectionEpoch') ? [...fields, 'selectionEpoch'] : fields;
+  if (!command || Object.keys(command).length !== keys.length || keys.some(key => !Object.prototype.hasOwnProperty.call(command, key)) ||
       typeof command.customerId !== 'string' || !idPattern.test(command.customerId) ||
       typeof command.selectionId !== 'string' || !idPattern.test(command.selectionId) ||
       typeof command.barcode !== 'string' || !/^[0-9]{6,22}$/.test(command.barcode) ||
