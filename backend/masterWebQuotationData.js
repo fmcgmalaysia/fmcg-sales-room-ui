@@ -63,10 +63,18 @@ function selectionView(record, customerId, includeRemoved = false) {
 async function packSelections(selections) {
   const products = new Map();
   const ids = [...new Set(selections.map(row => row.productId).filter(Boolean))];
+  const batches = [];
   for (let index = 0; index < ids.length; index += 100) {
-    const batch = ids.slice(index, index + 100);
-    const { items } = await wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find(readOptions);
-    for (const item of items) products.set(item._id, item);
+    batches.push(ids.slice(index, index + 100));
+  }
+  const concurrentBatches = 3;
+  for (let index = 0; index < batches.length; index += concurrentBatches) {
+    const pages = await Promise.all(batches.slice(index, index + concurrentBatches).map(batch =>
+      wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find(readOptions)
+    ));
+    for (const { items } of pages) {
+      for (const item of items) products.set(item._id, item);
+    }
   }
   return selections.map(({ productId, fallbackEa, ...row }) => {
     const product = products.get(productId);
@@ -87,6 +95,22 @@ async function readContext(customerId, selectionId, includeRemoved = false) {
 }
 
 export async function readMasterWebQuotationData({ action, customerId, customerIds, selectionId }) {
+  if (action === 'selection-counts') {
+    const ids = [...new Set(customerIds)];
+    const counts = new Map(ids.map(id => [id, 0]));
+    for (let index = 0; index < ids.length; index += 100) {
+      const group = new Set(ids.slice(index, index + 100));
+      const records = await rows(querySelection().hasSome('customerId', [...group]));
+      for (const record of records) {
+        if (!group.has(record.customerId) || record.removed) continue;
+        const data = payload(record);
+        if (data.customerId === record.customerId && !data.removed) {
+          counts.set(record.customerId, counts.get(record.customerId) + 1);
+        }
+      }
+    }
+    return { counts: [...counts].map(([customerId, selectionCount]) => ({ customerId, selectionCount })) };
+  }
   if (action === 'customers') {
     if (customerIds?.length === 0) return { customers: [] };
     const active = () => queryCustomer().eq('quotationMode', 'WEB').eq('webQuotationStatus', 'READY');
@@ -102,7 +126,7 @@ export async function readMasterWebQuotationData({ action, customerId, customerI
   if (action === 'customer') return { customer };
   if (action !== 'selections' || !customer) throw Error('Quotation data is unavailable.');
   const selections = (await rows(querySelection().eq('customerId', customerId))).map(row => selectionView(row, customerId)).filter(Boolean);
-  return { selections: await packSelections(selections) };
+  return { customer, selections: await packSelections(selections) };
 }
 
 export const acceptMasterWebQuotation = createMasterQuoteProjection({
