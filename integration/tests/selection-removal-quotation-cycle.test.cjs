@@ -18,7 +18,8 @@ function fixture(onDeliver = pending => ({ ...pending, ok: true })) {
     async insert(row) { assert(!saved.has(row._id)); saved.set(row._id, structuredClone(row)); return row; }
   });
   const service = createMasterQuotationService({
-    revisions, readSelections: async () => selection.removed ? [] : [selection],
+    revisions: { ...revisions, notesFor: async () => new Map() },
+    readSelections: async () => selection.removed ? [] : [selection],
     readSelection: async () => selection.removed ? null : selection,
     readCurrentCosts: async () => ({ [selection.barcode]: {
       costStatus: 'CAPTURED', unitBarcode: selection.barcode, costCurrency: 'MYR', capturedAt: '2026-11-19T12:00:00.000Z',

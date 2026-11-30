@@ -1,0 +1,73 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { createHash, randomUUID } = require('node:crypto');
+function load(file, name, deps) {
+  const code = readFileSync(join(__dirname,'../backend',file+'.js'),'utf8')
+    .replace(/^import .*?;\r?$/gm,'').replace(/^export /gm,'');
+  return new Function(...Object.keys(deps), code + '\nreturn ' + name)(...Object.values(deps));
+}
+function fixture() {
+  const tables = { MasterQuotationRevisions:new Map(), MasterQuotationNotes:new Map() };
+  const writes = [];
+  const db = {
+    query(table) {
+      let result = [...tables[table].values()], limit = 1000;
+      return {
+        eq(k,v){ result=result.filter(r=>r[k]===v); return this; },
+        hasSome(k,vs){ result=result.filter(r=>vs.includes(r[k])); return this; },
+        descending(k){result.sort((a,b)=>b[k]-a[k]);return this;},
+        limit(n){limit=n;return this;},
+        async find(){return {items:structuredClone(result.slice(0,limit)),hasNext:()=>false};}
+      };
+    },
+    async insert(table, item, options) {
+      if(tables[table].has(item._id)) throw Error('duplicate');
+      return this.save(table,item,options);
+    },
+    async save(table,item,options) {
+      assert.equal(options.suppressAuth,true);
+      writes.push(table);
+      tables[table].set(item._id,structuredClone(item));
+      return item;
+    }
+  };
+  const createMasterQuotationRevisionStore = load('masterQuotationRevisionStore','createMasterQuotationRevisionStore',{createHash});
+  const createMasterQuotationWixStore = load('masterQuotationWixStore','createMasterQuotationWixStore',{createMasterQuotationRevisionStore,createHash});
+  const store = createMasterQuotationWixStore(db,'MasterQuotationRevisions');
+  const customer = {customerId:'QA-A',preferredCurrency:'MYR',rateToMyr:1};
+  const rows = ['one','two','unpublished'].map(id=>({id,customerId:customer.customerId,selectionEpoch:'e',ea:12,barcode:id}));
+  const createMasterQuotationService = load('masterQuotationService','createMasterQuotationService',{createHash,calculateGrossProfitMargin:()=>0.2});
+  const service = () => createMasterQuotationService({revisions:store,readSelections:async()=>rows,
+    readSelection:async(c,id)=>rows.find(r=>r.customerId===c && r.id===id)});
+  const readBuyer = load('customerFulfilmentGateway','readPublishedNotes',{wixData:db,createMasterQuotationWixStore});
+  const buyer = async(c=customer.customerId)=> (await readBuyer(c,rows.map(r=>({id:r.id,epoch:'e',version:1})))).notes;
+  return {store,service,buyer,rows,customer,writes,tables};
+}
+test('fresh Buyer Room sees edits and clears, with zero new price revisions and old notes preserved',async()=>{
+  const {store,service,buyer,rows,customer,writes,tables}=fixture();
+  const ctx={customer,staffId:'staffQA'};
+  for (const row of rows) await store.append({customerId:customer.customerId,selectionId:row.id,expectedRevision:0,
+    commandId:randomUUID(),fingerprint:row.id,snapshot:{staffNote:{text:'Legacy',selectionEpoch:'e'},
+      published:{enabled:row.id!=='unpublished',version:1,selectionEpoch:'e'},costMyr:10}});
+  const existing=[...tables.MasterQuotationRevisions.values()].map(r=>structuredClone(r));
+  const before=writes.length;
+  const save=(id,previousText,text)=>service().saveNote(ctx,{selectionId:id,selectionEpoch:'e',requestId:randomUUID(),revision:1,text,previousText});
+  assert.equal((await buyer()).length,2);
+  await Promise.all([save('one','Legacy','MOQ 50\nPer shipment'),save('two','Legacy','Ready')]);
+  assert.deepEqual(await buyer(),[{id:'one',text:'MOQ 50\nPer shipment'},{id:'two',text:'Ready'}]);
+  await save('one','MOQ 50\nPer shipment','');
+  await save('one','MOQ 50\nPer shipment','');
+  assert.deepEqual(await buyer(),[{id:'two',text:'Ready'}]);
+  assert.deepEqual(await buyer('QA-B'),[]);
+  await assert.rejects(save('two','stale','wrong'),/changed/);
+  assert.deepEqual((await service().list(ctx)).map(r=>r.staffNote),['','Ready','Legacy']);
+  assert.equal(tables.MasterQuotationNotes.size,2);
+  assert.deepEqual(writes.slice(before),Array(3).fill('MasterQuotationNotes'));
+  assert.deepEqual([...tables.MasterQuotationRevisions.values()],existing);
+  for(const selectionId of ['one','unpublished']) await service().saveDraft(ctx,{selectionId,selectionEpoch:'e',
+    revision:1,requestId:randomUUID(),input:{mode:'EA',value:12}});
+  assert.equal(Object.hasOwn((await store.latest(customer.customerId,'unpublished')).snapshot,'staffNote'),false);
+  assert.deepEqual((await service().list(ctx)).map(r=>r.staffNote),['','Ready','Legacy']);
+});

@@ -11,12 +11,14 @@ async function readPublishedNotes(customerId, lines) {
     throw Error('Invalid quotation note request.');
   }
   const store = createMasterQuotationWixStore(wixData, 'MasterQuotationRevisions');
-  const revisions = await store.latestFor(customerId, lines.map(line => line.id));
+  const ids = lines.map(line => line.id);
+  const [revisions, currentNotes] = await Promise.all([store.latestFor(customerId, ids), store.notesFor(customerId, ids)]);
   const notes = [];
   for (const { id, version, epoch } of lines) {
     const record = revisions.get(id);
     if (record?.customerId !== customerId || record.selectionId !== id) continue;
-    const { published, pending, staffNote } = record.snapshot || {};
+    const { published, pending } = record.snapshot || {};
+    const staffNote = currentNotes.get(id) ?? record.snapshot?.staffNote;
     if (pending || !published?.enabled || published.version !== version ||
         (published.selectionEpoch || '') !== epoch || staffNote?.selectionEpoch !== epoch) continue;
     if (typeof staffNote.text === 'string' && staffNote.text.trim()) {

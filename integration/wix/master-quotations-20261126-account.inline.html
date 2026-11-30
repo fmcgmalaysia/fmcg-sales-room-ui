@@ -1091,7 +1091,12 @@
       }
     }
     .quote-note-editor { display: flex; align-items: center; gap: 4px; }
-    .quote-note-editor input {
+    .quote-note-editor textarea {
+      resize: vertical;
+      box-sizing: border-box;
+      height: 32px;
+      border: 1px solid #bbcee0;
+      border-radius: 4px;
       flex: 1;
       width: 100%;
       min-width: 0;
@@ -1100,12 +1105,12 @@
       color: #153b59;
       font: inherit;
     }
-    .quote-note-editor input::placeholder { color: #526a83; }
+    .quote-note-editor textarea::placeholder { color: #526a83; }
     .quote-note-editor .update { flex: none; padding-inline: 5px; font: inherit; }
     .quote-note-editor [hidden] { display: none; }
     @media (max-width: 768px) {
       .wix-quotation-workroom .quote-grid tr[data-row] > .quote-note-cell { grid-column: 1 / -1; }
-      .quote-note-editor input { min-height: 40px; font-size: 16px; }
+      .quote-note-editor textarea { min-height: 40px; font-size: 16px; }
     }
 
     @media (min-width: 769px) {
@@ -1339,6 +1344,8 @@ const publishingRows = new Set();
 const unlockedEas = new Map();
 const publicationIndicators = new Map();
 const quoteNoteEdits = new Map();
+const pendingNoteSaves = new Map();
+const noteFeedback = new Map();
 let publicationRead;
 let current = null;
 let staffId = '';
@@ -1701,6 +1708,7 @@ window.addEventListener('message', event => {
       current = null;
       updateCostWait();
       quoteNoteEdits.clear();
+      noteFeedback.clear();
       content.replaceChildren();
       message(m.error || 'Your staff access could not be confirmed.', true);
     }
@@ -1908,6 +1916,17 @@ content.addEventListener('beforeinput', event => {
 });
 
 content.addEventListener('keydown', event => {
+  const note = event.target.closest('textarea[data-quote-note]');
+  if (note) {
+    if (event.key === 'Enter' && event.altKey && !event.isComposing && !note.readOnly) {
+      event.preventDefault();
+      if (note.value.length - (note.selectionEnd - note.selectionStart) < note.maxLength) {
+        note.setRangeText('\n', note.selectionStart, note.selectionEnd, 'end');
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    return;
+  }
   const field = event.target.closest(quotationEditFields);
   if (!field || field.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
   const tr = field.closest('[data-row]');
@@ -1959,6 +1978,7 @@ content.addEventListener('click', async event => {
     }
     return;
   }
+  if (action === 'save-note' && row) { void saveQuoteNote(row); return; }
   if (!row && button.id !== 'catch-cost') return;
   if (['publish', 'toggle', 'resume'].includes(action)) {
     if (current.canPublish !== false && !publishingRows.has(row.id)) await publishQuoteRow(row, action);
@@ -1966,7 +1986,6 @@ content.addEventListener('click', async event => {
   }
   if (button.id === 'catch-cost') { await confirmCostRead(customerId(), true); return; }
   if (publishingRows.size) return;
-  if (action === 'save-note') { await saveQuoteNote(row, button); return; }
   const context = customerId();
   busy = true;
   button.disabled = true;
@@ -1985,37 +2004,60 @@ content.addEventListener('click', async event => {
   }
 });
 
-async function saveQuoteNote(row, button) {
-  if (!current.canEditNotes || row.pending) return;
-  const context = customerId();
-  const id = entryKey(row);
+function noteButtonState(id) {
+  const pending = pendingNoteSaves.get(id);
+  const draft = quoteNoteEdits.get(id)?.trim();
+  if (pending && (draft === undefined || draft === pending.requested)) return 'Saving…';
+  if (draft !== undefined) return noteFeedback.get(id) === 'Retry' ? 'Retry' : 'Save';
+  return noteFeedback.get(id) === 'Saved' ? 'Saved' : '';
+}
+function updateNoteButton(row, id) {
+  if (!current || entryKey(row) !== id) return;
+  const button = content.querySelector('tr[data-row="' + CSS.escape(row.id) + '"] [data-action="save-note"]');
+  if (!button) return;
+  const state = noteButtonState(id);
+  button.hidden = !state;
+  button.disabled = !['Save', 'Retry'].includes(state) || !current.canEditNotes || row.pending;
+  button.textContent = state || 'Save';
+}
+async function saveQuoteNote(row) {
+  if (!current?.canEditNotes || row.pending) return;
+  const context = customerId(), id = entryKey(row);
   const text = quoteNoteEdits.get(id)?.trim();
-  if (text === undefined || text === (row.staffNote ?? '')) return;
-  const input = button.closest('.quote-note-editor').querySelector('[data-quote-note]');
-  content.inert = true;
-  $('#customer').disabled = true;
-  button.textContent = 'Saving…';
-  let confirmed = false;
+  if (text === undefined) return;
+  const active = pendingNoteSaves.get(id);
+  if (active) {
+    active.requested = text;
+    updateNoteButton(row, id);
+    return;
+  }
+  const save = { requested: text };
+  pendingNoteSaves.set(id, save);
+  noteFeedback.delete(id);
+  updateNoteButton(row, id);
+  let previousText = row.staffNote ?? '';
   try {
-    const revision = row.revision;
-    const result = await api('save-note', { text, selectionId: row.id, revision,
-      requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
-    if (result?.revision !== revision + 1 || result.text !== text) throw Error('The note save could not be confirmed.');
-    if (unlockedEas.get(id) === revision) unlockedEas.set(id, result.revision);
-    row.revision = result.revision;
-    row.staffNote = result.text;
-    quoteNoteEdits.delete(id);
-    input.value = text;
-    button.hidden = true;
-    confirmed = true;
-    message('Note saved.');
-  } catch (error) { message(error.message, true); }
-  finally {
-    content.inert = false;
-    $('#customer').disabled = false;
-    button.textContent = 'Save';
-    if (confirmed && input.isConnected) input.focus({ preventScroll: true });
-    if (!confirmed && current?.customer.customerId === context) await refresh();
+    while (true) {
+      const requested = save.requested;
+      const result = await api('save-note', { text: requested, previousText, selectionId: row.id,
+        revision: row.revision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
+      if (result?.text !== requested) throw Error('The note save could not be confirmed.');
+      previousText = requested;
+      row.staffNote = requested;
+      if (current && entryKey(row) === id) {
+        const visible = current.rows.find(item => entryKey(item) === id);
+        if (visible) visible.staffNote = requested;
+      }
+      if (requested === save.requested) break;
+    }
+    if (quoteNoteEdits.get(id)?.trim() === previousText) quoteNoteEdits.delete(id);
+    noteFeedback.set(id, 'Saved');
+  } catch (error) {
+    noteFeedback.set(id, 'Retry');
+    if (current && entryKey(row) === id) message(error.message, true);
+  } finally {
+    pendingNoteSaves.delete(id);
+    updateNoteButton(row, id);
   }
 }
 
@@ -2304,6 +2346,7 @@ function quoteRow(row, number) {
   const staffNote = row.staffNote ?? '';
   const editedNote = quoteNoteEdits.get(entryKey(row)) ?? staffNote;
   const noteEditable = !disabled && current.canEditNotes;
+  const noteButton = noteButtonState(entryKey(row));
   const jumpMark = activeQuoteJump?.id === row.id ? ` data-quote-target="${activeQuoteJump.kind}"` : '';
   return `<tr aria-rowindex="${number + 1}" data-row="${escapeHtml(row.id)}" class="${dirty(row) ? 'row-dirty' : ''}"${jumpMark}>
     <td class="row-number">${String(number).padStart(3, '0')}</td>
@@ -2318,7 +2361,7 @@ function quoteRow(row, number) {
     <td class="remark-cell"><span class="mobile-label">Remark</span><div class="remark-lines" title="${escapeHtml(note)}">${noteLines.map(line => `<span>${escapeHtml(line) || '&nbsp;'}</span>`).join('')}</div></td>
     <td class="selling-price-cell"><span class="mobile-label">Selling price · ${current.customer.preferredCurrency}</span><div class="quote-value quote-value-suffix quote-ea"><button type="button" class="quote-ea-lock" data-action="unlock-ea" aria-label="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" title="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" ${Number(price?.priceEa) > 0 ? '' : 'hidden'} ${disabled || !lockedEa ? 'disabled' : ''}>${eaLockIcon(lockedEa)}</button><input aria-label="Unit price for ${desc}" data-mode="EA" type="number" step="any" placeholder="0.00" value="${price ? fixed(price.priceEa) : ''}" ${disabled ? 'disabled' : lockedEa ? 'readonly' : ''}><span class="quote-unit">EA</span></div>${quotationAmount(price?.priceCtn, 'CT', ' data-carton')}</td>
     <td><span class="mobile-label">Profit</span><span data-profit>${profit(price)}</span></td>
-    <td class="quote-note-cell"><span class="mobile-label">Note</span><div class="quote-note-editor"><input type="text" maxlength="160" data-quote-note aria-label="Staff note for ${desc}" placeholder="${noteEditable ? 'Add note' : '—'}" value="${escapeHtml(editedNote)}" ${noteEditable ? '' : 'readonly'}><button type="button" class="update primary" data-action="save-note" aria-label="Save note for ${desc}" ${noteEditable && editedNote.trim() !== staffNote ? '' : 'hidden'}>Save</button></div></td>
+    <td class="quote-note-cell"><span class="mobile-label">Note</span><div class="quote-note-editor"><textarea rows="1" maxlength="160" data-quote-note aria-label="Note for ${desc}" placeholder="${noteEditable ? 'Add note' : '—'}" ${noteEditable ? '' : 'readonly'}>${escapeHtml(editedNote)}</textarea><button type="button" class="update primary" data-action="save-note" aria-label="Save note for ${desc}" ${noteEditable && noteButton ? '' : 'hidden'} ${['Save', 'Retry'].includes(noteButton) ? '' : 'disabled'}>${noteButton || 'Save'}</button></div></td>
     <td><span class="mobile-label">View Quote</span><div class="quote-actions"><button role="switch" aria-label="Show quote for ${desc}" aria-checked="${switchOn}" class="switch" data-action="toggle" ${disabled || current.canPublish === false || (!visible && !Number.isFinite(price?.gp)) ? 'disabled' : ''}></button><span class="quote-label" aria-live="polite">${publishing ? 'Publishing…' : row.pending ? 'Confirming…' : visible ? quoteDate(row.published.publishedAt) : ''}</span></div>
     <div class="quote-actions quote-edits">${quoteResumeButton(row)}<button hidden class="update" data-action="draft" ${disabled || !dirty(row) || !price ? 'disabled' : ''}>Save draft</button>${visible ? `<button hidden class="update primary" data-action="publish" ${disabled || current.canPublish === false || !quoteChanged(row) ? 'disabled' : ''}>Update quote</button>` : ''}</div></td>
     <td class="calc-cell calc-combined"><span class="mobile-label">GP Calculator</span><div class="calc-stack">
@@ -2397,10 +2440,11 @@ content.addEventListener('input', event => {
   const row = current.rows.find(row => row.id === tr.dataset.row);
   if (input.hasAttribute('data-quote-note')) {
     const id = entryKey(row);
-    const changed = input.value.trim() !== (row.staffNote ?? '');
+    const changed = pendingNoteSaves.has(id) || input.value.trim() !== (row.staffNote ?? '');
     if (changed) quoteNoteEdits.set(id, input.value);
     else quoteNoteEdits.delete(id);
-    tr.querySelector('[data-action=save-note]').hidden = !changed;
+    noteFeedback.delete(id);
+    updateNoteButton(row, id);
     return;
   }
   const value = input.value === '' ? null : Number(input.value);

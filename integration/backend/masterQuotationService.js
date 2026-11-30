@@ -69,8 +69,10 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
     return row;
   }
 
-  function append(customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot) {
-    return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot });
+  async function append(customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot) {
+    const { staffNote, ...quotation } = snapshot;
+    if (staffNote?.text) await revisions.preserveLegacyNote(customerId, selectionId, staffNote);
+    return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot: quotation });
   }
 
   function sameFields(saved, next) {
@@ -105,17 +107,19 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
     async list({ customer }, prepared, { deferCosts = false } = {}) {
       const { customerId } = customer;
       const rows = await selections(customerId, prepared);
-      const [batched, lastSales, costs] = await Promise.all([
+      const [batched, lastSales, costs, notes] = await Promise.all([
         revisions.latestFor ? revisions.latestFor(customerId, rows.map(row => row.id)) : null,
         readLastInvoicedPrices?.(customerId, rows).catch(error => {
           console.error('MASTER_QUOTATION_SI_READ_FAILED', error?.code || 'UNCONFIRMED');
           return new Map();
         }),
-        deferCosts ? null : currentCosts(rows)
+        deferCosts ? null : currentCosts(rows),
+        revisions.notesFor(customerId, rows.map(row => row.id))
       ]);
       return Promise.all(rows.map(async row => {
         const last = batched ? batched.get(row.id) : await revisions.latest(customerId, row.id);
         const { pending, staffNote, ...snapshot } = last?.snapshot || blank;
+        const currentNote = notes.get(row.id) ?? staffNote;
         const selectionEpoch = row.selectionEpoch || '';
         if (snapshot.published && (snapshot.published.selectionEpoch || '') !== selectionEpoch) {
           snapshot.published = { ...snapshot.published, enabled: false };
@@ -124,7 +128,7 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
           ...(row.sortId ? { sortId: row.sortId } : {}),
           ...(Number.isFinite(row.cbmPerCtn) ? { cbmPerCtn: row.cbmPerCtn } : {}),
           ...snapshot, selectionEpoch, draft: currentDraft(snapshot, selectionEpoch),
-          staffNote: staffNote?.selectionEpoch === selectionEpoch ? staffNote.text : '',
+          staffNote: currentNote?.selectionEpoch === selectionEpoch ? currentNote.text : '',
           ...(costs ? rowSnapshot(row, costs[row.barcode]) : {}),
           ...(readLastInvoicedPrices ? { lastSale: lastSales.get(row.barcode) ?? null } : {}),
           pending: Boolean(pending), revision: last?.revision ?? 0 };
@@ -159,23 +163,24 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       };
     },
 
-    async saveNote({ staffId, customer }, command) {
+    async saveNote({ customer }, command) {
       validateCommand(command);
       const { customerId } = customer;
-      const { selectionId, revision, requestId, text } = command;
-      if (typeof text !== 'string' || text.length > 160 || /[\r\n]/.test(text)) throw Error('Enter a single-line quotation note.');
+      const { selectionId, revision, text } = command;
+      if (typeof text !== 'string' || text.length > 160) throw Error('Enter a note of up to 160 characters.');
       const row = await selection(customerId, selectionId);
       const selectionEpoch = row.selectionEpoch || '';
       requireSelectionEpoch(command, selectionEpoch);
-      const previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
-      if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
-      const note = text.trim();
-      const savedNote = previous.staffNote;
-      if ((savedNote?.selectionEpoch ?? '') === selectionEpoch && (savedNote?.text ?? '') === note &&
-          await stillCurrent(customerId, selectionId, revision)) return { revision, text: note };
-      const saved = await append(customerId, selectionId, revision, requestId, digest('staff-note', staffId, selectionEpoch, note),
-        { ...previous, staffNote: { text: note, selectionEpoch, updatedBy: staffId } });
-      return { revision: saved.revision, text: note };
+      const [latest, notes] = await Promise.all([revisions.latest(customerId, selectionId), revisions.notesFor(customerId, [selectionId])]);
+      if (latest?.snapshot.pending) throw Error('The previous quotation needs confirmation.');
+      const saved = notes.get(selectionId) ?? latest?.snapshot.staffNote;
+      const current = saved?.selectionEpoch === selectionEpoch ? saved.text : '';
+      const note = text.replace(/\r\n?/g, '\n').trim();
+      if (note !== current) {
+        if (command.previousText !== current) throw Error('This note changed. Reload to review the latest text.');
+        await revisions.writeNote(customerId, selectionId, selectionEpoch, note);
+      }
+      return { revision, text: note };
     },
 
     async saveDraft({ staffId, customer }, command) {

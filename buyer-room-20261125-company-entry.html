@@ -5,7 +5,7 @@
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
 <meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
-<meta name="buyer-mobile-order-build" content="20261130-selection-compact-qty-v1">
+<meta name="buyer-mobile-order-build" content="20261130-selection-current-note-v1">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -737,7 +737,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 #myView>.page-head>#browse[aria-disabled="false"] .plus{background:transparent;color:inherit}
 #myView>.page-head>#browse[aria-disabled="false"]:is(:hover,:focus-visible){background:#a83d12;border-color:#a83d12;color:#fff}
 @media(min-width:881px){
-  #myView #currentPanel .grid .row>.selection-note{grid-column:5;grid-row:1;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:normal}
+  #myView #currentPanel .grid .row>.selection-note{grid-column:5;grid-row:1;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:pre-line}
   #myView #currentPanel .grid .row>div:nth-child(5){grid-column:4;grid-row:1}
   #myView #currentPanel #myRows .selection-row :is(div,span,small,strong,i,b,input,button){font-size:11px;font-weight:600}
   #myView #currentPanel #myRows .selection-row>.selection-note{font-size:9px;font-weight:500;line-height:1.4}
@@ -745,7 +745,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
   #myView #currentPanel .grid .selection-row>div.time{white-space:normal}
 }
 @media(max-width:880px){
-  #myView #myRows .selection-mobile-note{font-size:9px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+  #myView #myRows .selection-mobile-note{white-space:pre-line;font-size:9px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 }
 </style>
 </head>
