@@ -14,7 +14,7 @@ test('a sales user can save two rows before either receipt, edit again, and retr
     const page = await browser.newPage();
     const host = `<iframe src="${childUrl}" style="width:100%;height:90vh"></iframe><script>
     const customer = { customerId: 'QA', name: 'Fixture', preferredCurrency: 'MYR', rateToMyr: 1 };
-    const rows = ['one','two'].map(id => ({ id, name: id, barcode: id, staffNote: '', ea: 12, revision: 2 }));
+    const rows = ['one','two'].map(id => ({ id, name: id, barcode: id, staffNote: '', ea: 288, costMyr: 45, revision: 2 }));
     window.pending = [];
     window.actions = [];
     onmessage = ({data:m,source,origin}) => {
@@ -22,6 +22,10 @@ test('a sales user can save two rows before either receipt, edit again, and retr
       const send = (result,ok=true) => source.postMessage({ ...m, type:'MASTER_QUOTATION_RESULT', ok, error:'Try again', result:{staffId:'QA',...result}},origin);
       if (m.action === 'customers') return send({customers:[customer]});
       if (m.action === 'quotes') return send({customer,rows,canEdit:true,canEditNotes:true,canPublish:true});
+      if (m.action === 'draft') {
+        window.priceDraft = m.input;
+        return send({revision:3});
+      }
       if (m.action === 'save-note') {
         actions.push(m.input);
         pending.push(ok => { if(ok) rows.find(r=>r.id===m.input.selectionId).staffNote=m.input.text; send({text:m.input.text,revision:2},ok); });
@@ -74,5 +78,15 @@ test('a sales user can save two rows before either receipt, edit again, and retr
     await first.getByText('Save', { exact:true }).waitFor();
     assert.equal(await note(first).inputValue(), 'Still typing');
     assert.deepEqual(await page.evaluate(() => rows.map(r=>[r.id,r.staffNote])), [['one','Updated'],['two','New item']]);
+    const price = second.locator('[data-mode="EA"]');
+    await price.fill('0.194');
+    await price.press('Enter');
+    assert.equal(await price.inputValue(), '0.19');
+    assert.equal(await second.locator('[data-carton]').textContent(), '55.87');
+    await price.press('Tab');
+    await price.click();
+    assert.equal(await price.inputValue(), '0.194');
+    await second.getByRole('switch').click();
+    await page.waitForFunction(() => window.priceDraft?.input.value === 0.194);
   } finally { await browser.close(); }
 });

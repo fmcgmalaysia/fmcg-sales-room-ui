@@ -3,6 +3,7 @@ import { calculateGrossProfitMargin, calculateNetCartonCost } from 'backend/gros
 
 const blank = { costMyr: null, draft: null, published: null, pending: null };
 const round = value => Number(value.toFixed(6));
+const roundCartonCents = value => Math.round(Math.round(value * 1e6) / 1e4) / 100;
 const digest = (...fields) => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 const positive = value => Number.isFinite(value) && value > 0;
 const requestKey = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
@@ -22,7 +23,7 @@ function requireSelectionEpoch(command, epoch) {
   if ((command.selectionEpoch ?? '') !== epoch) throw Error('This selection was restored. Reload the quotation and enter a new price.');
 }
 
-function calculatePrice({ mode, value }, selection, customer, snapshot) {
+function calculatePrice({ mode, value }, selection, customer, snapshot, useCartonCents = true) {
   const { ea } = selection;
   const { rateToMyr, preferredCurrency: currency } = customer;
   if (!Number.isFinite(value) || !Number.isSafeInteger(ea) || ea < 1 || !positive(rateToMyr) || !/^[A-Z]{3}$/.test(currency)) {
@@ -32,9 +33,10 @@ function calculatePrice({ mode, value }, selection, customer, snapshot) {
     throw Error('Catch Cost and enter a Target GP below 100%.');
   }
   const priceEa = round(mode === 'EA' ? value : snapshot.costMyr / (1 - value / 100) / rateToMyr / ea);
-  const priceCtn = round(priceEa * ea);
+  const originalCarton = round(priceEa * ea);
+  const priceCtn = useCartonCents ? roundCartonCents(priceEa * ea) : originalCarton;
   if (!positive(priceEa) || !positive(priceCtn)) throw Error('Enter a valid selling price.');
-  const gp = calculateGrossProfitMargin({ sellingPricePc: priceEa, eaPerCtn: ea, netCostCtn: snapshot.costMyr, rateToMyr });
+  const gp = calculateGrossProfitMargin({ sellingPricePc: priceCtn / ea, eaPerCtn: ea, netCostCtn: snapshot.costMyr, rateToMyr });
   return { mode, value, priceEa, priceCtn, currency, gp: gp === null ? null : round(gp * 100) };
 }
 
@@ -193,8 +195,10 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       const previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
       if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
       const cost = readCurrentCosts ? rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) : {};
-      const draft = calculatePrice(input ?? {}, row, customer, { ...previous, ...cost });
-      if (sameFields(currentDraft(previous, selectionEpoch), draft) &&
+      const price = calculatePrice(input ?? {}, row, customer, { ...previous, ...cost });
+      const existing = currentDraft(previous, selectionEpoch);
+      const draft = { ...price, cartonCents: true };
+      if ((sameFields(existing, draft) || sameFields(existing, price)) &&
           Object.keys(cost).every(key => key === 'costDetails'
             ? sameFields(previous.costDetails, cost.costDetails) : previous[key] === cost[key]) &&
           await stillCurrent(customerId, selectionId, revision)) return { revision };
@@ -221,7 +225,7 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
         if (!previous || previous.pending || (enabled && (!draft || !positive(previous.costMyr)))) {
           throw Error('Save a draft with a confirmed cost first.');
         }
-        const price = enabled ? calculatePrice(draft, row, customer, previous) : previous.published;
+        const price = enabled ? calculatePrice(draft, row, customer, previous, draft.cartonCents === true) : previous.published;
         if (!price) throw Error('There is no customer quote to withdraw.');
         const version = (previous.published?.version ?? 0) + 1;
         const pending = { customerId, selectionId, barcode: row.barcode, requestId, version, enabled, currency: price.currency,

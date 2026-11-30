@@ -1,5 +1,5 @@
 import wixData from 'wix-data';
-import { createMasterQuoteProjection, presentMasterQuote } from 'backend/masterQuoteProjection.js';
+import { createMasterQuoteProjection, matchesPublishedCartonPrice, presentMasterQuote } from 'backend/masterQuoteProjection.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
 
 const readOptions = { suppressAuth: true, consistentRead: true };
@@ -162,7 +162,7 @@ export async function applyWebQuotations(customer, selections) {
     const base = { ...row, quoteActive: false, quoteStatus: row.removed ? 'REMOVED' : 'RFQ',
       vipPriceEa: 0, vipPriceCtn: 0, vipPrice: 0, quotePerPc: 0, quotePerCtn: 0, vipCurrency: '', quoteEffectiveAt: '' };
     const ea = row.catalogueEa ?? row.ea;
-    if (!quote?.enabled || currency !== quote.currency || Number((quote.priceEa * ea).toFixed(6)) !== quote.priceCtn) return base;
+    if (!quote?.enabled || currency !== quote.currency || !matchesPublishedCartonPrice(quote, ea)) return base;
     const result = presentMasterQuote({ ...base, selectionEpoch: selectionEpoch(row) }, quote);
     if (!result.quoteActive) return base;
     const { selectionEpoch: _epoch, ...released } = result;

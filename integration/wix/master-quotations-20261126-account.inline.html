@@ -1365,7 +1365,7 @@ const formatCents = new Intl.NumberFormat('en-US', { useGrouping: false, maximum
 const roundCents = value => Number(formatCents(value));
 const calculatorPrice = (row, input) => draftPrice(row, input, roundCents);
 const calculatorMatchesPrice = (price, suggestion) => suggestion?.priceEa > 0 && price?.priceEa > 0 &&
-  roundCents(price.priceEa) === suggestion.priceEa;
+  price.priceEa === suggestion.priceEa;
 const desktopGrid = window.matchMedia('(min-width: 601px)');
 const quoteOverscan = 16;
 const quoteScroll = $('main');
@@ -1586,7 +1586,9 @@ function quoteRows() {
 
 function sellingPrice(row) {
   const local = drafts[entryKey(row)];
-  if (!local && row.published?.enabled) return draftPrice(row, { mode: 'EA', value: row.published.priceEa });
+  if (!local && row.published?.enabled) return draftPrice(row, {
+    mode: 'EA', value: row.published.priceEa, priceCtn: row.published.priceCtn
+  });
   return draftPrice(row);
 }
 
@@ -1901,9 +1903,21 @@ content.addEventListener('compositionend', event => {
 });
 
 const quotationEditFields = '[data-mode=EA], [data-calc=GP]';
+function showUnitPrice(field, editing = false) {
+  if (field.dataset.mode !== 'EA' || !field.value) return;
+  const row = current?.rows.find(item => item.id === field.closest('[data-row]').dataset.row);
+  const price = row && sellingPrice(row);
+  if (price) field.value = editing ? String(price.priceEa) : fixed(price.priceEa);
+}
+
 content.addEventListener('focusin', event => {
-  if (event.target.matches(quotationEditFields) && !event.target.readOnly) event.target.dataset.replaceOnInput = '';
+  const field = event.target;
+  if (!field.matches(quotationEditFields) || field.readOnly) return;
+  field.dataset.replaceOnInput = '';
+  showUnitPrice(field, true);
 });
+
+content.addEventListener('focusout', event => showUnitPrice(event.target));
 
 for (const type of ['focusout', 'input']) {
   content.addEventListener(type, event => delete event.target.dataset.replaceOnInput);
@@ -1949,7 +1963,7 @@ content.addEventListener('keydown', event => {
   const tr = field.closest('[data-row]');
   const movesRow = ['ArrowUp', 'ArrowDown'].includes(event.key);
   if (field.dataset.mode === 'EA' && !field.readOnly && field.value && (event.key === 'Enter' || movesRow)) {
-    field.value = fixed(roundCents(Number(field.value)));
+    showUnitPrice(field);
   }
   if (event.key === 'Enter' && field.dataset.mode === 'EA') {
     event.preventDefault();
@@ -2269,7 +2283,11 @@ function draftPrice(row, input = drafts[entryKey(row)] || row.draft, roundEa = v
   ea = roundEa(ea);
   if (!(ea > 0)) return null;
   const rawCtn = hasPack ? ea * row.ea : null;
-  const ctn = Number.isFinite(rawCtn) && rawCtn > 0 ? Number(rawCtn.toFixed(6)) : null;
+  const ctn = Number.isFinite(rawCtn) && rawCtn > 0
+    ? input.priceCtn ?? (input === row.draft && !input.cartonCents
+      ? Number(rawCtn.toFixed(6))
+      : Math.round(Math.round(rawCtn * 1e6) / 1e4) / 100)
+    : null;
   const revenue = ctn && hasFx ? ctn * rate : null;
   const profitMyr = Number.isFinite(revenue) && revenue > 0 && hasCost ? revenue - row.costMyr : null;
   return { mode: input.mode, value, priceEa: ea, priceCtn: ctn, profitMyr,
@@ -2470,7 +2488,7 @@ content.addEventListener('input', event => {
   }
   const value = input.value === '' ? null : Number(input.value);
   if (input.dataset.mode) {
-    editPrice(row, tr, { mode: 'EA', value: value === null ? null : roundCents(value) });
+    editPrice(row, tr, { mode: 'EA', value: value === null ? null : Number(value.toFixed(3)) });
     return;
   }
   const next = { mode: input.dataset.calc, value };
