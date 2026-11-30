@@ -16,8 +16,9 @@ function editInput(action, input) {
     write.selectionEpoch = selectionEpoch;
   }
   if (action === 'publish') return typeof input.enabled === 'boolean' ? { ...write, enabled: input.enabled } : null;
-  if (action === 'save-note') return typeof input.text === 'string' && input.text.length <= 160 && !/[\r\n]/.test(input.text)
-    ? { ...write, text: input.text } : null;
+  if (action === 'save-note') return typeof input.text === 'string' && input.text.length <= 160 &&
+    typeof input.previousText === 'string' && input.previousText.length <= 160
+    ? { ...write, text: input.text, previousText: input.previousText } : null;
   const fields = input.input;
   if (!fields || !['EA', 'GP'].includes(fields.mode) || !Number.isFinite(fields.value)) return null;
   return { ...write, input: { mode: fields.mode, value: fields.value } };

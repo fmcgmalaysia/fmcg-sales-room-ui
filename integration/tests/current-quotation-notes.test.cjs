@@ -37,23 +37,35 @@ function fixture() {
   const createMasterQuotationWixStore = load('masterQuotationWixStore','createMasterQuotationWixStore',{createMasterQuotationRevisionStore,createHash});
   const store = createMasterQuotationWixStore(db,'MasterQuotationRevisions');
   const customer = {customerId:'QA-A',preferredCurrency:'MYR',rateToMyr:1};
-  const rows = ['one','two','unpublished'].map(id=>({id,customerId:customer.customerId,selectionEpoch:'e',ea:12,barcode:id}));
+  const rows = ['one','two','unpublished'].map(id=>({id,customerId:customer.customerId,selectionEpoch:'2026-11-29T10:00:00.000Z',ea:12,barcode:id}));
   const createMasterQuotationService = load('masterQuotationService','createMasterQuotationService',{createHash,calculateGrossProfitMargin:()=>0.2});
   const service = () => createMasterQuotationService({revisions:store,readSelections:async()=>rows,
     readSelection:async(c,id)=>rows.find(r=>r.customerId===c && r.id===id)});
   const readBuyer = load('customerFulfilmentGateway','readPublishedNotes',{wixData:db,createMasterQuotationWixStore});
-  const buyer = async(c=customer.customerId)=> (await readBuyer(c,rows.map(r=>({id:r.id,epoch:'e',version:1})))).notes;
+  const buyer = async(c=customer.customerId)=> (await readBuyer(c,rows.map(r=>({id:r.id,epoch:'2026-11-29T10:00:00.000Z',version:1})))).notes;
   return {store,service,buyer,rows,customer,writes,tables};
 }
 test('fresh Buyer Room sees edits and clears, with zero new price revisions and old notes preserved',async()=>{
   const {store,service,buyer,rows,customer,writes,tables}=fixture();
   const ctx={customer,staffId:'staffQA'};
   for (const row of rows) await store.append({customerId:customer.customerId,selectionId:row.id,expectedRevision:0,
-    commandId:randomUUID(),fingerprint:row.id,snapshot:{staffNote:{text:'Legacy',selectionEpoch:'e'},
-      published:{enabled:row.id!=='unpublished',version:1,selectionEpoch:'e'},costMyr:10}});
+    commandId:randomUUID(),fingerprint:row.id,snapshot:{staffNote:{text:'Legacy',selectionEpoch:'2026-11-29T10:00:00.000Z'},
+      published:{enabled:row.id!=='unpublished',version:1,selectionEpoch:'2026-11-29T10:00:00.000Z'},costMyr:10}});
   const existing=[...tables.MasterQuotationRevisions.values()].map(r=>structuredClone(r));
   const before=writes.length;
-  const save=(id,previousText,text)=>service().saveNote(ctx,{selectionId:id,selectionEpoch:'e',requestId:randomUUID(),revision:1,text,previousText});
+  const bridgeCode=readFileSync(join(__dirname,'../wix/master-quotations-bridge.js'),'utf8').replace('export function','function');
+  const connect=new Function(bridgeCode+'\nreturn connectMasterQuotationFrame')();
+  async function save(id,previousText,text) {
+    let dispatch,reply;
+    connect({onMessage:fn=>{dispatch=fn;},postMessage:r=>{reply=r;}},(action,customerId,input)=>{
+      assert.equal(action,'save-note'); assert.equal(customerId,customer.customerId);
+      return service().saveNote(ctx,input);
+    });
+    await dispatch({data:{type:'MASTER_QUOTATION_REQUEST',action:'save-note',customerId:customer.customerId,requestId:randomUUID(),
+      input:{selectionId:id,selectionEpoch:rows[0].selectionEpoch,requestId:randomUUID(),revision:1,text,previousText}}});
+    if(!reply.ok)throw Error(reply.error);
+    return reply.result;
+  }
   assert.equal((await buyer()).length,2);
   await Promise.all([save('one','Legacy','MOQ 50\nPer shipment'),save('two','Legacy','Ready')]);
   assert.deepEqual(await buyer(),[{id:'one',text:'MOQ 50\nPer shipment'},{id:'two',text:'Ready'}]);
@@ -61,12 +73,12 @@ test('fresh Buyer Room sees edits and clears, with zero new price revisions and 
   await save('one','MOQ 50\nPer shipment','');
   assert.deepEqual(await buyer(),[{id:'two',text:'Ready'}]);
   assert.deepEqual(await buyer('QA-B'),[]);
-  await assert.rejects(save('two','stale','wrong'),/changed/);
+  await assert.rejects(save('two','stale','wrong'),/could not be confirmed/);
   assert.deepEqual((await service().list(ctx)).map(r=>r.staffNote),['','Ready','Legacy']);
   assert.equal(tables.MasterQuotationNotes.size,2);
   assert.deepEqual(writes.slice(before),Array(3).fill('MasterQuotationNotes'));
   assert.deepEqual([...tables.MasterQuotationRevisions.values()],existing);
-  for(const selectionId of ['one','unpublished']) await service().saveDraft(ctx,{selectionId,selectionEpoch:'e',
+  for(const selectionId of ['one','unpublished']) await service().saveDraft(ctx,{selectionId,selectionEpoch:'2026-11-29T10:00:00.000Z',
     revision:1,requestId:randomUUID(),input:{mode:'EA',value:12}});
   assert.equal(Object.hasOwn((await store.latest(customer.customerId,'unpublished')).snapshot,'staffNote'),false);
   assert.deepEqual((await service().list(ctx)).map(r=>r.staffNote),['','Ready','Legacy']);
