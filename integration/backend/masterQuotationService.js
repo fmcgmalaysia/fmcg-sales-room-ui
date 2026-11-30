@@ -57,8 +57,8 @@ function rowSnapshot(row, cost) {
 // Adapters run on MASTER only. deliver accepts a fixed customer-safe projection and
 // must return a fresh or durable receipt for the same idempotency key.
 export function createMasterQuotationService({ revisions, readSelections, readSelection, readCosts, readCurrentCosts, readCostResult, deliver, readLastInvoicedPrices }) {
-  async function selections(customerId) {
-    const rows = await readSelections(customerId);
+  async function selections(customerId, prepared) {
+    const rows = prepared ?? await readSelections(customerId);
     if (!Array.isArray(rows) || rows.some(row => row.customerId !== customerId || row.removed)) throw Error('Selection scope could not be confirmed.');
     return rows;
   }
@@ -73,6 +73,25 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
     return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot });
   }
 
+  function sameFields(saved, next) {
+    return saved && Object.keys(saved).length === Object.keys(next).length &&
+      Object.keys(next).every(key => saved[key] === next[key]);
+  }
+
+  async function stillCurrent(customerId, selectionId, revision) {
+    return ((await revisions.latest(customerId, selectionId))?.revision ?? 0) === revision;
+  }
+
+  async function currentCosts(rows) {
+    if (!readCurrentCosts || !rows.length) return null;
+    try {
+      return await readCurrentCosts([...new Set(rows.map(row => row.barcode))]);
+    } catch (error) {
+      console.error('MASTER_QUOTATION_COST_READ_FAILED', error?.code || 'UNCONFIRMED');
+      return null;
+    }
+  }
+
   return {
     async refreshScheduledCosts({ customerId, rows, costs, runDay }) {
       if (!Array.isArray(rows) || rows.some(row => row.customerId !== customerId || row.removed)) {
@@ -83,23 +102,20 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       return result;
     },
 
-    async list({ customer }) {
+    async list({ customer }, prepared, { deferCosts = false } = {}) {
       const { customerId } = customer;
-      const rows = await selections(customerId);
-      const [batched, lastSales, currentCosts] = await Promise.all([
+      const rows = await selections(customerId, prepared);
+      const [batched, lastSales, costs] = await Promise.all([
         revisions.latestFor ? revisions.latestFor(customerId, rows.map(row => row.id)) : null,
         readLastInvoicedPrices?.(customerId, rows).catch(error => {
           console.error('MASTER_QUOTATION_SI_READ_FAILED', error?.code || 'UNCONFIRMED');
           return new Map();
         }),
-        readCurrentCosts ? readCurrentCosts([...new Set(rows.map(row => row.barcode))]).catch(error => {
-          console.error('MASTER_QUOTATION_COST_READ_FAILED', error?.code || 'UNCONFIRMED');
-          return null;
-        }) : null
+        deferCosts ? null : currentCosts(rows)
       ]);
       return Promise.all(rows.map(async row => {
         const last = batched ? batched.get(row.id) : await revisions.latest(customerId, row.id);
-        const { pending, ...snapshot } = last?.snapshot || blank;
+        const { pending, staffNote, ...snapshot } = last?.snapshot || blank;
         const selectionEpoch = row.selectionEpoch || '';
         if (snapshot.published && (snapshot.published.selectionEpoch || '') !== selectionEpoch) {
           snapshot.published = { ...snapshot.published, enabled: false };
@@ -108,10 +124,19 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
           ...(row.sortId ? { sortId: row.sortId } : {}),
           ...(Number.isFinite(row.cbmPerCtn) ? { cbmPerCtn: row.cbmPerCtn } : {}),
           ...snapshot, selectionEpoch, draft: currentDraft(snapshot, selectionEpoch),
-          ...(currentCosts ? rowSnapshot(row, currentCosts[row.barcode]) : {}),
+          staffNote: staffNote?.selectionEpoch === selectionEpoch ? staffNote.text : '',
+          ...(costs ? rowSnapshot(row, costs[row.barcode]) : {}),
           ...(readLastInvoicedPrices ? { lastSale: lastSales.get(row.barcode) ?? null } : {}),
           pending: Boolean(pending), revision: last?.revision ?? 0 };
       }));
+    },
+
+    async listCurrentCosts({ customer }, prepared) {
+      const rows = await selections(customer.customerId, prepared);
+      const costs = await currentCosts(rows);
+      return costs ? rows.map(row => ({
+        id: row.id, selectionEpoch: row.selectionEpoch || '', ...rowSnapshot(row, costs[row.barcode])
+      })) : rows.length ? null : [];
     },
 
     async catchCost({ staffId, customer }, command) {
@@ -134,6 +159,25 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       };
     },
 
+    async saveNote({ staffId, customer }, command) {
+      validateCommand(command);
+      const { customerId } = customer;
+      const { selectionId, revision, requestId, text } = command;
+      if (typeof text !== 'string' || text.length > 160 || /[\r\n]/.test(text)) throw Error('Enter a single-line quotation note.');
+      const row = await selection(customerId, selectionId);
+      const selectionEpoch = row.selectionEpoch || '';
+      requireSelectionEpoch(command, selectionEpoch);
+      const previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
+      if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
+      const note = text.trim();
+      const savedNote = previous.staffNote;
+      if ((savedNote?.selectionEpoch ?? '') === selectionEpoch && (savedNote?.text ?? '') === note &&
+          await stillCurrent(customerId, selectionId, revision)) return { revision, text: note };
+      const saved = await append(customerId, selectionId, revision, requestId, digest('staff-note', staffId, selectionEpoch, note),
+        { ...previous, staffNote: { text: note, selectionEpoch, updatedBy: staffId } });
+      return { revision: saved.revision, text: note };
+    },
+
     async saveDraft({ staffId, customer }, command) {
       validateCommand(command);
       const { customerId } = customer;
@@ -145,6 +189,10 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
       const cost = readCurrentCosts ? rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) : {};
       const draft = calculatePrice(input ?? {}, row, customer, { ...previous, ...cost });
+      if (sameFields(currentDraft(previous, selectionEpoch), draft) &&
+          Object.keys(cost).every(key => key === 'costDetails'
+            ? sameFields(previous.costDetails, cost.costDetails) : previous[key] === cost[key]) &&
+          await stillCurrent(customerId, selectionId, revision)) return { revision };
       const saved = await append(customerId, selectionId, revision, requestId, digest('draft', staffId, input.mode, input.value, ...(selectionEpoch ? [selectionEpoch] : [])),
         { ...previous, ...cost, draft, draftSelectionEpoch: selectionEpoch });
       return { revision: saved.revision };
