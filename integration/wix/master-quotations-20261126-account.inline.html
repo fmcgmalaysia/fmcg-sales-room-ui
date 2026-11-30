@@ -1918,6 +1918,23 @@ content.addEventListener('beforeinput', event => {
 content.addEventListener('keydown', event => {
   const note = event.target.closest('textarea[data-quote-note]');
   if (note) {
+    if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.isComposing &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !note.readOnly) {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const { rows, body } = quoteWindow;
+      const from = rows.findIndex(row => row.id === note.closest('[data-row]').dataset.row);
+      for (let i = from + step; from >= 0 && i >= 0 && i < rows.length; i += step) {
+        const row = rows[i];
+        if (row.pending || publishingRows.has(row.id)) continue;
+        const selector = 'tr[data-row="' + CSS.escape(row.id) + '"] textarea[data-quote-note]:not([readonly])';
+        const next = body.querySelector(selector);
+        if (next) next.focus();
+        else revealQuoteRow(i, tr => tr.querySelector(selector)?.focus(), () => body.contains(document.activeElement));
+        break;
+      }
+      return;
+    }
     if (event.key === 'Enter' && event.altKey && !event.isComposing && !note.readOnly) {
       event.preventDefault();
       if (note.value.length - (note.selectionEnd - note.selectionStart) < note.maxLength) {
@@ -1978,7 +1995,11 @@ content.addEventListener('click', async event => {
     }
     return;
   }
-  if (action === 'save-note' && row) { void saveQuoteNote(row); return; }
+  if (action === 'save-note' && row) {
+    if (desktopGrid.matches) button.closest('td').querySelector('[data-quote-note]').focus({ preventScroll: true });
+    void saveQuoteNote(row);
+    return;
+  }
   if (!row && button.id !== 'catch-cost') return;
   if (['publish', 'toggle', 'resume'].includes(action)) {
     if (current.canPublish !== false && !publishingRows.has(row.id)) await publishQuoteRow(row, action);

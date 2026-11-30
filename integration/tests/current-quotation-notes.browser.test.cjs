@@ -42,9 +42,18 @@ test('a sales user can save two rows before either receipt, edit again, and retr
     await note(first).pressSequentially('Per shipment');
     assert.equal(await note(first).inputValue(),'MOQ 50\nPer shipment');
     await save(first).click();
-    await note(second).fill('New item');
+    assert.equal(await note(first).evaluate(e => e.matches(':focus')), true);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await note(second).evaluate(e => e.matches(':focus')), true);
+    await page.keyboard.type('New item');
     await save(second).click();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await note(second).evaluate(e => e.matches(':focus')), true);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await note(first).evaluate(e => e.matches(':focus')), true);
     await page.waitForFunction(() => actions.length === 2);
+    assert.deepEqual(await page.evaluate(() => actions.map(({selectionId,text})=>[selectionId,text])),
+      [['one','MOQ 50\nPer shipment'],['two','New item']]);
     assert.equal(await frame.locator('#customer').isEnabled(), true);
     assert.equal(await note(second).evaluate(e => Boolean(e.closest('[inert]'))), false);
     await note(first).fill('Updated');
@@ -53,16 +62,17 @@ test('a sales user can save two rows before either receipt, edit again, and retr
     await page.evaluate(() => pending[1](false));
     await second.getByText('Retry', { exact:true }).waitFor();
     assert.equal(await note(second).inputValue(), 'New item');
-    await page.evaluate(() => pending[0](true));
+    await save(second).click();
     await page.waitForFunction(() => actions.length === 3);
-    assert.equal(await page.evaluate(() => actions[2].previousText), 'MOQ 50\nPer shipment');
     await page.evaluate(() => pending[2](true));
+    await second.getByText('Saved', {exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => rows[0].staffNote), '');
+    await page.evaluate(() => pending[0](true));
+    await page.waitForFunction(() => actions.length === 4);
+    assert.equal(await page.evaluate(() => actions[3].previousText), 'MOQ 50\nPer shipment');
+    await page.evaluate(() => pending[3](true));
     await first.getByText('Save', { exact:true }).waitFor();
     assert.equal(await note(first).inputValue(), 'Still typing');
-    await save(second).click();
-    await page.waitForFunction(() => actions.length === 4);
-    await page.evaluate(() => pending[3](true));
-    await second.getByText('Saved', {exact:true}).waitFor();
-    assert.deepEqual(await page.evaluate(() => actions.map(a=>a.selectionId)), ['one','two','one','two']);
+    assert.deepEqual(await page.evaluate(() => rows.map(r=>[r.id,r.staffNote])), [['one','Updated'],['two','New item']]);
   } finally { await browser.close(); }
 });
