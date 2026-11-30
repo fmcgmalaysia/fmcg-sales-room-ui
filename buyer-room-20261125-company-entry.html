@@ -450,13 +450,17 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 #currentPanel .grid .row>div:is(:nth-child(4),:nth-child(5)),#orderView .order-grid .row:not(.mobile-order-row,.order-mobile-head)>div:nth-child(4){text-align:right}
 #currentPanel .grid .row>div:is(:nth-child(4),:nth-child(5)){justify-content:flex-end}
 #orderView .order-desktop-head>div:nth-child(4){justify-content:flex-end}
-#selectionRemoveDialog{width:min(calc(100% - 24px),390px);max-width:none;margin:auto;padding:20px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+#selectionRemoveDialog{width:min(calc(100% - 24px),430px);max-width:none;max-height:90dvh;overflow:auto;box-sizing:border-box;margin:auto;padding:22px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
 #selectionRemoveDialog::backdrop{background:#102a4a99}
-#selectionRemoveDialog h2{margin:0 0 8px;font-size:18px}
+#selectionRemoveDialog h2{display:flex;gap:9px;align-items:center;margin:0 0 16px;font-size:18px;line-height:1.25}
+#selectionRemoveDialog h2 svg{width:24px;height:24px;flex:none}
 #selectionRemoveDialog p{margin:8px 0;color:#53657b;line-height:1.45}
 #selectionRemoveProduct{display:block;overflow-wrap:anywhere}
 .selection-remove-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .selection-remove-actions .btn{min-height:44px}
+#selectionRemoveDialog #confirmSelectionRemove{background:#9b3826;border-color:#9b3826;color:white}
+#selectionRemoveDialog #confirmSelectionRemove:hover{background:#802d1e}
+#selectionRemoveDialog #selectionRemoveRecovery{border-top:1px solid var(--line);margin:16px 0 0;padding-top:12px;font-size:12px;line-height:1.5}
 @media(max-width:880px){.touch-buyer .prepare-order-desktop{display:none}}
 #mobileOrderBack{display:block;margin:0 0 4px;padding:4px 0;border:0;background:none;color:#285689;font-size:12px;cursor:pointer}
 #mobileQtySheet{--qty-dialog-top:max(12px,env(safe-area-inset-top));width:min(calc(100% - 24px),520px);max-width:none;max-height:calc(100vh - var(--qty-dialog-top) - 12px);max-height:calc(100dvh - var(--qty-dialog-top) - 12px);overflow:auto;overscroll-behavior:contain;position:fixed;inset:var(--qty-dialog-top) 0 auto;margin:0 auto;padding:12px 14px 14px;border:0;border-radius:16px;background:#fff;color:var(--ink)}
@@ -680,12 +684,38 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
   #myView:not(:has(#removedPanel.active))>#currentPanel{grid-area:4/1/5/-1}
 }
 @media(min-width:881px){
-  #myView #currentPanel .grid .row{grid-template-columns:44px minmax(205px,1fr) 92px 104px 112px 104px 96px 36px}
+  #myView #currentPanel .grid{min-width:900px}
+  #myView #currentPanel .grid .row{
+    grid-template-columns:minmax(80px,98px) 52px minmax(164px,320px) minmax(74px,90px) minmax(76px,100px) minmax(86px,114px) 89px minmax(64px,76px) minmax(88px,110px) 54px;
+    column-gap:clamp(5px,.65vw,12px);justify-content:space-between;padding-inline:6px
+  }
+  #myView #currentPanel .grid .row>div:nth-child(6){order:-1}
+  #myView #currentPanel .thumb-shell,#myView #currentPanel .thumb{width:48px;height:48px;object-fit:contain}
+  #myView #currentPanel .grid .row>div{padding-inline:4px}
+  #myView #currentPanel .grid .row>.selection-last-order{padding-inline-start:10px}
+  #myView #currentPanel .grid .row>div:nth-child(3) .name{white-space:normal;overflow-wrap:anywhere}
+  #myView #currentPanel .selection-actions{display:flex;align-items:center;justify-content:center}
+  #myView #currentPanel .grid .row>div:nth-child(6){font-size:10px}
+  #myView .selection-qty-cell .qty-editor{position:relative}
+  #myView .selection-qty-cell .qty{box-sizing:border-box;width:55px;min-width:55px;flex:0 0 55px;background:white;border:1px solid #748ba0;appearance:textfield}
+  #myView .selection-qty-cell .qty::-webkit-inner-spin-button{appearance:none}
+  #myView .selection-qty-cell .qty:focus-visible{outline:2px solid #285e91;outline-offset:1px}
+  #myRows .carton-unit{display:none;position:absolute;left:4px;width:45px;text-align:right;color:#87929b;font-size:10px;line-height:1;pointer-events:none}
+  #myRows .qty:placeholder-shown:not([readonly]):not(:disabled)+.carton-unit{display:block}
+  #myView .selection-qty-cell .qty:disabled{background:#f0f3f5;border:1px dashed #c6cfd6;cursor:not-allowed;opacity:1}
+  #myRows .selection-last-order{font-size:11px;font-weight:400;font-variant-numeric:tabular-nums;line-height:1.4}
+  #myRows .selection-last-order small{display:block;color:#677b8e;font-size:10px}
+  #myView .mobile-order-label{display:none}
+  #myView .selection-line-cbm{text-align:right;font-variant-numeric:tabular-nums}
   #myView #currentPanel .grid .row>div:first-child{display:none}
   #myView #currentPanel .selection-barcode{display:block;margin-bottom:2px;font-size:10px;color:#536d83}
 }
+@media(min-width:1601px){
+  #myView #currentPanel .grid .row{grid-template-columns:minmax(98px,.85fr) 64px minmax(320px,360px) minmax(90px,.9fr) minmax(100px,.9fr) minmax(114px,1fr) 89px 76px minmax(110px,.85fr) 64px;column-gap:16px}
+}
 @media(max-width:880px){
   .touch-buyer #myView{--selection-order-space:58px}
+  #myView .selection-last-order,#myView .selection-line-cbm,#myView .desktop-order-label{display:none}
   .touch-buyer #myView .selection-order-summary{display:grid;grid-column:1/-1;grid-row:2;grid-template-columns:max-content max-content minmax(0,1fr) max-content;gap:8px}
   .touch-buyer.removed-history-active #myView .selection-order-summary{display:none}
   .touch-buyer #myView .selection-order-summary .metric:nth-child(3) strong{white-space:normal;overflow-wrap:anywhere}
@@ -740,7 +770,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
       <div class="buyer-selection-tools"><div class="list-tabs-bar selection-toolbar"><div class="selection-filters" role="tablist" aria-label="Filter My Selection"><button class="selection-filter active" id="currentTab" type="button" data-list-mode="current" data-selection-filter="all" role="tab" aria-selected="true" aria-pressed="true">All <b id="currentCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="food" role="tab" aria-selected="false" aria-pressed="false">Food <b id="foodCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="nonfood" role="tab" aria-selected="false" aria-pressed="false">Non-food <b id="nonFoodCount">0</b></button><button class="selection-filter removed-filter" id="removedTab" type="button" data-list-mode="removed" role="tab" aria-selected="false">Removed <b id="removedCount">0</b></button></div><label class="toolbar-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Search selection by product, brand or barcode" placeholder="Search products, brands or barcodes" autocomplete="off"></label></div>
       <div class="selection-limit-row"><div class="showing" id="myShowing" aria-live="polite">Loading your company workspace…</div><span class="limit-note"><button class="limit-lock" id="limitInfoButton" type="button" aria-label="How selection limits and V.I.P quotations work" aria-expanded="false" aria-controls="limitInfo"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg></button><b id="selectionSummaryCount">0</b> of <b id="selectionLimit">100</b> <span class="limit-unit">selected</span><span class="limit-popover" id="limitInfo" role="dialog" aria-label="Selection limit information" hidden><strong>How V.I.P quotations and selection limits work</strong><p>After you select products, we will provide V.I.P prices within 24 hours. You can then download the product details and current quotation.</p><ul class="limit-tiers"><li><span>New account</span><b>100 SKUs</b></li><li><span>Contact Customer Service</span><b>Up to 300 SKUs</b></li><li><span>After your first completed transaction</span><b>500 SKUs automatically</b></li><li><span>Highest account access</span><b>700 SKUs</b></li></ul></span></span><span class="selection-progress" aria-hidden="true"><i id="selectionProgress"></i></span></div>
       </div>
-      <div class="list-panel active" id="currentPanel"><div class="table-wrap"><div class="grid"><div class="row head"><div aria-hidden="true"></div><div>Image</div><div>Products</div><div>Normal Price</div><div>V.I.P Price</div><div>Added Time</div><div>Last Quoted</div><div class="selection-qty-head">Qty (CTN)</div><div class="remove-head">Remove</div></div><div id="myRows" class="empty">
+      <div class="list-panel active" id="currentPanel"><div class="table-wrap"><div class="grid"><div class="row head"><div aria-hidden="true"></div><div>Image</div><div>Products</div><div>Normal Price</div><div>V.I.P Price</div><div>Added Time</div><div>Last Quoted</div><div class="selection-qty-head"><span class="desktop-order-label">Order</span><span class="mobile-order-label">Qty (CTN)</span></div><div class="selection-line-cbm">Line CBM</div><div class="selection-last-order" title="Most recent Sales Invoice for this product">Last Order</div><div class="remove-head">Remove</div></div><div id="myRows" class="empty">
         <div id="buyerSelectionLoading" class="selection-loading">
           <div class="selection-loading-status">
             <strong id="buyerSelectionLoadingMessage" role="status">Loading your selection…</strong>
@@ -782,14 +812,15 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
   <form method="dialog"><button type="submit" aria-label="Close product image">×</button></form>
   <img id="selectionImage" alt="">
 </dialog>
-<dialog id="selectionRemoveDialog" aria-labelledby="selectionRemoveTitle" aria-describedby="selectionRemoveNotice">
-  <h2 id="selectionRemoveTitle">Remove this item?</h2>
+<dialog id="selectionRemoveDialog" aria-labelledby="selectionRemoveTitle" aria-describedby="selectionRemoveProduct selectionRemoveNotice selectionRemoveRecovery">
+  <h2 id="selectionRemoveTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.7a2.3 2.3 0 0 1 4 0l8 14a2.3 2.3 0 0 1-2 3.5H4a2.3 2.3 0 0 1-2-3.5z" fill="#ffc655"/><path d="M12 8v5.5" stroke="#604318" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.2" fill="#604318"/></svg>Remove from My Selection?</h2>
   <strong id="selectionRemoveProduct"></strong>
-  <p id="selectionRemoveNotice">To bring this item back, open <strong>My Selection → Removed</strong> and choose <strong>Restore</strong>. Restoring it requests a new quote.</p>
+  <p id="selectionRemoveNotice">Any current quote for this item will no longer be valid.</p>
   <div class="selection-remove-actions">
-    <button id="cancelSelectionRemove" class="btn secondary" type="button" autofocus>Cancel</button>
+    <button id="cancelSelectionRemove" class="btn secondary" type="button" autofocus>Keep Item</button>
     <button id="confirmSelectionRemove" class="btn danger" type="button">Remove Item</button>
   </div>
+  <p id="selectionRemoveRecovery">You can restore this item within <strong>30 days</strong>. Go to <strong>My Selection → Removed</strong> and select <strong>Restore</strong> to request a new quote.</p>
 </dialog>
 <dialog id="mobileQtySheet" aria-labelledby="mobileQtyTitle">
   <form id="mobileQtyForm">
@@ -895,7 +926,7 @@ function thumbnail(item,preview=false){const src=imageUrl(item);if(!src)return '
 function priceCell(item,type){const normal=type==='normal';if(normal)return '<span class="price-pair normal">- NIL -</span>';const ea=num(item.vipPriceEa),ctn=num(item.vipPriceCtn)||(ea*num(item.ea)),status=String(item.quoteStatus||'').toUpperCase(),currency=esc(item.vipCurrency||state.currency||'USD');if(status==='HOLD VIEW'||status==='HOLD')return '<span class="quote-state hold">On Hold</span>';if(status==='WAITING'||(!ea&&!ctn))return '<span class="quote-state waiting">Waiting</span>';return `<span class="price-pair vip"><span>${currency} ${money(ea)}</span> <i aria-hidden="true">|</i> <span>${money(ctn)}</span></span>`}
 function matches(item,q){const hay=[item.barcode,item.itemName,item.brand,item.packingSize,item.category].join(' ').toLowerCase();return !q||hay.includes(q.toLowerCase())}
 function byItemName(items){return [...items].sort((a,b)=>{const left=String(a.itemName||'').trim(),right=String(b.itemName||'').trim();if(!left)return right?1:0;if(!right)return -1;return left.localeCompare(right,'en',{sensitivity:'base',numeric:true})||String(a.barcode||'').localeCompare(String(b.barcode||''),'en',{numeric:true})})}
-function row(item,removed=false){const key=String(item.id),restoring=!removed&&state.pendingRestores.has(key);if(removed)return `<div class="row" data-id="${esc(item.id)}"><div class="mono">${esc(item.barcode)}</div><div>${thumbnail(item,true)}</div><div><div class="name">${esc(item.itemName)}</div><div class="packing-meta">${esc(item.packingSize)}</div></div><div class="mono">${num(item.cbmPerCtn).toFixed(4)}</div><div class="time">${timeCell(item.removedTime,true)}</div><div class="time">${esc(item.lastEditedBy||'—')}</div><div><button class="small-action recover" data-recover="${esc(item.id)}" aria-description="Restore to My Selection and request a new quote" ${restoring?'disabled aria-label="Operation in progress"':''}>${restoring?'Restoring…':'Restore'}</button></div></div>`;const updated=item.quoteActive?(item.quotePublishedAt||(!/^WEB-\d+$/.test(String(item.quoteEffectiveAt||''))&&item.quoteEffectiveAt)||item.quoteSyncedAt||''):'';return `<div class="row selection-row" data-id="${esc(item.id)}"><div class="mono">${esc(item.barcode)}</div><div class="selection-image-cell">${thumbnail(item,true)}${imageUrl(item)?'<button type="button" class="selection-image-open" aria-label="Open product image"></button>':''}</div><div><div class="mono selection-barcode">${esc(item.barcode)}</div><div class="name">${esc(item.itemName)}</div><div class="packing-meta">${esc(item.packingSize)}</div></div><div>${priceCell(item,'normal')}</div><div>${priceCell(item,'vip')}</div><div class="time">${esc(compactTime(item.addedTime))}${item.addedTime&&item.selectedByName?` <span class="audit-author">by ${esc(item.selectedByName)}</span>`:''}</div><div class="time quote-updated">${updated?esc(compactTime(updated)):item.quoteActive?'':'Waiting'}</div><div class="selection-qty-cell">${selectionQuantityControls(item)}</div><div class="selection-actions"><button type="button" class="small-action selection-remove" data-remove="${esc(key)}" aria-label="Remove ${esc(item.itemName)}" title="Remove" ${state.pendingQuantities.has(key)?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></div>`}
+function row(item,removed=false){const key=String(item.id),restoring=!removed&&state.pendingRestores.has(key);if(removed)return `<div class="row" data-id="${esc(item.id)}"><div class="mono">${esc(item.barcode)}</div><div>${thumbnail(item,true)}</div><div><div class="name">${esc(item.itemName)}</div><div class="packing-meta">${esc(item.packingSize)}</div></div><div class="mono">${num(item.cbmPerCtn).toFixed(4)}</div><div class="time">${timeCell(item.removedTime,true)}</div><div class="time">${esc(item.lastEditedBy||'—')}</div><div><button class="small-action recover" data-recover="${esc(item.id)}" aria-description="Restore to My Selection and request a new quote" ${restoring?'disabled aria-label="Operation in progress"':''}>${restoring?'Restoring…':'Restore'}</button></div></div>`;const updated=item.quoteActive?(item.quotePublishedAt||(!/^WEB-\d+$/.test(String(item.quoteEffectiveAt||''))&&item.quoteEffectiveAt)||item.quoteSyncedAt||''):'';return `<div class="row selection-row" data-id="${esc(item.id)}"><div class="mono">${esc(item.barcode)}</div><div class="selection-image-cell">${thumbnail(item,true)}${imageUrl(item)?'<button type="button" class="selection-image-open" aria-label="Open product image"></button>':''}</div><div><div class="mono selection-barcode">${esc(item.barcode)}</div><div class="name">${esc(item.itemName)}</div><div class="packing-meta">${esc(item.packingSize)}</div></div><div>${priceCell(item,'normal')}</div><div>${priceCell(item,'vip')}</div><div class="time">${esc(compactTime(item.addedTime))}${item.addedTime&&item.selectedByName?` <span class="audit-author">by ${esc(item.selectedByName)}</span>`:''}</div><div class="time quote-updated">${updated?esc(compactTime(updated)):item.quoteActive?'':'Waiting'}</div><div class="selection-qty-cell">${selectionQuantityControls(item)}</div><div class="selection-line-cbm">${selectionLineCbm(item)}</div><div class="selection-last-order">${lastInvoiceCell(item.barcode)}</div><div class="selection-actions"><button type="button" class="small-action selection-remove" data-remove="${esc(key)}" aria-label="Remove ${esc(item.itemName)}" title="Remove" ${state.pendingQuantities.has(key)?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></div>`}
 
 function isAwaiting(item){const status=String(item.quoteStatus||'').toUpperCase();return status==='WAITING'||(!num(item.vipPriceEa)&&!num(item.vipPriceCtn)&&status!=='HOLD'&&status!=='HOLD VIEW')}
 function isFoodItem(item){const category=String(item.category||item.mainCategory||'').trim().toUpperCase();return category==='FOOD'||category==='FOOD & BEVERAGES'||category.startsWith('FOOD ')}
@@ -978,7 +1009,10 @@ function continueCompanySwitchAfterSave() {
 }
 function rememberQuantityDraft(item,input){
   const key=String(item.id),draft=state.quantityDrafts.get(key)||{committedQty:num(input.dataset.committedQty)};
-  draft.value=input.value;draft.editing=true;draft.error='';draft.awaitingEcho=false;state.quantityDrafts.set(key,draft);item.orderQtyCtn=Math.max(0,Math.floor(num(input.value)));summary()
+  draft.value=input.value;draft.editing=true;draft.error='';draft.awaitingEcho=false;state.quantityDrafts.set(key,draft);item.orderQtyCtn=Math.max(0,Math.floor(num(input.value)));
+  const cbm=input.closest(".selection-row")?.querySelector(".selection-line-cbm");
+  if(cbm)cbm.innerHTML=selectionLineCbm(item);
+  summary()
 }
 function confirmQuantityDraft(item,input,redraw=true){
   if(state.pendingQuantities.has(String(item.id)))return;
@@ -1072,8 +1106,56 @@ function quantityEditStamp(item){
   const author=item.qtyEditedBy?`<span class="audit-author">by ${esc(item.qtyEditedBy)}</span>`:'';
   return esc(compactTime(item.qtyEditedAt))+author;
 }
+function selectionLineCbm(item){
+  if(lineCbm(1,item.cbmPerCtn)===null)return '<span class="cbm-zero-pill" title="CBM per carton unavailable" aria-label="CBM per carton unavailable">0.0000</span>';
+  return lineCbm(num(item.orderQtyCtn),item.cbmPerCtn)?.toFixed(4)??'—';
+}
+const invoiceDayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'});
+let selectionInvoiceHistory={customerId:'',status:'loading',dates:new Map()};
+function invoiceDay(value){
+  if(!value)return '';
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return '';
+  return invoiceDayFormat.format(date);
+}
+function lastInvoiceCell(barcode){
+  const history=selectionInvoiceHistory;
+  if(history.customerId!==state.customerId||history.status==='loading')return '…';
+  if(history.status==='error')return '<span title="Invoice history unavailable">Unavailable</span>';
+  const day=history.dates.get(String(barcode||'').trim());
+  if(!day)return history.incomplete?'Unverified':'—';
+  if(history.incomplete)return 'Unverified';
+  const days=(Date.parse(invoiceDay(new Date()))-Date.parse(day))/86400000;
+  if(!Number.isInteger(days)||days<0)return 'Unverified';
+  const [year,month,date]=day.split('-');
+  return (days===0?'Today':days===1?'1 day ago':days+' days ago')+'<small>'+date+'-'+month+'-'+year.slice(-2)+'</small>';
+}
+window.addEventListener('buyer-selection-invoice-history',event=>{
+  const {customerId,values,status}=event.detail;
+  if(customerId!==state.customerId)return;
+  const dates=new Map();
+  let incomplete=false;
+  for(const value of values){
+    if(!Array.isArray(value.shipments)){incomplete=true;continue}
+    const byId=new Map(value.shipments.map(s=>[s.id,s]));
+    for(const invoice of value.transactions){
+      if(invoice.kind!=='GOODS')continue;
+      const shipment=byId.get(invoice.id),day=invoiceDay(invoice.date);
+      if(!day||!shipment||shipment.customerId!==customerId||shipment.company!==value.company||!invoice.number||shipment.number!==invoice.number||!shipment.lines?.length){incomplete=true;continue}
+      for(const line of shipment.lines){
+        const key=String(line.barcode||'').trim();
+        if(!key){incomplete=true;continue}
+        if(line.quantity>0&&(!dates.has(key)||dates.get(key)<day))dates.set(key,day);
+      }
+    }
+  }
+  selectionInvoiceHistory={customerId,status,dates,incomplete};
+  for(const cell of document.querySelectorAll('#myRows .selection-last-order')){
+    cell.innerHTML=lastInvoiceCell(cell.parentElement.querySelector('.selection-barcode')?.textContent);
+  }
+});
 function selectionQuantityControls(item){
-  if(!isOrderable(item))return '';
+  if(!isOrderable(item))return mobileSelection.matches?'':'<div class="qty-editor"><input type="text" class="qty" disabled aria-label="Ordering unavailable" title="An active quote is required"></div>';
   const key=String(item.id),qty=num(item.orderQtyCtn),pending=state.pendingQuantities.get(key);
   const draft=state.quantityDrafts.get(key),editing=!pending&&(draft?draft.editing:qty===0);
   const committedQty=pending?.committedQty??draft?.committedQty??qty;
@@ -1082,7 +1164,7 @@ function selectionQuantityControls(item){
   if(mobileSelection.matches){
     return `<button type="button" class="selection-mobile-qty" aria-label="${label}${esc(item.itemName)}">${qty?qty.toLocaleString('en-US'):'+'}</button>${status?`<small class="qty-audit-time">${status}</small>`:''}`;
   }
-  return `<div class="qty-editor"><input class="qty" type="number" min="0" step="1" value="${esc(draft?.editing?draft.value:qty||'')}" ${editing?'':'readonly'} data-qty="${esc(key)}" data-committed-qty="${committedQty}" aria-label="Order quantity for ${esc(item.itemName)}"><button type="button" class="qty-edit" data-qty-edit="${esc(key)}" aria-label="${label}${esc(item.itemName)}" ${editing?'hidden':''} ${pending?'disabled':''}>✎</button></div><small class="qty-audit-time">${status||quantityEditStamp(item)}</small>`;
+  return `<div class="qty-editor"><input class="qty" placeholder=" " type="number" min="0" step="1" value="${esc(draft?.editing?draft.value:qty||'')}" ${editing?'':'readonly'} data-qty="${esc(key)}" data-committed-qty="${committedQty}" aria-label="Order quantity for ${esc(item.itemName)}"><span class="carton-unit">CTN</span><button type="button" class="qty-edit" data-qty-edit="${esc(key)}" aria-label="${label}${esc(item.itemName)}" ${editing?'hidden':''} ${pending?'disabled':''}>✎</button></div><small class="qty-audit-time">${status}</small>`;
 }
 function bindSelectionQuantityControls(root){
   root.querySelectorAll('[data-qty]').forEach(input=>{
@@ -1116,6 +1198,7 @@ function updateSelectionOrder(changedId){
     const item=state.my.find(row=>String(row.id)===String(changedId));
     const cell=item&&document.querySelector(`#myRows [data-id="${CSS.escape(String(item.id))}"] .selection-qty-cell`);
     if(cell){
+      cell.parentElement.querySelector(".selection-line-cbm").innerHTML=selectionLineCbm(item);
       const hadFocus=cell.contains(document.activeElement);
       const input=cell.querySelector('[data-qty]');
       if(input)input.onblur=null;
@@ -1644,5 +1727,5 @@ setInterval(()=>{if(!document.hidden&&$('trackView').classList.contains('active'
 </script>
 
 
-<script src="customer-history/history.js?v=20261103-customer-file-parent-open-v1" data-room="buyer"></script>
+<script src="customer-history/history.js?v=20261103-selection-invoice-dates-v1" data-room="buyer" data-selection-invoices></script>
 </body></html>

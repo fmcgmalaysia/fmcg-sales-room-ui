@@ -20,12 +20,26 @@ function wireFiles(target){
   }
  });
 }
-function requestData(force=false){
- if(!customer||request||!active())return;
+const selectionInvoices=buyer&&document.currentScript.hasAttribute('data-selection-invoices');
+const desktopSelection=matchMedia('(min-width:881px)');
+function notifySelection(status){
+ if(!selectionInvoices)return;
+ const values=status==='ready'?['NCT','GHR'].map(c=>cache.get(JSON.stringify([c,customer])).data):[];
+ window.dispatchEvent(new CustomEvent('buyer-selection-invoice-history',{detail:{customerId:customer,status,values}}));
+}
+function requestSelectionDates(){
+ if(selectionInvoices&&desktopSelection.matches)requestData(false,true);
+}
+if(selectionInvoices){
+ desktopSelection.addEventListener('change',requestSelectionDates);
+ document.querySelector('.nav button[data-view="my"]')?.addEventListener('click',requestSelectionDates);
+}
+function requestData(force=false,selectionRead=false){
+ if(!customer||request||(!active()&&!selectionRead))return;
  if(!force&&['NCT','GHR'].every(c=>{const prior=cache.get(JSON.stringify([c,customer]));return prior&&Date.now()-prior.at<60000;})){render();return;}
  error='';request={customerId:customer,pending:new Map(['NCT','GHR'].map(c=>[c,crypto.randomUUID()])),values:new Map(),errors:[]};const batch=request;batch.requestIds=new Map(batch.pending);render();
  for(const [c,id]of batch.pending)parent.postMessage(buyer?{type:'BUYER_TRANSACTION_HISTORY_REQUEST',company:c,requestId:id}:{type:'SALES_ROOM_SHIPMENT_REQUEST',customerId:customer,company:c,action:'HISTORY',requestId:id},'*');
- setTimeout(()=>{if(request===batch){request=null;error='Records incomplete. Both company accounts could not be confirmed. Use Refresh to try again.';render();}},30000);
+ setTimeout(()=>{if(request===batch){request=null;error='Records incomplete. Both company accounts could not be confirmed. Use Refresh to try again.';notifySelection('error');render();}},30000);
 }
 function currentMonth(){
  const parts=new Intl.DateTimeFormat('en-GB',{year:'numeric',month:'2-digit',timeZone:'Asia/Kuala_Lumpur'}).formatToParts(new Date());
@@ -111,12 +125,12 @@ function render(){if(buyer&&document.getElementById('docsView').classList.contai
 window.customerTransactionHistory={render,openCustomer(id,mode='documents'){if(buyer||typeof id!=='string'||!id)return;closeDialog();fromDate='';toDate='';customer=id;tab=['shipments','payments','documents'].includes(mode)?mode:'documents';query='';page=1;request=null;error='';document.querySelector('.nav button[data-view="history"]')?.click();render();requestData();}};
 document.querySelectorAll(buyer?'.nav button[data-view="completed"],.nav button[data-view="docs"]':'.nav button[data-view="history"]').forEach(b=>b.addEventListener('click',()=>{page=1;render();requestData();}));
 window.addEventListener('message',event=>{if(event.source!==parent)return;const m=event.data||{};
- if(buyer&&m.type==='BUYER_ROOM_DATA'){const id=String(m.data?.customerId||'');if(id&&id!==buyerIdentity){closeDialog();fromDate='';toDate='';buyerIdentity=id;customer=id;cache.clear();request=null;error='';render();if(active())requestData();}return;}
+ if(buyer&&m.type==='BUYER_ROOM_DATA'){const id=String(m.data?.customerId||'');if(id&&id!==buyerIdentity){closeDialog();fromDate='';toDate='';buyerIdentity=id;customer=id;cache.clear();request=null;error='';render();if(active())requestData();else requestSelectionDates();}return;}
  if(!buyer&&m.type==='SALES_ROOM_CUSTOMERS'&&m.ok){customers=Array.isArray(m.customers)?m.customers:[];if(customer&&!customers.some(c=>c.customerId===customer)){closeDialog();customer='';cache.clear();request=null;}render();return;}
  if(m.type!==(buyer?'BUYER_TRANSACTION_HISTORY_RESULT':'SALES_ROOM_SHIPMENT_RESULT')||!request||!request.pending.has(m.company)||m.requestId!==request.pending.get(m.company)||request.customerId!==customer)return;
- const batch=request;batch.pending.delete(m.company);if(!m.ok||!valid(m.result,m.company))batch.errors.push(m.company+': '+(m.error||'Records could not be confirmed.'));else batch.values.set(m.company,m.result);if(!batch.pending.size){request=null;if(batch.errors.length)error='Records incomplete. '+batch.errors.join(' ');else{const at=Date.now();for(const [c,value]of batch.values)cache.set(JSON.stringify([c,customer]),{data:value,at,requestId:batch.requestIds.get(c)});error='';}}render();
+ const batch=request;batch.pending.delete(m.company);if(!m.ok||!valid(m.result,m.company))batch.errors.push(m.company+': '+(m.error||'Records could not be confirmed.'));else batch.values.set(m.company,m.result);if(!batch.pending.size){request=null;if(batch.errors.length)error='Records incomplete. '+batch.errors.join(' ');else{const at=Date.now();for(const [c,value]of batch.values)cache.set(JSON.stringify([c,customer]),{data:value,at,requestId:batch.requestIds.get(c)});error='';}notifySelection(error?'error':'ready');}render();
 });
-if(buyer&&typeof state!=='undefined'&&state.customerId){buyerIdentity=state.customerId;customer=buyerIdentity;}
+if(buyer&&typeof state!=='undefined'&&state.customerId){buyerIdentity=state.customerId;customer=buyerIdentity;requestSelectionDates();}
 if(!buyer&&typeof customerRecords!=='undefined')customers=customerRecords;
 render();
 })();
