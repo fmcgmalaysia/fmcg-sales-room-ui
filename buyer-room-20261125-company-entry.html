@@ -669,6 +669,11 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 #myView .selection-qty-cell .qty{width:48px;min-width:0}
 #myView .selection-qty-cell .qty-edit{width:23px;min-width:23px}
 #myView .selection-qty-cell .qty-audit-time{display:block;font-size:10px;color:#576e84}
+#myRows .audit-author,#mobileQtyAudit .audit-author{display:block;overflow-wrap:anywhere;white-space:normal}
+@media(min-width:881px){
+  #currentPanel .price-pair.vip{display:inline-grid;justify-items:end;gap:2px}
+  #currentPanel .price-pair.vip i{display:none}
+}
 @media(min-width:1161px){
   #myView.active:not(:has(#buyerSelectionLoading)):not(:has(#removedPanel.active)){grid-template-rows:minmax(53px,auto) minmax(60px,auto) auto auto}
   #myView:not(:has(#removedPanel.active))>.selection-order-summary{grid-area:3/1/4/-1}
@@ -780,7 +785,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 <dialog id="selectionRemoveDialog" aria-labelledby="selectionRemoveTitle" aria-describedby="selectionRemoveNotice">
   <h2 id="selectionRemoveTitle">Remove this item?</h2>
   <strong id="selectionRemoveProduct"></strong>
-  <p id="selectionRemoveNotice">This item will move to Removed. Restoring it will request a new quote.</p>
+  <p id="selectionRemoveNotice">To bring this item back, open <strong>My Selection → Removed</strong> and choose <strong>Restore</strong>. Restoring it requests a new quote.</p>
   <div class="selection-remove-actions">
     <button id="cancelSelectionRemove" class="btn secondary" type="button" autofocus>Cancel</button>
     <button id="confirmSelectionRemove" class="btn danger" type="button">Remove Item</button>
@@ -1062,6 +1067,11 @@ function moveQuantityFocus(input,direction){
   if(!input.readOnly&&input.value.trim()&&!input.checkValidity()){input.reportValidity();return}
   next.focus();if(!next.readOnly)next.select()
 }
+function quantityEditStamp(item){
+  if(!item.qtyEditedAt)return '';
+  const author=item.qtyEditedBy?`<span class="audit-author">by ${esc(item.qtyEditedBy)}</span>`:'';
+  return esc(compactTime(item.qtyEditedAt))+author;
+}
 function selectionQuantityControls(item){
   if(!isOrderable(item))return '';
   const key=String(item.id),qty=num(item.orderQtyCtn),pending=state.pendingQuantities.get(key);
@@ -1072,7 +1082,7 @@ function selectionQuantityControls(item){
   if(mobileSelection.matches){
     return `<button type="button" class="selection-mobile-qty" aria-label="${label}${esc(item.itemName)}">${qty?qty.toLocaleString('en-US'):'+'}</button>${status?`<small class="qty-audit-time">${status}</small>`:''}`;
   }
-  return `<div class="qty-editor"><input class="qty" type="number" min="0" step="1" value="${esc(draft?.editing?draft.value:qty||'')}" ${editing?'':'readonly'} data-qty="${esc(key)}" data-committed-qty="${committedQty}" aria-label="Order quantity for ${esc(item.itemName)}"><button type="button" class="qty-edit" data-qty-edit="${esc(key)}" aria-label="${label}${esc(item.itemName)}" ${editing?'hidden':''} ${pending?'disabled':''}>✎</button></div><small class="qty-audit-time">${status}</small>`;
+  return `<div class="qty-editor"><input class="qty" type="number" min="0" step="1" value="${esc(draft?.editing?draft.value:qty||'')}" ${editing?'':'readonly'} data-qty="${esc(key)}" data-committed-qty="${committedQty}" aria-label="Order quantity for ${esc(item.itemName)}"><button type="button" class="qty-edit" data-qty-edit="${esc(key)}" aria-label="${label}${esc(item.itemName)}" ${editing?'hidden':''} ${pending?'disabled':''}>✎</button></div><small class="qty-audit-time">${status||quantityEditStamp(item)}</small>`;
 }
 function bindSelectionQuantityControls(root){
   root.querySelectorAll('[data-qty]').forEach(input=>{
@@ -1207,7 +1217,7 @@ function openMobileQty(item){
   $('mobileQtyPack').textContent=item.packingSize||'';
   $('mobileQtyPrice').textContent=`${item.vipCurrency||state.currency} ${money(ctnPrice(item))}`;
   $('mobileQtyAudit').hidden=!item.qtyEditedAt;
-  $('mobileQtyAudit').textContent=item.qtyEditedAt?'Last edited '+compactTime(item.qtyEditedAt):'';
+  $('mobileQtyAudit').innerHTML=item.qtyEditedAt?'Last edited '+quantityEditStamp(item):'';
   $('mobileQtyClear').hidden=!num(item.orderQtyCtn);
   updateMobileQtyTotal();
   mobileQtySheet.showModal();
