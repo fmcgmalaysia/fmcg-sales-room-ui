@@ -402,6 +402,25 @@ export const getBuyerTransactionHistory = webMethod(Permissions.SiteMember, asyn
   return requestMasterFulfilment({company, customerId:buyer.customerId, customerName:buyer.companyName || buyer.customerId,
     staff:{staffId:buyer.actorStaffId || buyer.actorUserId || buyer.customerId, staffName:buyer.actorName || 'Customer'}, action:'HISTORY'});
 });
+async function loadPublishedSelectionNotes(buyer, items) {
+  const published = items.filter(item => !item.removed && item.quoteActive && /^WEB-[1-9]\d*$/.test(item.quoteEffectiveAt));
+  for (let start = 0; start < published.length; start += 100) {
+    const batch = published.slice(start, start + 100);
+    const lines = batch.map(item => ({ id: item.id, version: Number(item.quoteEffectiveAt.slice(4)),
+      epoch: String(item.requoteRequestedAt || item.recoveredAt || item.selectionEpoch || '').trim() }));
+    try {
+      const result = await requestMasterFulfilment({ company: 'NCT', customerId: buyer.customerId,
+        customerName: buyer.companyName || buyer.customerId, staff: { staffId: buyer.actorStaffId || buyer.actorUserId || buyer.customerId,
+          staffName: buyer.actorName || 'Customer' }, action: 'QUOTATION_NOTES', input: { lines } });
+      if (result?.customerId !== buyer.customerId || !Array.isArray(result.notes)) throw Error('Invalid quotation note response.');
+      const notes = new Map(result.notes.map(note => [note.id, note.text]));
+      for (const item of batch) item.quotationNote = typeof notes.get(item.id) === 'string' ? notes.get(item.id).slice(0, 160) : '';
+    } catch {
+      for (const item of batch) item.quotationNote = 'Note unavailable';
+    }
+  }
+}
+
 export const getBuyerWorkspace = webMethod(Permissions.SiteMember, async (assistCustomerId = '') => {
   const buyer = await resolveBuyerContext(assistCustomerId);
   const [items, orderPage, customer, userResult, notifications] = await Promise.all([
@@ -441,6 +460,7 @@ export const getBuyerWorkspace = webMethod(Permissions.SiteMember, async (assist
       targetGp, ...withoutPrices } = item;
     return withoutPrices;
   });
+  await loadPublishedSelectionNotes(buyer, items);
   return { ok: true, context: buyerPageContext(buyer), account, notifications, myList: items.filter(item => !item.removed), removed, orders: orderPage.orders, ordersNextCursor: orderPage.nextCursor };
 });
 
