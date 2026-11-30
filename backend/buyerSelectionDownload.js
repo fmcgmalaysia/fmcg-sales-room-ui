@@ -115,6 +115,7 @@ export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
     }));
     selections = quoteRows.map(data => ({ data }));
   }
+  const sortOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
   const rows = selections.map(({ data }) => {
     const storedBarcode = normalize(data.barcode || data.unitBarcode);
     const product = byId.get(normalize(data.productId)) || byBarcode.get(storedBarcode) || {};
@@ -125,7 +126,10 @@ export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
       : null;
     const catalogueEa = numberOrBlank(product.ea ?? product.price);
     const cbm = numberOrBlank(product.m3Ctn ?? product.cbmPerCtn ?? product.cbm ?? data.cbmPerCtn);
+    const qty = numberOrBlank(data.orderQtyCtn);
     return {
+      sortId: normalize(product.pointBaseSortId),
+      quantityCtn: Number.isSafeInteger(qty) && qty > 0 ? qty : null,
       imageUrl: imageUrl(product.image || product.productImage || product.mainImage || product.wixImageUrl || data.imageUrl || data.image),
       unitBarcode: normalize(product.barcode || storedBarcode),
       itemName: normalize(product.name || product.title || data.itemName),
@@ -134,10 +138,11 @@ export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
       unitPrice: unitPrice && unitPrice > 0 ? unitPrice : null,
       cbmPerCtn: cbm
     };
-  });
+  }).sort((first, second) =>
+    Number(!first.sortId) - Number(!second.sortId) || sortOrder.compare(first.sortId, second.sortId));
   const bytes = buildBuyerSelectionExcel({ buyerRoomUrl, currency, rows });
   const fileName = `fmcgmalaysia.com-My-Selection-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  const versionKey = createHash('sha256').update(JSON.stringify({ format: 'selection-image-links-v1', id, buyerRoomUrl, currency, rows, quoteVersions: selections.map(({ data }) => data.quoteEffectiveAt || data.quoteSyncedAt || '') })).digest('hex');
+  const versionKey = createHash('sha256').update(JSON.stringify({ format: 'selection-image-links-qty-v1', id, buyerRoomUrl, currency, rows, quoteVersions: selections.map(({ data }) => data.quoteEffectiveAt || data.quoteSyncedAt || '') })).digest('hex');
   return { fileName, bytes: Buffer.from(bytes), rowCount: rows.length, versionKey };
 }
 
