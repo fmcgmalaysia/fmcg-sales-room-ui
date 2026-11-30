@@ -5,7 +5,7 @@
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
 <meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
-<meta name="buyer-mobile-order-build" content="20261130-selection-current-note-v1">
+<meta name="buyer-mobile-order-build" content="20261130-selection-added-time-carton-v1">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -686,7 +686,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 @media(min-width:881px){
   #myView #currentPanel .grid{min-width:900px}
   #myView #currentPanel .grid .row{
-    grid-template-columns:minmax(60px,73.5px) 52px minmax(150px,1fr) minmax(76px,100px) minmax(111px,135px) minmax(85px,110px) 66px minmax(60px,76px) minmax(72px,92px) 48px;
+    grid-template-columns:100px 52px minmax(150px,1fr) minmax(76px,100px) minmax(111px,135px) minmax(85px,110px) 66px minmax(60px,76px) minmax(72px,92px) 48px;
     column-gap:clamp(4px,.5vw,8px);padding-inline:6px
   }
   #myView #currentPanel .grid .row>div:nth-child(6){order:-1}
@@ -711,7 +711,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
   #myView #currentPanel .selection-barcode{display:block;margin-bottom:2px;font-size:10px;color:#536d83}
 }
 @media(min-width:1601px){
-  #myView #currentPanel .grid .row{grid-template-columns:max(73.5px,calc((100% - 797px)*.1416667)) 56px minmax(220px,1fr) minmax(100px,.9fr) max(135px,calc((100% - 797px)*.3)) minmax(114px,1fr) 72px 76px minmax(95px,.85fr) 54px;column-gap:8px}
+  #myView #currentPanel .grid .row{grid-template-columns:100px 56px minmax(220px,1fr) minmax(100px,.9fr) max(135px,calc((100% - 797px)*.3)) minmax(114px,1fr) 72px 76px minmax(95px,.85fr) 54px;column-gap:8px}
 }
 @media(max-width:880px){
   .touch-buyer #myView{--selection-order-space:58px}
@@ -743,7 +743,9 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
   #myView #currentPanel #myRows .selection-row>.selection-note{font-size:9px;font-weight:500;line-height:1.4}
   #myView #myRows .selection-mobile-note{display:none}
   #myView #currentPanel .grid .selection-row>div.time{white-space:normal}
+  #myView #currentPanel .grid .selection-row>div.time:not(.quote-updated){white-space:nowrap}
 }
+#myView #currentPanel #myRows .selection-row .price-pair.vip>span:last-child{font-weight:700}
 @media(max-width:880px){
   #myView #myRows .selection-mobile-note{white-space:pre-line;font-size:9px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 }
