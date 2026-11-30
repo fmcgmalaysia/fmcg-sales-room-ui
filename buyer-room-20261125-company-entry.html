@@ -5,7 +5,7 @@
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
 <meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
-<meta name="buyer-mobile-order-build" content="20261130-selection-added-time-carton-v1">
+<meta name="buyer-mobile-order-build" content="20261130-selection-quantity-first-v1">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -957,7 +957,32 @@ function byPointBaseSortId(items) {
     return pointBaseSortCollator.compare(left, right);
   });
 }
-function renderSelectionRows(){if(!state.customerId&&$('buyerSelectionLoading'))return;const q=$('mySearch').value.trim(),foodCount=state.my.filter(isFoodItem).length,nonFoodCount=state.my.length-foodCount,categoryItems=state.selectionFilter==='food'?state.my.filter(isFoodItem):state.selectionFilter==='nonfood'?state.my.filter(item=>!isFoodItem(item)):state.my,items=byPointBaseSortId(categoryItems.filter(x=>matches(x,q)));$('myCount').textContent=state.my.length;$('currentCount').textContent=state.my.length;$('selectionSummaryCount').textContent=state.my.length;$('selectionProgress').style.width=`${Math.min(100,state.selectionLimit?state.my.length/state.selectionLimit*100:0)}%`;const awaitingCount=state.my.filter(isAwaiting).length;$('awaitingCount').textContent=awaitingCount;$('awaitingCount').toggleAttribute('data-empty',awaitingCount===0);$('foodCount').textContent=foodCount;$('nonFoodCount').textContent=nonFoodCount;document.querySelectorAll('[data-selection-filter]').forEach(button=>{const active=state.listMode==='current'&&button.dataset.selectionFilter===state.selectionFilter;button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-selected',String(active));button.classList.toggle('active',active)});const label=state.selectionFilter==='food'?'FOOD':state.selectionFilter==='nonfood'?'NON-FOOD':'';$('myShowing').textContent=label?`Showing ${items.length} ${label} products`:`Showing ${items.length} of ${state.my.length} products`;$('myRows').className=items.length?'':'empty';closeSelectionRemove();$('myRows').innerHTML=items.length?items.map(x=>row(x)).join(''):'<strong>No Matching Products</strong>Try another Item Name, brand or barcode.';$('removedCount').textContent=state.removed.length;bindRows();bindSelectionQuantityControls($('myRows'));summary();markDisplayedQuotesSeen('my',items)}
+function selectionSortQuantity(item) {
+  const id = String(item.id);
+  const pending = state.pendingQuantities.get(id);
+  if (pending) return pending.desiredQty;
+  const draft = state.quantityDrafts.get(id);
+  return draft?.editing || draft?.error ? draft.committedQty : num(item.orderQtyCtn);
+}
+function bySelectionQuantity(items) {
+  return byPointBaseSortId(items).sort((first, second) =>
+    Number(selectionSortQuantity(second) > 0) - Number(selectionSortQuantity(first) > 0));
+}
+function repositionSelectionRow(item) {
+  const list = $('myRows'), id = String(item.id);
+  const rendered = new Map([...list.children].map(row => [row.dataset.id, row]));
+  const row = rendered.get(id);
+  if (!row) return;
+  const visibleOrder = bySelectionQuantity(state.my.filter(candidate => rendered.has(String(candidate.id))));
+  const index = visibleOrder.indexOf(item);
+  const next = visibleOrder[index + 1];
+  const anchor = next ? rendered.get(String(next.id)) : null;
+  if (row.nextElementSibling === anchor) return;
+  const focused = row.contains(document.activeElement) ? document.activeElement : null;
+  list.insertBefore(row, anchor);
+  focused?.focus({preventScroll:true});
+}
+function renderSelectionRows(){if(!state.customerId&&$('buyerSelectionLoading'))return;const q=$('mySearch').value.trim(),foodCount=state.my.filter(isFoodItem).length,nonFoodCount=state.my.length-foodCount,categoryItems=state.selectionFilter==='food'?state.my.filter(isFoodItem):state.selectionFilter==='nonfood'?state.my.filter(item=>!isFoodItem(item)):state.my,items=bySelectionQuantity(categoryItems.filter(x=>matches(x,q)));$('myCount').textContent=state.my.length;$('currentCount').textContent=state.my.length;$('selectionSummaryCount').textContent=state.my.length;$('selectionProgress').style.width=`${Math.min(100,state.selectionLimit?state.my.length/state.selectionLimit*100:0)}%`;const awaitingCount=state.my.filter(isAwaiting).length;$('awaitingCount').textContent=awaitingCount;$('awaitingCount').toggleAttribute('data-empty',awaitingCount===0);$('foodCount').textContent=foodCount;$('nonFoodCount').textContent=nonFoodCount;document.querySelectorAll('[data-selection-filter]').forEach(button=>{const active=state.listMode==='current'&&button.dataset.selectionFilter===state.selectionFilter;button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-selected',String(active));button.classList.toggle('active',active)});const label=state.selectionFilter==='food'?'FOOD':state.selectionFilter==='nonfood'?'NON-FOOD':'';$('myShowing').textContent=label?`Showing ${items.length} ${label} products`:`Showing ${items.length} of ${state.my.length} products`;$('myRows').className=items.length?'':'empty';closeSelectionRemove();$('myRows').innerHTML=items.length?items.map(x=>row(x)).join(''):'<strong>No Matching Products</strong>Try another Item Name, brand or barcode.';$('removedCount').textContent=state.removed.length;bindRows();bindSelectionQuantityControls($('myRows'));summary();markDisplayedQuotesSeen('my',items)}
 function renderMy(){
   const focused=document.activeElement;
   const itemId=focused?.dataset?.qty;
@@ -1037,7 +1062,7 @@ function confirmQuantityDraft(item,input,redraw=true){
   rememberQuantityDraft(item,input);const draft=state.quantityDrafts.get(String(item.id));draft.editing=false;draft.value=String(Math.max(0,Math.floor(num(input.value))));
   queueQuantitySave(item,input);
   if(num(input.value)===0)input.value='';
-  if(redraw)updateSelectionOrder();else{input.readOnly=true;input.ariaDescription='Click the pencil to edit';const pencil=input.parentElement.querySelector('[data-qty-edit]');if(pencil){pencil.hidden=false;pencil.disabled=state.pendingQuantities.has(String(item.id))}summary()}
+  if(redraw)updateSelectionOrder();else{input.readOnly=true;input.ariaDescription='Click the pencil to edit';const pencil=input.parentElement.querySelector('[data-qty-edit]');if(pencil){pencil.hidden=false;pencil.disabled=state.pendingQuantities.has(String(item.id))}repositionSelectionRow(item);summary()}
 }
 function restoreQuantityDrafts(){
   for(const [id,draft] of state.quantityDrafts){
@@ -1223,6 +1248,7 @@ function updateSelectionOrder(changedId){
       bindSelectionQuantityControls(cell);
       if(hadFocus)(cell.querySelector('.selection-mobile-qty')||cell.querySelector('[data-qty]'))?.focus({preventScroll:true});
       refreshSelectionRemove(item.id);
+      repositionSelectionRow(item);
     }
   }
   summary();
