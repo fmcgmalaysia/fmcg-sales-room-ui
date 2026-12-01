@@ -5,7 +5,7 @@
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
 <meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
-<meta name="buyer-mobile-order-build" content="20261130-selection-quantity-first-v1">
+<meta name="buyer-mobile-order-build" content="20261201-selection-jump-search-v1">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -749,6 +749,19 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 @media (hover:hover) {
   #myRows .selection-row:hover{background-color:#eef5f0}
 }
+#myRows .selection-row.selection-search-target{
+  background-color:#e2f0e7;box-shadow:inset 3px 0 #12883e
+}
+#mySearchStatus{color:#52677e;font-size:11px;white-space:nowrap}
+#mySearchStatus:empty{display:none}
+#mySearchClear{flex:none;border:0;padding:0 4px;background:transparent;color:#52677e;font-size:18px;line-height:1;cursor:pointer}
+#mySearch::-webkit-search-cancel-button{display:none}
+#myView .toolbar-search:has(#mySearch){position:relative;container-type:inline-size}
+@container (max-width:180px) {
+  #mySearchStatus:not(:empty){
+    position:absolute;top:100%;right:0;z-index:1;padding:2px 5px;background:#fff
+  }
+}
 @media(max-width:880px){
   #myView #myRows .selection-mobile-note{white-space:pre-line;font-size:9px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 }
@@ -787,7 +800,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
         <div class="page-title"><h1>My Selection</h1><div class="inline-stats"><div class="inline-stat product-count" hidden><b id="myCount">0</b><span>Products</span></div><div class="inline-stat awaiting"><span class="awaiting-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="hourglass-disc" cx="12" cy="12" r="10"/><path class="hourglass-mark" d="M8.2 6.5h7.6M8.2 17.5h7.6M9 6.5c0 2.7 1.3 3.6 3 5.5-1.7 1.8-3 2.8-3 5.5M15 6.5c0 2.7-1.3 3.6-3 5.5 1.7 1.8 3 2.8 3 5.5"/></svg></span><b id="awaitingCount">0</b><span class="selection-awaiting-desktop">Awaiting Quotation</span><span class="selection-awaiting-mobile">Awaiting quote</span></div><div class="inline-stat currency"><span>Transaction Currency</span><b id="listCurrency">USD</b></div></div></div><a class="browse" id="browse" href="#" target="_blank" rel="noopener" aria-disabled="true" aria-label="Open Catalogue in a new tab"><span class="plus" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg></span><span class="default-label">Add More Items</span><span class="hover-label">View Catalogue</span><span class="mobile-order-only">Add Items</span></a>
       </div>
       <div class="selection-order-summary" id="selectionOrderSummary" aria-label="Draft order totals"><div class="metric"><label>Total CTN</label><strong id="sumCtn">0 CTN</strong></div><div class="metric"><label>CBM</label><strong id="sumCbm">0.0000</strong></div><div class="metric"><label>Amount</label><strong id="sumAmount">—</strong></div><div class="order-submit"><button class="btn primary" id="submitOrder">Review Request</button></div></div>
-      <div class="buyer-selection-tools"><div class="list-tabs-bar selection-toolbar"><div class="selection-filters" role="tablist" aria-label="Filter My Selection"><button class="selection-filter active" id="currentTab" type="button" data-list-mode="current" data-selection-filter="all" role="tab" aria-selected="true" aria-pressed="true">All <b id="currentCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="food" role="tab" aria-selected="false" aria-pressed="false">Food <b id="foodCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="nonfood" role="tab" aria-selected="false" aria-pressed="false">Non-food <b id="nonFoodCount">0</b></button><button class="selection-filter removed-filter" id="removedTab" type="button" data-list-mode="removed" role="tab" aria-selected="false">Removed <b id="removedCount">0</b></button></div><label class="toolbar-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Search selection by product, brand or barcode" placeholder="Search products, brands or barcodes" autocomplete="off"></label></div>
+      <div class="buyer-selection-tools"><div class="list-tabs-bar selection-toolbar"><div class="selection-filters" role="tablist" aria-label="Filter My Selection"><button class="selection-filter active" id="currentTab" type="button" data-list-mode="current" data-selection-filter="all" role="tab" aria-selected="true" aria-pressed="true">All <b id="currentCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="food" role="tab" aria-selected="false" aria-pressed="false">Food <b id="foodCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="nonfood" role="tab" aria-selected="false" aria-pressed="false">Non-food <b id="nonFoodCount">0</b></button><button class="selection-filter removed-filter" id="removedTab" type="button" data-list-mode="removed" role="tab" aria-selected="false">Removed <b id="removedCount">0</b></button></div><div class="toolbar-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" aria-describedby="mySearchStatus" autocomplete="off"><span id="mySearchStatus" role="status"></span><button id="mySearchClear" type="button" aria-label="Clear product search" hidden>×</button></div></div>
       <div class="selection-limit-row"><div class="showing" id="myShowing" aria-live="polite">Loading your company workspace…</div><span class="limit-note"><button class="limit-lock" id="limitInfoButton" type="button" aria-label="How selection limits and V.I.P quotations work" aria-expanded="false" aria-controls="limitInfo"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg></button><b id="selectionSummaryCount">0</b> of <b id="selectionLimit">100</b> <span class="limit-unit">selected</span><span class="limit-popover" id="limitInfo" role="dialog" aria-label="Selection limit information" hidden><strong>How V.I.P quotations and selection limits work</strong><p>After you select products, we will provide V.I.P prices within 24 hours. You can then download the product details and current quotation.</p><ul class="limit-tiers"><li><span>New account</span><b>100 SKUs</b></li><li><span>Contact Customer Service</span><b>Up to 300 SKUs</b></li><li><span>After your first completed transaction</span><b>500 SKUs automatically</b></li><li><span>Highest account access</span><b>700 SKUs</b></li></ul></span></span><span class="selection-progress" aria-hidden="true"><i id="selectionProgress"></i></span></div>
       </div>
       <div class="list-panel active" id="currentPanel"><div class="table-wrap"><div class="grid"><div class="row head"><div aria-hidden="true"></div><div>Image</div><div>Products</div><div class="selection-note">Note</div><div>V.I.P Price</div><div>Added Time</div><div>Last Quoted</div><div class="selection-qty-head"><span class="desktop-order-label">Order</span><span class="mobile-order-label">Qty (CTN)</span></div><div class="selection-line-cbm">Line CBM</div><div class="selection-last-order" title="Most recent Sales Invoice for this product">Last Order</div><div class="remove-head">Remove</div></div><div id="myRows" class="empty">
@@ -984,13 +997,36 @@ function repositionSelectionRow(item) {
   const focused = row.contains(document.activeElement) ? document.activeElement : null;
   list.insertBefore(row, anchor);
   focused?.focus({preventScroll:true});
+  findSelectionRow();
 }
-function renderSelectionRows(){if(!state.customerId&&$('buyerSelectionLoading'))return;const q=$('mySearch').value.trim(),foodCount=state.my.filter(isFoodItem).length,nonFoodCount=state.my.length-foodCount,categoryItems=state.selectionFilter==='food'?state.my.filter(isFoodItem):state.selectionFilter==='nonfood'?state.my.filter(item=>!isFoodItem(item)):state.my,items=bySelectionQuantity(categoryItems.filter(x=>matches(x,q)));$('myCount').textContent=state.my.length;$('currentCount').textContent=state.my.length;$('selectionSummaryCount').textContent=state.my.length;$('selectionProgress').style.width=`${Math.min(100,state.selectionLimit?state.my.length/state.selectionLimit*100:0)}%`;const awaitingCount=state.my.filter(isAwaiting).length;$('awaitingCount').textContent=awaitingCount;$('awaitingCount').toggleAttribute('data-empty',awaitingCount===0);$('foodCount').textContent=foodCount;$('nonFoodCount').textContent=nonFoodCount;document.querySelectorAll('[data-selection-filter]').forEach(button=>{const active=state.listMode==='current'&&button.dataset.selectionFilter===state.selectionFilter;button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-selected',String(active));button.classList.toggle('active',active)});const label=state.selectionFilter==='food'?'FOOD':state.selectionFilter==='nonfood'?'NON-FOOD':'';$('myShowing').textContent=label?`Showing ${items.length} ${label} products`:`Showing ${items.length} of ${state.my.length} products`;$('myRows').className=items.length?'':'empty';closeSelectionRemove();$('myRows').innerHTML=items.length?items.map(x=>row(x)).join(''):'<strong>No Matching Products</strong>Try another Item Name, brand or barcode.';$('removedCount').textContent=state.removed.length;bindRows();bindSelectionQuantityControls($('myRows'));summary();markDisplayedQuotesSeen('my',items)}
+function findSelectionRow(reveal = false) {
+  const list = $('myRows');
+  const status = $('mySearchStatus');
+  const term = $('mySearch').value.trim().toLowerCase();
+  list.querySelector('.selection-search-target')?.classList.remove('selection-search-target');
+  if (!term || state.listMode !== 'current' || !state.customerId) {
+    status.textContent = '';
+    return;
+  }
+  const rows = [...list.querySelectorAll('.selection-row')];
+  const index = rows.findIndex(row => ['.name', '.selection-barcode'].some(selector =>
+    row.querySelector(selector)?.textContent.toLowerCase().includes(term)));
+  if (index === -1) {
+    status.textContent = 'No match';
+    return;
+  }
+  const target = rows[index];
+  target.classList.add('selection-search-target');
+  status.textContent = 'Row ' + String(index + 1).padStart(3, '0');
+  if (reveal) target.scrollIntoView({block:'center', inline:'nearest'});
+}
+function renderSelectionRows(){if(!state.customerId&&$('buyerSelectionLoading'))return;const foodCount=state.my.filter(isFoodItem).length,nonFoodCount=state.my.length-foodCount,categoryItems=state.selectionFilter==='food'?state.my.filter(isFoodItem):state.selectionFilter==='nonfood'?state.my.filter(item=>!isFoodItem(item)):state.my,items=bySelectionQuantity(categoryItems);$('myCount').textContent=state.my.length;$('currentCount').textContent=state.my.length;$('selectionSummaryCount').textContent=state.my.length;$('selectionProgress').style.width=`${Math.min(100,state.selectionLimit?state.my.length/state.selectionLimit*100:0)}%`;const awaitingCount=state.my.filter(isAwaiting).length;$('awaitingCount').textContent=awaitingCount;$('awaitingCount').toggleAttribute('data-empty',awaitingCount===0);$('foodCount').textContent=foodCount;$('nonFoodCount').textContent=nonFoodCount;document.querySelectorAll('[data-selection-filter]').forEach(button=>{const active=state.listMode==='current'&&button.dataset.selectionFilter===state.selectionFilter;button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-selected',String(active));button.classList.toggle('active',active)});const label=state.selectionFilter==='food'?'FOOD':state.selectionFilter==='nonfood'?'NON-FOOD':'';$('myShowing').textContent=label?`Showing ${items.length} ${label} products`:`Showing ${items.length} of ${state.my.length} products`;$('myRows').className=items.length?'':'empty';closeSelectionRemove();$('myRows').innerHTML=items.length?items.map(x=>row(x)).join(''):'<strong>No products here</strong>';$('removedCount').textContent=state.removed.length;bindRows();bindSelectionQuantityControls($('myRows'));summary();markDisplayedQuotesSeen('my',items)}
 function renderMy(){
   const focused=document.activeElement;
   const itemId=focused?.dataset?.qty;
   if(itemId&&$('myRows').contains(focused))focused.onblur=null;
   renderSelectionRows();
+  findSelectionRow();
   if(itemId)$('myRows').querySelector(`[data-qty="${CSS.escape(itemId)}"]`)?.focus({preventScroll:true});
 }
 function renderRemoved(){const q=$('mySearch').value.trim(),items=byItemName(state.removed.filter(x=>matches(x,q)));$('removedShowing').textContent=`Showing ${items.length} of ${state.removed.length} removed products · retained for 30 days`;$('removedRows').className=items.length?'':'empty';$('removedRows').innerHTML=items.length?items.map(x=>row(x,true)).join(''):'<strong>No Removed Products</strong>Removed items will remain here for 30 days.';bindRows()}
@@ -1369,8 +1405,11 @@ $('mobileQtyClear').onclick=()=>{mobileQtyInput.value='';saveMobileQty()};
 $('mobileQtyClose').onclick=()=>mobileQtySheet.close();
 mobileQtyInput.oninput=updateMobileQtyTotal;
 function updateSelectionSearchPlaceholder(){
-  $('mySearch').placeholder=state.listMode==='removed'?'Search removed products':
-    mobileSelection.matches?'Search products':'Search products, brands or barcodes';
+  const input = $('mySearch');
+  const removed = state.listMode === 'removed';
+  input.placeholder = removed ? 'Search removed products' : 'Product name or barcode';
+  input.setAttribute('aria-label', removed ? 'Search removed products' : 'Find product by name or barcode');
+  if (removed) $('mySearchStatus').textContent = '';
 }
 updateSelectionSearchPlaceholder();
 selectionRows.addEventListener('pointerdown',event=>{
@@ -1542,7 +1581,11 @@ function applyData(d){
   updateQuoteNotifications(d);renderMy();renderRemoved();updateSelectionOrder();renderOrderTracking();renderAccount()
 }
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showView(b.dataset.view));document.querySelectorAll('[data-list-mode="removed"]').forEach(b=>b.onclick=()=>showListMode('removed'));
-document.querySelectorAll('[data-selection-filter]').forEach(button=>button.onclick=()=>{showListMode('current');state.selectionFilter=button.dataset.selectionFilter;renderMy()});
+document.querySelectorAll('[data-selection-filter]').forEach(button=>button.onclick=()=>{
+  state.selectionFilter = button.dataset.selectionFilter;
+  showListMode('current');
+  findSelectionRow(true);
+});
 let selectionScrollPosition=window.scrollY;
 const selectionOrderSummary=$('selectionOrderSummary');
 new ResizeObserver(()=>{
@@ -1575,7 +1618,19 @@ $('quoteBell').onclick=()=>{const panel=$('quoteNotifications'),opening=panel.hi
 function closeQuoteNotifications(){$('quoteNotifications').hidden=true;$('quoteBell').setAttribute('aria-expanded','false')}
 $('closeQuoteNotifications').onclick=closeQuoteNotifications;
 document.addEventListener('click',event=>{if(!$('quoteNotifications').hidden&&!event.target.closest('.notification-wrap'))closeQuoteNotifications()});
-$('mySearch').oninput=()=>state.listMode==='current'?renderMy():renderRemoved();
+function searchSelection(event) {
+  $('mySearchClear').hidden = !$('mySearch').value;
+  if (event?.isComposing) return;
+  if (state.listMode === 'current') findSelectionRow(true);
+  else renderRemoved();
+}
+$('mySearch').oninput = searchSelection;
+$('mySearch').addEventListener('compositionend', searchSelection);
+$('mySearchClear').onclick = () => {
+  $('mySearch').value = '';
+  searchSelection();
+  $('mySearch').focus({preventScroll:true});
+};
 function closeExportMenus(){document.querySelectorAll('.export-wrap').forEach(w=>{w.querySelector('.export-menu').classList.remove('show');w.querySelector('[data-export-toggle]').setAttribute('aria-expanded','false')})}document.querySelectorAll('[data-export-toggle]').forEach(b=>b.onclick=e=>{e.stopPropagation();const menu=b.closest('.export-wrap').querySelector('.export-menu'),open=!menu.classList.contains('show');closeExportMenus();menu.classList.toggle('show',open);b.setAttribute('aria-expanded',String(open))});document.addEventListener('click',e=>{if(!e.target.closest('.export-wrap'))closeExportMenus();if(!e.target.closest('.limit-note'))setLimitInfo(false)});document.addEventListener('keydown',event=>{if(event.key==='Escape')setLimitInfo(false)});
 function reviewDate(){return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date()).replaceAll('/','-')}
 function clearOrderSubmitError(){const box=$('orderSubmitError');box.hidden=true;box.textContent=''}
