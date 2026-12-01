@@ -74,6 +74,6 @@ export function createMasterQuotationActions({ readIdentity, readCustomer, readQ
     if (action === 'save-note') return canEditNotes ? quotation.saveNote(scope, input) : { accessDenied: true };
     if (readRate) scope.customer = { ...customer, rateToMyr: await readRate(customer) };
     if (action === 'draft') return quotation.saveDraft(scope, input);
-    return quotation.publish(scope, input);
+    return quotation.publish({ ...scope, staffName }, input);
   };
 }

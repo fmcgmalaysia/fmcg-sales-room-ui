@@ -207,7 +207,7 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       return { revision: saved.revision };
     },
 
-    async publish({ staffId, customer }, command) {
+    async publish({ staffId, staffName, customer }, command) {
       validateCommand(command);
       const { customerId } = customer;
       const { selectionId, revision, requestId, enabled } = command;
@@ -228,8 +228,10 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
         const price = enabled ? calculatePrice(draft, row, customer, previous, draft.cartonCents === true) : previous.published;
         if (!price) throw Error('There is no customer quote to withdraw.');
         const version = (previous.published?.version ?? 0) + 1;
+        const publishedByName = enabled && typeof staffName === 'string' ? staffName.trim() : '';
         const pending = { customerId, selectionId, barcode: row.barcode, requestId, version, enabled, currency: price.currency,
-          priceEa: price.priceEa, priceCtn: price.priceCtn, ...(row.selectionEpoch ? { selectionEpoch: row.selectionEpoch } : {}) };
+          priceEa: price.priceEa, priceCtn: price.priceCtn, ...(row.selectionEpoch ? { selectionEpoch: row.selectionEpoch } : {}),
+          ...(publishedByName ? { publishedByName } : {}) };
         intent = await append(customerId, selectionId, revision, requestId, fingerprint, { ...previous, pending });
       }
       const { pending, ...previous } = intent.snapshot;
@@ -242,8 +244,9 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
         return { revision: completed.revision };
       }
       let receipt;
+      const { publishedByName, ...projection } = pending;
       try {
-        receipt = await deliver(pending);
+        receipt = await deliver(projection);
         if (receipt?.ok !== true || receipt.customerId !== customerId || receipt.selectionId !== selectionId ||
             receipt.requestId !== requestId || receipt.version !== pending.version) throw Error('Quote receipt mismatch.');
       } catch { return { pending: true, message: 'Waiting for the customer quotation receipt.' }; }
@@ -252,6 +255,7 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       const published = { priceEa, priceCtn, currency, version, enabled: visible,
         ...(visible && typeof receipt.publishedAt === 'string' && Number.isFinite(Date.parse(receipt.publishedAt))
           ? { publishedAt: receipt.publishedAt } : {}),
+        ...(visible && publishedByName ? { publishedByName } : {}),
         ...(pending.selectionEpoch ? { selectionEpoch: pending.selectionEpoch } : {}) };
       const priorPrice = previous.published;
       const previousSp = visible && priorPrice?.enabled && Number.isFinite(priorPrice.priceCtn) &&
