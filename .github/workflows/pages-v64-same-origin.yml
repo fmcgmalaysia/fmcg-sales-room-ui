@@ -2105,21 +2105,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'dual-site-account-menu-only'
         run: sleep 8
 
-      - name: Download the live Pages archive for direct Buyer Room ordering
-        if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'buyer-direct-order-only'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: github-pages
-          run-id: 46377040586
-          github-token: ${{ github.token }}
-          path: ${{ format('{0}/buyer-protected-images-base', runner.temp) }}
-
       - name: Stage the direct order selection layout
         if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'buyer-direct-order-only'
         run: |
           site="$RUNNER_TEMP/buyer-protected-images-site"
-          mkdir "$site"
-          tar --extract --file "$RUNNER_TEMP/buyer-protected-images-base/artifact.tar" --directory "$site"
+          node tools/restore-buyer-selection-live.cjs "$site"
           node tools/stage-buyer-direct-order.cjs "$site"
           node --test tests/buyer-native-selection-download.test.cjs tests/buyer-order-excel.test.cjs tests/buyer-history-path.test.cjs
 
