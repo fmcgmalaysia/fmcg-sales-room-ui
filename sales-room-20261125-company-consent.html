@@ -718,19 +718,20 @@ body,body *{font-family:Inter,"Segoe UI",Arial,sans-serif}
   #orders .sales-review-products .incoming-order-table tbody td:has(.sales-qty-editor){grid-column:1/-1;grid-row:4}
 }
 @media(max-width:1023px){
-  html body header.top[data-app-header-fmcg]{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:28px 16px;column-gap:12px;row-gap:0;height:auto!important;min-height:0!important;padding:8px 12px!important}
-  html body header.top[data-app-header-fmcg] .brand-lockup{grid-area:1/1;justify-self:start;width:min(174px,100%);margin:0}
+  html body header.top[data-app-header-fmcg]{display:grid!important;grid-template-columns:minmax(0,174px) max-content minmax(44px,1fr);grid-template-rows:minmax(44px,auto);align-items:center;column-gap:8px;row-gap:0;height:auto!important;min-height:0!important;padding:8px 12px!important}
+  html body header.top[data-app-header-fmcg] .brand-lockup{grid-area:1/1;justify-self:start;width:100%;height:28px;margin:0}
   html body header.top[data-app-header-fmcg] .brand-lockup img{display:block;max-height:27px;width:100%}
-  html body header.top[data-app-header-fmcg] .room-title{grid-area:2/1;justify-self:start;align-self:center;margin:0;padding:0;background:transparent;color:#204666;font-size:11px;line-height:16px}
-  html body header.top[data-app-header-fmcg] .sales-account{grid-area:1/2/3/3;display:grid;grid-template-columns:minmax(44px,auto);grid-template-rows:28px 16px;align-items:center;justify-items:center;gap:0;margin:0;max-width:min(95px,36vw)}
+  html body header.top[data-app-header-fmcg] .room-title{grid-area:1/2;justify-self:start;align-self:center;height:26px;margin:0;padding:0 8px;white-space:nowrap}
+  html body header.top[data-app-header-fmcg] .room-title b{font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1.2}
+  html body header.top[data-app-header-fmcg] .sales-account{grid-area:1/3;display:grid;grid-template-columns:minmax(44px,auto);grid-template-rows:28px 16px;align-items:center;justify-items:center;justify-self:end;gap:0;margin:0;min-width:44px;max-width:min(95px,36vw)}
   html body header.top[data-app-header-fmcg] .sales-account .staff{grid-area:2/1;margin:0;padding:0;color:#204666;text-align:center;pointer-events:none}
   html body header.top[data-app-header-fmcg] .sales-account .staff::before{display:none}
   html body header.top[data-app-header-fmcg] .sales-account #staffNameMobile{margin:0;font-size:10px;line-height:16px}
   html body header.top[data-app-header-fmcg] .sales-account .account-menu-trigger{grid-area:1/1/3/2;align-self:start;padding-bottom:15px}
-  body.touch-sales .sales-page-title{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:9px;align-items:start;min-width:0}
+  body.touch-sales .sales-page-title{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:minmax(44px,auto);column-gap:9px;align-items:start;min-width:0}
   body.touch-sales .sales-page-title>:not(.mobile-menu-toggle){grid-column:2;min-width:0}
-  body.touch-sales .sales-page-title .mobile-menu-toggle{grid-column:1;grid-row:1/span 2;color:#234768;background:#fff;border-color:#b4cce1}
-  body.touch-sales .sales-page-title :is(h1,h2){margin-top:0;overflow-wrap:anywhere}
+  body.touch-sales .sales-page-title>.mobile-menu-toggle{grid-area:1/1;align-self:center;color:#234768;background:#fff;border-color:#b4cce1}
+  body.touch-sales .sales-page-title>:is(h1,h2){grid-row:1;align-self:center;margin-block:0;overflow-wrap:anywhere}
   body.touch-sales.touch-menu-open [data-touch-menu-panel]{top:var(--sales-menu-anchor,110px)!important;left:12px;right:auto;height:auto!important;max-height:min(52dvh,calc(100dvh - var(--sales-menu-anchor,110px) - 10px));border:1px solid #b4cce1;border-radius:7px;background:#fff}
 }
 @media(max-width:700px){
@@ -792,6 +793,8 @@ body,body *{font-family:Inter,"Segoe UI",Arial,sans-serif}
 .touch-sales #customers .workspace-table .customer-name{font-size:13px;font-weight:700;line-height:1.2}
 .touch-sales #customers .workspace-table .customer-country{font-size:10px;font-weight:400;line-height:1.25}
 .touch-sales #customers .workspace-table .work-alert{font-size:10px;font-weight:700}
+.touch-sales #customers .workspace-table :is(.column-workspace,.column-profile){text-align:center!important}
+.touch-sales #customers .workspace-table th:is(.column-workspace,.column-profile){overflow-wrap:normal}
 .touch-sales #customers .workspace-table .icon-entry,
 .touch-sales #orders .orders-table .order-review-btn{
   width:var(--sales-row-action-size);
@@ -843,13 +846,21 @@ body,body *{font-family:Inter,"Segoe UI",Arial,sans-serif}
   .touch-sales{--sales-page-title-size:20px;--sales-form-height:44px}
   .touch-sales #customers .workspace-table :is(.column-workspace,.column-profile){padding-inline:2px!important}
   .touch-sales #customers .workspace-table :is(.column-customer,.column-profile){overflow-wrap:normal}
-  .touch-sales #customers .column-customer{width:33%}
+  .touch-sales #customers .workspace-table :is(.column-country,.column-currency){padding-inline:2px!important;font-size:clamp(9px,2.5vw,10px)!important}
+  .touch-sales #customers .workspace-table .column-rfq{padding-inline:1px!important}
+  .touch-sales #customers .workspace-table th:is(.column-workspace,.column-profile){font-size:clamp(9px,2.6vw,10px)!important}
+  .touch-sales #customers .column-customer{width:30%}
+  .touch-sales #customers .column-country{width:20%}
+  .touch-sales #customers .column-currency{width:13%}
+  .touch-sales #customers .column-rfq{width:8%}
+  .touch-sales #customers .column-workspace{width:16%}
   .touch-sales #customers .column-profile{width:13%}
   .touch-sales #dashboard>.head{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
   .touch-sales #dashboard .head .catalogue-action{justify-self:start;margin-inline-start:53px}
   .touch-sales #dashboard .dashboard-metric-card .num{font-size:24px}
 }
 </style>
+<meta name="sales-mobile-alignment-build" content="20261202-sales-mobile-alignment-v1">
 <meta name="buyer-activity-build" content="20261130-buyer-activity-evidence-v1">
 <meta name="sales-customer-directory-build" content="20261202-sales-customer-directory-v1">
 <meta name="header-account-menu-build" content="20261126-fmcg-sales-account-v1">
