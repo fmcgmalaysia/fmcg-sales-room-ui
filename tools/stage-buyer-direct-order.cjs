@@ -6,7 +6,7 @@ const { join, resolve } = require('node:path');
 const site = resolve(process.argv[2]);
 const source = resolve(__dirname, '..');
 const original = new Map([
-  ['sales-room-20261125-company-consent.html', 'dfd7e7c1eadbf878750ea869965eb8823e30b25b9540db08512b1b4ef6df6481']
+  ['sales-room-20261125-company-consent.html', 'ae094fb1aac3bfaf96e49b083fe4b72f21eb4a2d829ff0e8567ce7025c843287']
 ]);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function inventory() {
@@ -23,6 +23,7 @@ for (const name of original.keys()) {
   const file = join(site, name);
   const content = readFileSync(join(source, name), 'utf8').replace(/\r\n/g, '\n');
   assert.match(content, /content="20261202-sales-customer-directory-v1"/);
+  assert.match(content, /content="20261202-sales-customer-scroll-v1"/);
   assert.match(content, /content="20261130-buyer-activity-evidence-v1"/);
   assert.match(content, /content="20261126-fmcg-sales-account-v1"/);
   writeFileSync(file, content);
