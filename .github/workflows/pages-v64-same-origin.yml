@@ -2105,11 +2105,27 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'dual-site-account-menu-only'
         run: sleep 8
 
+      - name: Download the verified Pages archive for Sales Room alignment
+        if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'buyer-direct-order-only' && github.ref_name == 'style/sales-mobile-alignment-20261202'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          run-id: 46893475858
+          github-token: ${{ github.token }}
+          path: ${{ format('{0}/sales-alignment-base', runner.temp) }}
+
       - name: Stage the direct order selection layout
         if: github.event_name == 'workflow_dispatch' && inputs.static_ui == 'buyer-direct-order-only'
         run: |
           site="$RUNNER_TEMP/buyer-protected-images-site"
-          node tools/restore-buyer-selection-live.cjs "$site"
+          if [[ "$GITHUB_REF_NAME" == 'style/sales-mobile-alignment-20261202' ]]; then
+            archive="$RUNNER_TEMP/sales-alignment-base/artifact.tar"
+            echo "a2120d4902a379c6e2505498b558fd088ee572e13cf8f1485ee1e9430c3c44b8  $archive" | sha256sum --check
+            mkdir "$site"
+            tar --extract --file "$archive" --directory "$site"
+          else
+            node tools/restore-buyer-selection-live.cjs "$site"
+          fi
           node tools/stage-buyer-direct-order.cjs "$site"
           node --test tests/buyer-native-selection-download.test.cjs tests/buyer-order-excel.test.cjs tests/buyer-history-path.test.cjs
 
