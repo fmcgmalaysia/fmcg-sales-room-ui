@@ -6,7 +6,7 @@ const { join, resolve } = require('node:path');
 const site = resolve(process.argv[2]);
 const source = resolve(__dirname, '..');
 const original = new Map([
-  ['buyer-room-20261125-company-entry.html', 'a55835abb4cff91b127cfe8e2a7067d20848c65e32bfccdb56e3f72e9dd15dbe']
+  ['sales-room-20261125-company-consent.html', 'dfd7e7c1eadbf878750ea869965eb8823e30b25b9540db08512b1b4ef6df6481']
 ]);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function inventory() {
@@ -22,9 +22,11 @@ for (const [name, hash] of original) assert.equal(expected.get(join(site, name))
 for (const name of original.keys()) {
   const file = join(site, name);
   const content = readFileSync(join(source, name), 'utf8').replace(/\r\n/g, '\n');
-  if (name.endsWith('.html')) assert.match(content, /content="20261201-selection-scroll-tools-v1"/);
+  assert.match(content, /content="20261202-sales-customer-directory-v1"/);
+  assert.match(content, /content="20261130-buyer-activity-evidence-v1"/);
+  assert.match(content, /content="20261126-fmcg-sales-account-v1"/);
   writeFileSync(file, content);
   expected.set(file, digest(content));
 }
 assert.deepEqual(inventory(), expected);
-console.log('Verified the Buyer Room page and all 183 unchanged assets.');
+console.log('Verified the Sales Room page and all 183 unchanged assets.');

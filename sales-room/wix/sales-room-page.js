@@ -58,14 +58,32 @@ $w.onReady(function () {
   }
   let currentDevice = 'UNKNOWN';
   let customerRefreshPromise;
+  let customerDirectorySent = false;
   let readyBootstrapInFlight = false;
+
+  async function publishCustomers() {
+    if (!(await staffPromise).authorized) return;
+    if (!customerDirectorySent) {
+      try {
+        const directory = await getSalesRoomCustomers();
+        if (directory?.ok) {
+          salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...directory, operationalPending: true });
+          customerDirectorySent = true;
+        }
+      } catch (error) {
+        console.warn('Sales Room customer directory read failed', error);
+      }
+    }
+
+    const response = await getSalesRoomCustomersOperational();
+    salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...response });
+    if (response?.ok) customerDirectorySent = true;
+    return response;
+  }
+
   function refreshCustomersFromCms() {
     if (customerRefreshPromise) return customerRefreshPromise;
-    customerRefreshPromise = getSalesRoomCustomersOperational()
-      .then((response) => {
-        salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...response });
-        return response;
-      })
+    customerRefreshPromise = publishCustomers()
       .catch((error) => salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ok: false, error: error?.message || 'Customer List Could Not Be Loaded.' }))
       .finally(() => { customerRefreshPromise = null; });
     return customerRefreshPromise;
