@@ -12,6 +12,7 @@ function fixture(){
   readCustomerShortNames:()=>{calls.push('names');return names.promise;},
   readPurchaseMargins:()=>{calls.push('margins');started.resolve();return margins.promise;},
   purchaseOrderList:()=>[],purchaseOrderReadResult:()=>({orders:[]}),purchaseReceiptInfo:()=>new Map(),applyPurchaseProgress:()=>{},
+  indexWarehouseCbm:()=>new Map(),
  });
  return {read,names,margins,started,calls};
 }

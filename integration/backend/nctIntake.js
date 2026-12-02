@@ -11,6 +11,20 @@ const stableJson = value => JSON.stringify(value, (_key, item) => item && typeof
   !Array.isArray(item) ? Object.keys(item).sort().reduce((out, key) => ({ ...out, [key]: item[key] }), {}) : item);
 const digest = value => createHash('sha256').update(stableJson(value)).digest('hex');
 const recordId = (...parts) => digest(parts).slice(0, 32);
+const sortIds = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+function preparePurchaseIntakeOrder(body, costs, base) {
+  const entries = body.lines.map(line => ({
+    taskId: recordId(...base, line.sourceLineId, 'TASK'),
+    sortId: typeof costs[line.unitBarcode]?.sortNo === 'string' ? costs[line.unitBarcode].sortNo.trim() : ''
+  }));
+  entries.sort((left, right) => Number(!left.sortId) - Number(!right.sortId) || sortIds.compare(left.sortId, right.sortId));
+  return {
+    submittedAt: new Date(body.submittedAt).toISOString(),
+    taskIds: entries.map(entry => entry.taskId)
+  };
+}
+
 function requireText(value, label) {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Missing ' + label);
   return value.trim();
@@ -94,7 +108,8 @@ export function createNctIntake({ store, captureCosts, now = () => new Date() })
         action: 'INTAKE_PREPARED', activityTime: date(at, 'receipt time'), actorType: 'SYSTEM',
         initiatedByStaffId: body.submittedByStaffId, initiatedByStaffName: body.submittedByStaffName,
         result: 'PREPARED', message: 'Accepted intake snapshot; row persistence pending',
-        details: { payloadHash, submissionId: body.submissionId, receivedAt: at, sourceSnapshot: body, costs: clone(costs) }
+        details: { payloadHash, submissionId: body.submissionId, receivedAt: at, sourceSnapshot: body, costs: clone(costs),
+          purchaseIntakeOrder: preparePurchaseIntakeOrder(body, costs, base) }
       }, row => row.details?.payloadHash === payloadHash);
     }
     const receivedAt = prepared.details.receivedAt, costs = prepared.details.costs;
@@ -147,7 +162,8 @@ export function createNctIntake({ store, captureCosts, now = () => new Date() })
       action: 'ORDER_RECEIVED', activityTime: date(receivedAt, 'receipt time'), actorType: 'SYSTEM',
       initiatedByStaffId: body.submittedByStaffId, initiatedByStaffName: body.submittedByStaffName,
       message: 'All order lines, tasks and initial cost history persisted', result: 'ACCEPTED',
-      details: { payloadHash, submissionId: body.submissionId, taskIds }
+      details: { payloadHash, submissionId: body.submissionId, taskIds,
+        ...(prepared.details.purchaseIntakeOrder ? { purchaseIntakeOrder: prepared.details.purchaseIntakeOrder } : {}) }
     }, row => row.details?.payloadHash === payloadHash);
     return { ok: true, destination: body.destination, orderId: body.orderId, submissionId: body.submissionId,
       receiptId: acceptedId, masterReceivedAt: receivedAt, taskIds,

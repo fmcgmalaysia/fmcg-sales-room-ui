@@ -9,6 +9,8 @@ import { readPurchaseMargins } from 'backend/purchaseMarginRefresh.js';
 import { readCustomerShortNames } from 'backend/customerNamesClient.js';
 import { purchaseReceiptInfo } from 'backend/purchaseReceiptInfo.js';
 import { operationId } from 'backend/purchaseOperationJournal.js';
+import { indexWarehouseCbm, warehouseCbm } from 'backend/warehouseCbm.js';
+import { projectPurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
 const options = { suppressAuth: true, consistentRead: true };
 async function all(query) {
   let page = await query.limit(1000).find(options), rows = [...page.items];
@@ -23,9 +25,40 @@ async function purchaseActivity(collection) {
   for(let index=0;index<legacyResults.length;index+=100) rows.push(...await all(wixData.query(collection).hasSome('title',legacyResults.slice(index,index+100))));
   return rows;
 }
+function applyInitialPurchaseOrder(workspace, activity) {
+  const groups = new Map();
+  for (const event of activity) {
+    const saved = event.details?.purchaseIntakeOrder;
+    if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED' ||
+        !Array.isArray(saved?.taskIds) || !Number.isFinite(Date.parse(saved.submittedAt))) continue;
+    groups.set(event.description, { ...saved, rows: new Map() });
+  }
+  if (!groups.size) return workspace;
+
+  const tasks = [];
+  for (const row of workspace.tasks) {
+    const group = groups.get(row.orderId);
+    if (group) group.rows.set(row.id, row);
+    else tasks.push(row);
+  }
+  const orderedGroups = [...groups.entries()].sort(([leftId, left], [rightId, right]) =>
+    left.submittedAt.localeCompare(right.submittedAt) || leftId.localeCompare(rightId));
+  for (const [, group] of orderedGroups) {
+    for (const id of group.taskIds) {
+      const row = group.rows.get(id);
+      if (!row) continue;
+      tasks.push(row);
+      group.rows.delete(id);
+    }
+    tasks.push(...group.rows.values());
+  }
+  const purchaseDisplayOrder = projectPurchaseDisplayOrder(workspace.company, tasks, workspace.shipmentPlans, activity);
+  return { ...workspace, tasks, purchaseDisplayOrder };
+}
+
 export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async company => {
   if (!PURCHASE_COLLECTIONS[company]) throw Error('Select NCT or GHR.');
-  const staff = await getPurchaseStaffContext(company);
+  const staff = await getPurchaseStaffContext(company,'VIEW');
   const ids = PURCHASE_COLLECTIONS[company];
   const [orders, tasks, activity, suppliers, purchaseRecords] = await Promise.all([
     all(wixData.query(ids.orders)), all(wixData.query(ids.tasks)), purchaseActivity(ids.activity),
@@ -42,5 +75,7 @@ export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async comp
   applyPurchaseProgress(workspace,activity,purchaseOrders);
   const receiptInfo = purchaseReceiptInfo(purchaseOrders, activity);
   const purchaseOrdersResult=purchaseOrderReadResult({company,rows:purchaseOrders,names:customerNames,customerNamesError:customerNamesError?'客户 Short Name 暂时无法读取，采购单保留已保存名称。':customerNames.some(row=>!row.shortName)?'客户 Short Name 尚未填写；该客户暂显示已保存名称。':''});
-  return { ...workspace, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: workspace.tasks.map(row => ({ ...row, receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
+  const cbmEvidence=indexWarehouseCbm(activity);
+  const display = applyInitialPurchaseOrder(workspace, activity);
+  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: display.tasks.map(row => ({ ...row, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
 });
