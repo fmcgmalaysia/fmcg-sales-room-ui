@@ -1,4 +1,4 @@
-import { canEnterQuotations, canQuoteManagedCustomer, normalizeStaffAccess } from 'backend/staffManagementPolicy.js';
+import { canEnterQuotations, canQuoteManagedCustomer, canUseSalesRoomCustomer, normalizeStaffAccess } from 'backend/staffManagementPolicy.js';
 
 const ACTION_POLICY = Object.freeze({
   quotes: ['VIEW', 'VIEW'],
@@ -62,8 +62,10 @@ export function createMasterQuotationActions({ readIdentity, readCustomer, readQ
         readRate ? readRate(customer) : customer.rateToMyr
       ]);
       const { preferredCurrency, fullName } = customer;
+      const canViewBuyerRoom = /^CUS-[A-Za-z0-9-]+$/.test(customerId) &&
+        canUseSalesRoomCustomer(record, 'BUYER_ROOM_VIEW', customerId);
       return { staffId, customer: { customerId, preferredCurrency, rateToMyr, ...(fullName ? { fullName } : {}) }, rows,
-        canEdit: true, canPublish: true, canEditNotes, ...(deferCosts && rows.length ? { costsDeferred: true } : {}) };
+        canEdit: true, canPublish: true, canEditNotes, canViewBuyerRoom, ...(deferCosts && rows.length ? { costsDeferred: true } : {}) };
     }
     if (action === 'purchase-history') {
       const items = await readPurchaseHistory({ record, customerId, products: input?.products ?? [] });

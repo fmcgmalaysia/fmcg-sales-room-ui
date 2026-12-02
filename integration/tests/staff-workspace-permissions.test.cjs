@@ -107,6 +107,24 @@ test('an already-open quotation page loses publishing rights on its next request
   assert.deepEqual(f.calls,[['list','CUS-LIM']]);
 });
 
+test('quotation response offers Buyer Room only with an independent view grant for that customer', async () => {
+  const fixture = quoteFixture(lim);
+  assert.equal((await fixture.operate('quotes', 'CUS-LIM')).canViewBuyerRoom, true);
+  const quotationOnly = { ...lim, staffAccess: p.normalizeStaffAccess({
+    ...lim.staffAccess, customerWork: closed
+  }) };
+  fixture.setStaff(quotationOnly);
+  const quote = await fixture.operate('quotes', 'CUS-LIM', { deferCosts: true });
+  assert.equal(quote.canEdit, true);
+  assert.equal(quote.canViewBuyerRoom, false);
+  fixture.setStaff({ ...lim, staffAccess: p.normalizeStaffAccess({
+    ...lim.staffAccess, customerAccess: { 'CUS-YEOYO': 'EDIT' }
+  }) });
+  assert.equal((await fixture.operate('quotes', 'CUS-LIM')).canViewBuyerRoom, false);
+  assert.equal((await fixture.operate('quotes', 'CUS-YEOYO')).accessDenied, true);
+  assert.equal((await quoteFixture(admin).operate('quotes', 'CUS-LIM')).canViewBuyerRoom, true);
+});
+
 test('revoking customer work closes old Sales Room, Catalogue and Buyer Room actions without disabling Warehouse',()=>{
   let current={...kavi,staffAccess:p.normalizeStaffAccess({...kavi.staffAccess,departmentAccess:{WAREHOUSE:'VIEW'}})};
   const openPageClick=action=>p.canUseSalesRoomCustomer(current,action,'CUS-LIM');

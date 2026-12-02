@@ -4,6 +4,63 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="build" content="20261201-quotation-note-publisher-v1">
+  <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
+  <style>
+    .quote-buyer-link { display: none; }
+    body.wix-quotation-workroom .quote-customer .currency {
+      background: #fde8e8;
+      color: #ad1228;
+      font-family: "Quotation Table Inter", "Purchase Dashboard Inter", "Segoe UI", Arial, sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+    }
+    @media (min-width: 768px) {
+      body.wix-quotation-workroom .quote-customer { --quote-entry-height: 30px; }
+      body.wix-quotation-workroom .quote-customer:has(.quote-buyer-link) {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) max-content max-content;
+        justify-content: start;
+        align-items: center;
+      }
+      body.wix-quotation-workroom .quote-customer .currency {
+        display: inline-flex;
+        align-items: center;
+        box-sizing: border-box;
+        min-height: var(--quote-entry-height);
+        padding-block: 0;
+      }
+      .quote-buyer-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 9px;
+        min-height: var(--quote-entry-height);
+        border: 1px solid #12883e;
+        border-radius: 5px;
+        background: #12883e;
+        color: #fff;
+        font: var(--quote-summary-type);
+        font-weight: 650;
+        line-height: 1.2;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .quote-buyer-link:hover { background: #0f7134; border-color: #0f7134; }
+      .quote-buyer-link:focus-visible { outline: 2px solid #12883e; outline-offset: 2px; }
+      .quote-buyer-link svg {
+        width: 13px;
+        height: 13px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+    }
+    @media (min-width: 768px) and (max-width: 1023px) {
+      body.wix-quotation-workroom .quote-customer { --quote-entry-height: 36px; }
+    }
+  </style>
   <meta name="quotation-load-build" content="20261128-quotation-first-rows-v1">
   <meta name="quotation-cost-wait-build" content="20261128-quotation-cost-wait-v6">
   <title>Sales Management · Quotations</title>
@@ -2434,7 +2491,7 @@ function renderQuotes(scrollPosition) {
   const customerName = escapeHtml(current.customer.fullName || current.customer.name || $('#customer').selectedOptions[0]?.textContent || '');
   const jumpIcon = '<svg class="quote-jump-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.5"/><path d="M10 1.5v2.5m0 12v2.5M1.5 10H4m12 0h2.5"/></svg>';
   content.innerHTML = `<div class="toolbar quote-summary"><div>
-    <div class="quote-customer"><h2>${customerName}</h2><span class="currency">${currency}</span></div>
+    <div class="quote-customer"><h2>${customerName}</h2><span class="currency">${currency}</span>${current.canViewBuyerRoom === true ? `<a class="quote-buyer-link" href="https://www.fmcgmalaysia.com/buyer-room?assist=${encodeURIComponent(current.customer.customerId)}" target="_blank" rel="noopener noreferrer" aria-label="View Buyer Room (opens in a new tab)">View Buyer Room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7 9M13.5 9.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5h3.5"/></svg></a>` : ''}</div>
     <div class="toolbar-meta"><span class="muted">Current FX &nbsp; 1 ${currency} = MYR ${format(current.customer.rateToMyr)}</span><span class="muted" data-cost-refresh>Last Cost Refresh &nbsp; ${quoteDate(latestCost, true) || '—'}</span><button class="primary" id="catch-cost" ${busy || !current.canEdit || !current.rows.length ? 'disabled' : ''}>${busy ? 'Working…' : 'Catch Cost'}</button></div>
     </div><dl class="quote-counts"><div><dt>Selected</dt><dd>${current.rows.length}</dd></div><div><dt>Quoted</dt><dd id="quoted-count">${quoted}</dd></div>
       <div class="quote-stat-awaiting"><dt><button type="button" data-quote-jump="awaiting" aria-label="Awaiting Quote" aria-describedby="awaiting-quote-count"${awaiting ? '' : ' disabled'}>Awaiting${jumpIcon}</button></dt><dd id="awaiting-quote-count">${awaiting}</dd></div>
