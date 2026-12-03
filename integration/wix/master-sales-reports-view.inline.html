@@ -1,0 +1,90 @@
+<section id="master-sales-reports" aria-label="Sales Reports" hidden>
+  <div class="report-body">
+    <div class="report-top">
+      <div><h1>Reports</h1><p><span id="report-scope"></span> · <span id="report-period"></span> · MYR</p></div>
+      <div class="report-tabs" role="group" aria-label="Report view">
+        <button type="button" data-view="monthly" aria-pressed="true">12 months</button>
+        <button type="button" data-view="quarterly" aria-pressed="false">Quarterly</button>
+        <button type="button" data-view="customers" aria-pressed="false">By customer</button>
+      </div>
+    </div>
+    <div class="report-kpis" id="report-kpis"></div>
+    <p id="report-status" role="status" hidden></p>
+    <div class="report-layout" id="report-layout" data-layout="monthly">
+      <section class="report-panel" id="report-trend">
+        <header><h2 id="report-chart-title">Monthly sales and gross profit</h2><small>MYR · thousands</small></header>
+        <div id="report-chart"></div>
+        <div id="report-chart-selection" class="report-chart-selection" aria-live="polite" hidden></div>
+      </section>
+      <section class="report-panel" id="report-quarters" hidden>
+        <header><h2>Quarter totals</h2><small>MYR</small></header>
+        <table aria-label="Quarter totals"><thead><tr><th scope="col">Quarter</th><th scope="col">Sales</th><th scope="col">Gross profit</th></tr></thead><tbody id="report-quarter-rows"></tbody></table>
+        <button type="button" class="report-link" data-quarter="-1" id="report-all-quarters" hidden>← Full year</button>
+      </section>
+      <section class="report-panel" id="report-customers">
+        <header><h2 id="report-customer-title">Customer performance</h2><small>MYR</small></header>
+        <table aria-label="Customer performance"><thead><tr><th scope="col">Customer</th><th scope="col">Orders</th><th scope="col">Sales</th><th scope="col">Gross profit</th><th scope="col">GP</th></tr></thead><tbody id="report-customer-rows"></tbody></table>
+        <button type="button" class="report-link" data-view="customers" id="report-all-customers">View all customers →</button>
+      </section>
+    </div>
+  </div>
+</section>
+<style>
+  #master-sales-reports { color-scheme: light; background: #f0f4f9; color: #14263d; font: 13px/1.45 'Segoe UI', system-ui, sans-serif; --report-line: #d7e2ee; --report-muted: #4e6681; --report-blue: #205aa8; --report-green: #087b70; }
+  #master-sales-reports * { box-sizing: border-box; }
+  #master-sales-reports [hidden] { display: none !important; }
+  #master-sales-reports button { color: inherit; font: inherit; cursor: pointer; }
+  #master-sales-reports button:focus-visible { outline: 2px solid var(--report-blue); outline-offset: 1px; }
+  #master-sales-reports .report-mast { display: flex; align-items: center; gap: 15px; padding: 12px 20px; background: #12324d; color: #fff; }
+  #master-sales-reports .report-body { padding: 15px 20px 24px; }
+  #master-sales-reports .report-top { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  #master-sales-reports h1, #master-sales-reports h2, #master-sales-reports p { margin: 0; }
+  #master-sales-reports h1 { font-size: 32px; line-height: 1.15; letter-spacing: -.03em; }
+  #master-sales-reports .report-top p { margin-top: 6px; color: var(--report-muted); }
+  #master-sales-reports .report-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+  #master-sales-reports .report-tabs button { border: 1px solid var(--report-line); border-radius: 6px; background: white; padding: 6px 12px; color: var(--report-muted); font-weight: 600; }
+  #master-sales-reports .report-tabs button[aria-pressed="true"] { background: #e4eefc; border-color: #ceddf3; color: var(--report-blue); }
+  #master-sales-reports .report-kpis { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-bottom: 12px; }
+  #master-sales-reports :is(.report-kpi,.report-panel) { background: #fff; border: 1px solid var(--report-line); border-radius: 9px; min-width: 0; }
+  #master-sales-reports .report-kpi { padding: 9px 12px; }
+  #master-sales-reports .report-kpi span, #master-sales-reports .report-kpi small { display: block; color: var(--report-muted); font-size: 11px; }
+  #master-sales-reports .report-kpi strong { display: block; font-size: clamp(17px,2.6vw,25px); line-height: 1.35; font-variant-numeric: tabular-nums; }
+  #master-sales-reports .report-kpi small { text-align: right; }
+  #master-sales-reports .report-gp { color: var(--report-green); }
+  #master-sales-reports .report-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0,1fr); gap: 10px; align-items: start; }
+  #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: minmax(0, 1.28fr) minmax(0,.9fr) minmax(0,1.15fr); }
+  #master-sales-reports .report-layout[data-layout="customers"] { grid-template-columns: 1fr; }
+  #master-sales-reports .report-panel > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; min-height: 39px; padding: 9px 12px; }
+  #master-sales-reports .report-panel h2 { font-size: 15px; }
+  #master-sales-reports .report-panel small { color: var(--report-muted); }
+  #master-sales-reports table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #master-sales-reports :is(th,td) { text-align: right; padding: 6px 7px; border-top: 1px solid #e6edf4; }
+  #master-sales-reports :is(th,td):first-child { text-align: left; padding-left: 12px; }
+  #master-sales-reports thead { background: #edf2f8; color: var(--report-muted); }
+  #master-sales-reports th { font-size: 11px; font-weight: 650; }
+  #master-sales-reports td:nth-child(n+2) { white-space: nowrap; }
+  #master-sales-reports tr[aria-selected="true"] { background: #eef5ff; }
+  #master-sales-reports .report-link, #master-sales-reports td button { background: none; border: none; text-align: left; padding: 0; color: var(--report-blue); }
+  #master-sales-reports .report-link { margin: 8px 12px; }
+  #master-sales-reports :is(.report-link,td button):hover { text-decoration: underline; }
+  #master-sales-reports #report-chart { padding: 0 12px 8px; min-width: 0; }
+  #master-sales-reports .report-series { position: relative; margin-top: 5px; }
+  #master-sales-reports .report-series h3 { margin: 0 0 3px; color: var(--report-muted); font-size: 11px; font-weight: 650; }
+  #master-sales-reports .report-plot { display: flex; align-items: stretch; height: 74px; gap: 4px; }
+  #master-sales-reports .report-ticks { display: flex; flex: 0 0 37px; flex-direction: column; justify-content: space-between; text-align: right; color: var(--report-muted); font-size: 10px; line-height: 1; }
+  #master-sales-reports .report-marks { position: relative; display: grid; grid-template-columns: repeat(var(--periods),minmax(0,1fr)); flex: 1; border-block: 1px solid var(--report-line); }
+  #master-sales-reports .report-bar { position: relative; display: flex; justify-content: center; align-items: end; border: 0; background: none; color: inherit; padding: 0; }
+  #master-sales-reports .report-bar span { position: absolute; display: block; background: #81a9df; border-radius: 2px; width: clamp(6px,42%,38px); }
+  #master-sales-reports .report-series.gross .report-bar span { background: #31877d; }
+  #master-sales-reports .report-zero { position: absolute; inset-inline: 0; border-top: 1px solid var(--report-line); pointer-events: none; }
+  #master-sales-reports .report-bar[data-unverified]::before { content: '–'; position: absolute; bottom: 34%; color: var(--report-muted); }
+  #master-sales-reports #report-status { padding: 8px 10px; margin: 0 0 10px; background: #fff2de; border-radius: 6px; color: #704507; }
+  #master-sales-reports .report-bar:hover, #master-sales-reports .report-bar[aria-pressed="true"] { background: #eaf2fc; }
+  #master-sales-reports .report-line-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #master-sales-reports .report-labels { display: grid; grid-template-columns: repeat(var(--periods),minmax(0,1fr)); margin: 4px 0 0 41px; text-align: center; color: var(--report-muted); font-size: 10px; }
+  #master-sales-reports .report-chart-selection { padding: 6px 12px 10px; color: var(--report-muted); font-size: 12px; }
+  @media (max-width: 900px) { #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: minmax(0, 1.2fr) minmax(0,1fr); } #master-sales-reports .report-layout[data-layout="quarterly"] #report-customers { grid-column: 1 / -1; } }
+  @media (max-width: 800px) { #master-sales-reports .report-layout[data-layout="monthly"] { grid-template-columns: 1fr; } }
+  @media (max-width: 650px) { #master-sales-reports .report-layout, #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: 1fr; } }
+  @media (max-width: 425px) { #master-sales-reports .report-body { padding-inline: 9px; } #master-sales-reports .report-kpi { padding: 6px; } #master-sales-reports .report-kpi strong { font-size: 14px; } #master-sales-reports .report-kpi small { text-align: left; } #master-sales-reports :is(th,td) { padding-inline: 4px; } #master-sales-reports :is(th,td):first-child { padding-left: 6px; } }
+</style>

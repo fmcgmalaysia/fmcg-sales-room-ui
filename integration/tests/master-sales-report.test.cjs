@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const { projectMasterSalesReport } = require('./load-master-module.cjs')('masterSalesReportProjection.js');
 
@@ -73,4 +75,37 @@ test('unknown adjustment FX and missing invoice costs remain pending instead of 
   assert.equal(report.months[11].netSalesCents, null);
   assert.equal(report.annual.salesPending, 1);
   assert.equal(report.annual.profitPending, 2);
+});
+
+test('Reports layout reads the ledger projection and keeps pending or negative results visible', async () => {
+  const { chromium } = require(path.join(require('node:os').homedir(),
+    '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
+  const largeCredit = credit({ id: 'CR-2', customerId: 'AVATA', date: '2026-12-15', value: 40000, invoiceId: 'AV-1' });
+  const report = projectMasterSalesReport({ ...baseline, scope: { type: 'personal', staffId: 'FIRST-SELLER' },
+    activity: [...nov, ...dec, ...other, largeCredit] });
+  const template = fs.readFileSync(path.join(__dirname, '../wix/master-sales-reports-view.inline.html'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '../wix/master-sales-reports-view.js'), 'utf8').replace(/^export /gm, '');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 800 } });
+      await page.setContent('<meta name="viewport" content="width=device-width">' + template);
+      await page.addScriptTag({ content: renderer });
+      await page.evaluate(data => mountMasterSalesReports(document.getElementById('master-sales-reports'), data,
+        { scopeLabel: 'My performance', customerName: id => id === 'AVATA' ? 'AVATA <Example>' : id }), report);
+      assert.match(await page.locator('#report-kpis').innerText(), /MYR 600\.00/);
+      assert.match(await page.locator('#report-status').innerText(), /awaiting Finance verification/);
+      await page.getByRole('button', { name: 'Dec Net sales MYR -100.00', exact: true }).click();
+      assert.match(await page.locator('#report-chart-selection').innerText(), /Dec · Net sales MYR -100\.00/);
+      assert.equal(await page.getByRole('button', { name: 'Dec Gross profit unverified', exact: true }).count(), 1);
+      await page.getByRole('button', { name: 'Quarterly', exact: true }).click();
+      await page.getByRole('button', { name: 'Q4 2026', exact: true }).click();
+      assert.equal(await page.locator('#report-period').innerText(), 'Oct–Dec 2026');
+      await page.getByRole('button', { name: 'By customer', exact: true }).click();
+      assert.match(await page.locator('#report-customer-rows').innerText(), /AVATA <Example>/);
+      assert.equal(await page.getByText('ALAMAK', { exact: true }).count(), 0);
+      assert.equal(await page.locator('#master-sales-reports').evaluate(root => root.scrollWidth > root.clientWidth + 1), false);
+      await page.close();
+    }
+  } finally { await browser.close(); }
 });
