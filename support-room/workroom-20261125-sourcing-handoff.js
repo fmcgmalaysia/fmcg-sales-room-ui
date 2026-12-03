@@ -1,13 +1,15 @@
 (() => {
   'use strict';
-  document.documentElement.dataset.supportBuild='20261202-support-force-sort-id-v1';
+  document.documentElement.dataset.supportBuild='20261203-support-dashboard-v1';
   const $=id=>document.getElementById(id),esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=(value,places=0)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('en-GB',{minimumFractionDigits:places,maximumFractionDigits:places}):'—';
   const supportDayFormat=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'});
   const day=value=>{if(!value||!/^\d{4}-\d{2}-\d{2}/.test(value))return '—';return supportDayFormat.format(new Date(value.slice(0,10)+'T00:00:00Z'));};
   const expiryDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(2,4):'—', planningToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const guides=[['SO','Sales Order','销售订单'],['BL','Bill of Lading','海运提单'],['BC','Booking Confirmation','订舱确认'],['SI','Sales Invoice','销售发票'],['DO','Delivery Order','送货单'],['CN','Credit Note','贷项通知单'],['DN','Debit Note','借项通知单'],['PL','Packing List','装箱单'],['INS','Insurance','保险'],['CF','Customs Form','报关单'],['$','Payment Slip','客户付款凭证']];
-  let company=new URLSearchParams(location.search).get('company')==='GHR'?'GHR':'NCT',view='customers',tab='invoices',data=null,selectedCustomer='',selectedOrder='',busy=false,readSequence=0,readCache=null,deskReceiptEpoch=0;
+  let company=new URLSearchParams(location.search).get('company')==='GHR'?'GHR':'NCT',view='dashboard',tab='invoices',data=null,selectedCustomer='',selectedOrder='',busy=false,readSequence=0,readCache=null,deskReceiptEpoch=0;
+  const boardPeers=[['SALES','Sales'],['WAREHOUSE','Warehouse']];
+  let boardChat=null,boardChatUnavailable=false,boardThreads=[];
   let activeDesk=0,deskBusy=false,deskAssignmentQueue=null;const deskAttempts=new Map();
   const deliveryAttempts=new Map();let delivering=false;
   const detailsDrafts=new Map();let detailsContext=null,detailOpener=null;
@@ -24,6 +26,17 @@
     if(event.source!==parent||event.origin!==parentOrigin)return;
     const message=event.data||{},request=pending.get(message.requestId);
     if(message.type==='FULFILMENT_LOGIN_RESULT'&&message.ok){load();return;}
+    if(message.type==='TASK_CHAT_LIST_RESULT'&&message.department==='SUPPORT'&&message.company===company){
+      const next=message.result;
+      if(message.ok===true&&next?.department==='SUPPORT'&&next.company===company&&next.staff?.staffId&&Array.isArray(next.threads)
+        &&(!boardChat?.readAt||!next.readAt||next.readAt>=boardChat.readAt)){
+        boardChat=next;
+        boardChatUnavailable=false;
+      }
+      if(message.ok!==true)boardChatUnavailable=true;
+      if(view==='dashboard')renderBoardMessages();
+      return;
+    }
     if(!request||message.company!==request.company||message.type!==request.resultType)return;
     clearTimeout(request.timer);pending.delete(message.requestId);
     if(message.ok!==true||message.result?.ok===false){const error=Error(message.error||message.result?.error||'Could not load current orders.');error.retryable=message.result?.retryable;if(message.type==='FULFILMENT_READ_RESULT')error.readStatus=message.readStatus;request.reject(error);}
@@ -371,7 +384,6 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   };
   function showInvoice(id){const invoice=data.invoices.find(row=>row.id===id);if(!invoice)return;const customer=data.customers.find(row=>row.id===invoice.customerId),body='<div class="invoice-heading"><b>'+(company==='NCT'?'North Cape Trading Sdn. Bhd.':'GHR')+'</b><h2>Sales Invoice</h2></div><p><b>'+esc(invoice.number)+'</b><br>'+esc(customer?.name||invoice.customerId)+'<br>'+day(invoice.date)+' · '+esc(invoice.currency)+'</p>'+table([['Description'],['Qty',true],['Price/Ctn',true],['Amount',true]],invoice.lines.map(line=>'<tr><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="num">'+number(line.quantity)+'</td><td class="num">'+number(line.sellingPriceCtn,2)+'</td><td class="num">'+number(Math.round(line.quantity*line.sellingPriceCtn*100)/100,2)+'</td></tr>'))+'<p class="invoice-total">'+esc(invoice.currency)+' '+number(invoice.amountCents/100,2)+'</p>';info('Sales Invoice',body);$('print-saved-invoice').hidden=false;$('print-saved-invoice').onclick=()=>{$('print-invoice').innerHTML=body;$('print-invoice').hidden=false;document.body.classList.add('printing-invoice');window.print();};}
   window.addEventListener('afterprint',()=>{document.body.classList.remove('printing-invoice');$('print-invoice').hidden=true;});
-  const entryIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>';
   function customerOrders(id){return data.orders.filter(order=>order.customerId===id&&order.lines.some(line=>line.invoicedQty<(line.orderQty??0)));}
   function activeOrder(){
@@ -902,34 +914,103 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       const planned=quantityTotals([line],'allocQty'),loaded=quantityTotals([line],'loadedQty'),locked=(data.deskLocks||[]).some(hold=>hold.customerId===selectedCustomer&&hold.desk===(line.portionDesk??taskDesk(line.taskId))&&(hold.status!=='ISSUED'||hold.archiveRequired===true)),hasSplit=Boolean(data.desks?.some(state=>state.customerId===selectedCustomer&&state.assignments.some(row=>row.taskId===line.taskId&&row.parts))||line.deskPortions?.length>1);return '<tr data-task="'+esc(line.taskId)+'"><td class="desk-drag-cell"><button type="button" class="row-drag" data-drag-task="'+esc(line.taskId)+'" '+(holdProductOrder?'hidden':'')+' draggable="'+(!holdProductOrder&&!invoiced&&(!activeDesk||!deskBusy&&!deskPending()&&!deskLock()))+'" '+(holdProductOrder||invoiced||activeDesk&&(deskBusy||deskPending()||deskLock())?'disabled':'')+' aria-label="Move row" title="Drag, or press Alt + Up or Down">⠿</button></td><td class="desk-cell">'+(hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(displayedDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||(!deskAssignmentQueue&&(deskBusy||deskPending()))||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(displayedDesk(line.taskId)===0?'selected':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(displayedDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT" '+(deskAssignmentQueue?'disabled':'')+'>Split… 分批</option></select>')+'</td><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="num price-cell"><span>'+number(line.pricePc,2)+'</span><span>'+number(line.priceCtn,2)+'</span></td><td class="num">'+number(line.orderQty)+'</td><td class="num">'+(invoiced?number(line.allocQty):allocationCell(line,locked))+'</td><td class="num">'+number(line.loadedQty)+'</td><td class="num">'+quantityPair(planned.cbm,loaded.cbm,4,'',invoiced,line.orderQty>0&&!(line.cbm>0),invoiced||locked?'':line.taskId)+'</td><td class="num">'+quantityPair(planned.amount,loaded.amount,2,'',invoiced)+'</td><td>'+esc((line.expiryDates||[]).map(expiryDay).join(' · ')||'—')+'</td><td>'+(line.customerShortfall?.splitRequired?(sourcingMessage(line)||'<span>Purchase stopped waiting. Please split the shipment.<br><small>Purchase 通知不再等货，请进行拆单。</small></span>'):((pending?'':sourcingMessage(line))+(window.departmentMessages?.sourceCell([line.taskId])||'')))+'</td></tr>'+pendingRow; }),'detail order-tasks')+'</div>';
   }
 
+  function boardCard(title,tone,count,rows,empty){
+    const wrapper='<article class="support-board-card" data-tone="'+tone+'"><div class="support-board-card-heading"><h3>'+esc(title)+'</h3><span class="support-board-count">'+esc(count)+'</span></div>';
+    const more=rows.length>5?'<details><summary>Show '+(rows.length-5)+' more</summary>'+rows.slice(5).join('')+'</details>':'';
+    return wrapper+(rows.length?rows.slice(0,5).join('')+more:'<p>'+esc(empty)+'</p>')+'</article>';
+  }
+  function boardRow(title,description,attributes){
+    return '<button type="button" '+attributes+'><span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span><span class="support-board-arrow" aria-hidden="true">›</span></button>';
+  }
+  function renderBoardMessages(){
+    const root=$('support-board-messages');
+    if(!root)return;
+    const expectedStaff=data?.staff?.staffId;
+    const current=boardChat?.company===company&&(!expectedStaff||boardChat.staff.staffId===expectedStaff);
+    if(!current){
+      boardThreads=[];
+      root.textContent=boardChatUnavailable?'Messages could not be verified.':'Checking messages…';
+      return;
+    }
+    boardThreads=[];
+    const html=boardPeers.map(([peer,title])=>{
+      const threads=boardChat.threads.filter(thread=>thread.peer===peer&&thread.taskId&&thread.kind&&(thread.unread>0||thread.lastIncoming))
+        .sort((a,b)=>(b.unread>0)-(a.unread>0)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+      const unread=threads.reduce((count,thread)=>count+(Number.isSafeInteger(thread.unread)&&thread.unread>0?thread.unread:0),0);
+      const rows=threads.map(thread=>{
+        const index=boardThreads.push(thread)-1;
+        const message=thread.lastIncoming;
+        const preview=String(message?.body||message?.text||'').replace(/\s+/g,' ').trim();
+        const subject=thread.title||thread.number||'Task message';
+        return boardRow(subject,preview.length>100?preview.slice(0,97)+'…':preview||(thread.unread?'Unread update':'View conversation'),'data-dashboard-chat="'+index+'"');
+      });
+      return boardCard(title,unread?'waiting':'normal',unread?unread+' unread':'',rows,'No recent messages');
+    }).join('');
+    if(root.innerHTML!==html)root.innerHTML=html;
+  }
+  function renderDashboard(){
+    const active=data.customers.filter(customer=>customer.openTaskCount>0);
+    const needsReview=[];
+    const archives=[];
+    const invoices=[];
+    for(const order of data.orders){
+      for(const line of order.lines){
+        if(!(line.orderQty>line.invoicedQty)||!line.customerShortfall?.splitRequired)continue;
+        const reason=line.customerShortfall.purchaseSourcingReason;
+        needsReview.push(boardRow(order.customerName,line.name+(reason?' · '+reason:''),'data-customer-orders="'+esc(order.customerId)+'" data-dashboard-task="'+esc(line.taskId)+'"'));
+      }
+    }
+    const pendingArchives=new Map();
+    for(const customer of data.customers){
+      const attempt=deskAttempts.get(company+'|'+customer.id)?.input;
+      if(attempt?.action!=='DESK_ARCHIVE')continue;
+      pendingArchives.set(customer.id,attempt.desk);
+      archives.push(boardRow(customer.name,'Desk '+attempt.desk+' · Archive confirmation pending',
+        'data-customer-orders="'+esc(customer.id)+'" data-dashboard-desk="'+attempt.desk+'"'));
+    }
+    for(const state of data.desks){
+      for(const desk of [1,2,3]){
+        const customer=data.customers.find(row=>row.id===state.customerId);
+        if(!customer)continue;
+        const action='data-customer-orders="'+esc(customer.id)+'" data-dashboard-desk="'+desk+'"';
+        const lock=data.deskLocks.find(row=>row.customerId===state.customerId&&row.desk===desk);
+        if(lock?.status==='ISSUED'&&lock.archiveRequired&&pendingArchives.get(customer.id)!==desk){
+          archives.push(boardRow(customer.name,'Desk '+desk+' · Archive invoice',action));
+        }
+        if(lock||pendingArchives.get(customer.id)===desk||!data.invoiceVersion||!data.delivery)continue;
+        const portions=customerOrders(customer.id).flatMap(order=>order.lines.flatMap(line=>(line.deskPortions||[])
+          .filter(part=>part.desk===desk&&part.quantity>(part.invoiced||0))));
+        if(portions.length&&portions.every(part=>part.invoiceReadyQty>=part.quantity-(part.invoiced||0))){
+          invoices.push(boardRow(customer.name,'Desk '+desk+' · Loaded and ready for review',action));
+        }
+      }
+    }
+    const progress=active.map(customer=>boardRow(customer.name,customer.openTaskCount+(customer.openTaskCount===1?' open product line':' open product lines'),
+      'data-customer-orders="'+esc(customer.id)+'" aria-label="Open orders for '+esc(customer.name)+'"'));
+    $('content').innerHTML='<div class="support-dashboard"><section class="support-board"><h2>Tasks and progress</h2><div class="support-board-grid">'
+      +boardCard('Purchase exceptions',needsReview.length?'urgent':'normal',data.delivery?needsReview.length:'—',needsReview,data.delivery?'No open exceptions':'Warehouse data unavailable')
+      +boardCard('Open orders','normal',progress.length,progress,'No open customer orders')
+      +boardCard('Invoicing and archive','normal',data.invoiceVersion?invoices.length+archives.length:'—',[...invoices,...archives],
+        data.deskAvailable&&data.invoiceVersion?'No Desks ready for review or archive':'Desk or invoice data unavailable')
+      +'</div></section><section class="support-board"><h2>Department messages</h2><div id="support-board-messages" class="support-board-grid support-board-messages"></div></section></div>';
+    $('count').textContent='';
+    renderBoardMessages();
+  }
   function render(){
-    document.body.classList.toggle('support-orders-view',view==='orders');document.body.classList.toggle('support-customers-view',view==='customers');document.body.classList.toggle('support-invoices-view',view==='transactions');$('back').hidden=true;$('guide').hidden=true;$('summary').hidden=true;$('subnav').hidden=true;$('customer-filter').hidden=view!=='transactions';$('order-filter').hidden=true;$('invoice-period').hidden=view!=='invoiceRegister';
+    document.body.classList.toggle('support-dashboard-view',view==='dashboard');document.body.classList.toggle('support-orders-view',view==='orders');document.body.classList.toggle('support-customers-view',view==='customers');document.body.classList.toggle('support-invoices-view',view==='transactions');$('back').hidden=true;$('guide').hidden=true;$('summary').hidden=true;$('subnav').hidden=true;$('customer-filter').hidden=view!=='transactions';$('order-filter').hidden=true;$('invoice-period').hidden=view!=='invoiceRegister';
     document.querySelectorAll('nav [data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view===view));
-    $('company-name').textContent=company==='NCT'?'North Cape Trading Sdn. Bhd.':'Global HR';$('title').textContent={customers:'Customers',orders:'Orders',transactions:'Invoices & Payments',invoiceRegister:'Invoice Register'}[view]||'Customers';
+    $('company-name').textContent=company==='NCT'?'North Cape Trading Sdn. Bhd.':'Global HR';$('title').textContent={dashboard:'Dashboard',customers:'Customers',orders:'Orders',transactions:'Invoices & Payments',invoiceRegister:'Invoice Register'}[view]||'Customers';
     if(!data){$('content').innerHTML='<div class="loading">'+(busy?'Loading customer orders…':'Customer orders have not loaded.')+'</div>';$('count').textContent='';return;}
+    if(view==='dashboard'){renderDashboard();return;}
     if(view==='customers'){
-      const query=matchMedia('(max-width:1023px)').matches?$('search').value.trim().toLowerCase():'';
+      const query=$('search').value.trim().toLowerCase();
       const rows=query?data.customers.filter(row=>[row.name,row.country,row.port].some(value=>String(value||'').toLowerCase().includes(query))):data.customers;
       const ordered = [...rows].sort((a, b) => compareCustomerText(a.name, b.name) || compareCustomerText(a.id, b.id));
       $('count').textContent=rows.length+' customers';
-      const summary=new Map();
-      for(const order of data.orders)for(const line of order.lines){
-        if(!(line.orderQty>line.invoicedQty))continue;
-        if(!summary.has(order.customerId))summary.set(order.customerId,[0,0,0,0]);
-        const counts=summary.get(order.customerId);
-        const portions=line.deskPortions?.length?line.deskPortions:[{desk:data.desks?.find(desk=>desk.customerId===order.customerId)?.assignments.find(row=>row.taskId===line.taskId)?.desk||0,quantity:line.orderQty,invoiced:line.invoicedQty}];
-        for(const part of portions)counts[part.desk]+=Math.max(0,part.quantity-(part.invoiced||0));
-      }
-      $('content').innerHTML=table([['No.'],['Profile'],['Customer'],['Country'],['Port Name'],['Currency'],['Payment Term'],['Desk Details'],['']],ordered.map((row,index)=>{
-        const counts=summary.get(row.id)||[];
-        const desks=!data.deskAvailable||!data.delivery?'—':[1,2,3,0].filter(desk=>counts[desk]>0).map(desk=>'<span class="overview-desk'+(desk?'':' pending')+'">'+(desk?'Desk '+desk:'Pending')+' · '+number(counts[desk])+' CTN</span>').join('')||'—';
-        const pendingArchive=(data.deskLocks||[]).some(lock=>lock.customerId===row.id&&lock.status==='ISSUED'&&lock.archiveRequired===true);
-        const recovery=deskAttempts.get(company+'|'+row.id)?.input;
-        const retryArchive=recovery?.action==='DESK_ARCHIVE';
-        const actionable=counts.some(quantity=>quantity>0)||pendingArchive||retryArchive;
-        const deskDisplay=desks+(retryArchive?' <span class="overview-desk pending">Archive confirmation pending</span>':pendingArchive?' <span class="overview-desk pending">Awaiting archive</span>':'');
-        return '<tr'+(actionable?' data-customer-row':'')+'><td class="overview-number">'+String(index+1).padStart(3,'0')+'</td><td class="overview-profile-cell">'+ (row.profile?'<button type="button" class="icon-link overview-profile" data-profile="'+esc(row.id)+'" aria-label="Edit profile for '+esc(row.name)+'">'+profileIcon+'</button>':'') +'</td><td><strong>'+esc(row.name)+'</strong></td><td>'+esc(row.country||'—')+'</td><td>'+esc(row.port||'—')+'</td><td>'+esc(row.currency||'—')+'</td><td>'+customerPaymentTerm(row)+'</td><td><div class="overview-desks">'+deskDisplay+'</div></td><td class="overview-entry-cell">'+(actionable?'<button type="button" class="customer-order-entry" data-customer-orders="'+esc(row.id)+'" aria-label="Open orders for '+esc(row.name)+'">'+entryIcon+'</button>':'')+'</td></tr>';
-      }));
+      $('content').innerHTML=table([['Customer'],['Country'],['Port Name'],['Currency'],['Payment Term'],['Profile']],ordered.map(row=>{
+        const edit=row.profile?'<button type="button" class="icon-link overview-profile" data-profile="'+esc(row.id)+'" aria-label="Edit profile for '+esc(row.name)+'">'+profileIcon+'</button>':'—';
+        return '<tr><td><strong>'+esc(row.name)+'</strong></td><td>'+esc(row.country||'—')+'</td><td>'+esc(row.port||'—')+'</td><td>'+esc(row.currency||'—')+'</td><td>'+esc(row.profile?.paymentTerm||'—')+'</td><td class="overview-profile-cell">'+edit+'</td></tr>';
+      }),'support-directory');
       return;
     }
     if(view==='invoiceRegister'){renderInvoiceRegister();return;}
@@ -951,11 +1032,6 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     const deliveryCompany=company,deliveryCustomer=selectedCustomer;
     window.DeskDelivery?.mountSupport({company,model:data,root:$('content'),customerId:selectedCustomer,desk:activeDesk,lines:viewLines(order),showOpenedTime:true,canSend:activeDesk>0&&!busy&&!deskBusy&&!deskPending()&&!invoiceBusy&&!deskLock(),send,
       applyReceipt(result){if(company!==deliveryCompany||!data)return;deskReceiptEpoch++;if(result.deskState){data.desks=data.desks.filter(row=>row.customerId!==result.deskState.customerId).concat(result.deskState);if(readCache?.company===company&&readCache.results[2].status==='fulfilled')readCache.results[2].value.desks=data.desks;}data.delivery.pendingAuthorizations=(data.delivery.pendingAuthorizations||[]).filter(row=>row.requestId!==result.requestId);data.delivery.lists=data.delivery.lists.filter(row=>row.id!==result.list.id).concat(result.list);if(readCache?.company===company&&readCache.results[1].status==='fulfilled')readCache.results[1].value=data.delivery;if(selectedCustomer===deliveryCustomer)$('notice').textContent=result.status==='CANCELLED'?'Warehouse task recalled.':'Desk authorized to Warehouse.';render();},invalidate(){if(company===deliveryCompany)load([0,1,2,3]);}});
-  }
-  function customerPaymentTerm(row){
-    if(!row.profile)return '—';
-    if(row.profile.paymentTerm)return esc(row.profile.paymentTerm);
-    return '<button type="button" class="payment-term-needed" data-profile="'+esc(row.id)+'" data-profile-focus="paymentTerm">Set payment term</button>';
   }
   const profileFields=[['preferredCurrency','Currency',['','USD','MYR','SGD','RMB','JPY']],['paymentTerm','Payment Term',["","COD","30%+70%","7 Days","14 Days","21 Days","30 Days","45 Days","60 Days"]],['destinationPortName','Port Name'],['picTitle','Contact Title',['','MR','MRS','MS','DR']],['picName','Contact Name'],['mobileNo','Mobile No.'],['whatsapp','WhatsApp',['','YES','NO']],['primaryEmail','Email'],['companyWebsite','Website'],['address1','Address Line 1'],['address2','Address Line 2'],['address3','Address Line 3'],['natureOfBusiness','Business Type',['','WHOLESALE','RETAIL','E-COMMERCE','SOURCING AGENT','OTHERS']]];
   let profileCustomer='',profileBusy=false,profileSnapshot=null;const profileAttempts=new Map();
@@ -1137,7 +1213,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   });
   document.addEventListener('click',event=>{const target=event.target;
     const control=target.closest('button,a,input,select,textarea,label');
-    const button=control?control.closest('button'):target.closest('[data-customer-row]')?.querySelector('.customer-order-entry');
+    const button=control?.closest('button');
     if(!button)return;
     if(button.id==='desk-assignment-retry'||button.id==='desk-assignment-skip'){void saveQueuedDeskAssignments(true,button.id==='desk-assignment-skip');return;}
     if(deskAssignmentQueue&&(button.dataset.view||button.dataset.customerOrders||button.dataset.customerTransactions)){
@@ -1146,8 +1222,22 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     }
     if(button.hasAttribute('data-archive-desk')){openDeskArchive();return;}if(button.dataset.deskSplit){openDeskSplit(button.dataset.deskSplit);return;}
     if(button.dataset.close){$(button.dataset.close).close();return;}
-    if(button.dataset.view){view=button.dataset.view;if(view==='customers')selectedCustomer='';$('search').value='';$('customer-filter').value=view==='customers'?'':selectedCustomer;render();}
-    if(button.dataset.customerOrders||button.dataset.customerTransactions){chooseCustomer(button.dataset.customerOrders||button.dataset.customerTransactions);view=button.dataset.customerOrders?'orders':'transactions';const recovery=deskPending()?.input;if(view==='orders'&&recovery?.action==='DESK_ARCHIVE')activeDesk=recovery.desk;$('search').value='';render();}
+    if(button.dataset.dashboardChat!==undefined){
+      const thread=boardThreads[Number(button.dataset.dashboardChat)];
+      if(thread)window.departmentMessages?.open(thread.taskId,thread.peer,thread.kind);
+      return;
+    }
+    if(button.dataset.view){view=button.dataset.view;if(view==='customers'||view==='dashboard')selectedCustomer='';$('search').value='';$('customer-filter').value=view==='customers'||view==='dashboard'?'':selectedCustomer;render();}
+    if(button.dataset.customerOrders||button.dataset.customerTransactions){
+      chooseCustomer(button.dataset.customerOrders||button.dataset.customerTransactions);
+      view=button.dataset.customerOrders?'orders':'transactions';
+      const recovery=deskPending()?.input;
+      if(view==='orders'&&recovery?.action==='DESK_ARCHIVE')activeDesk=recovery.desk;
+      else if(view==='orders'&&button.dataset.dashboardDesk)activeDesk=Number(button.dataset.dashboardDesk);
+      $('search').value='';
+      render();
+      if(button.dataset.dashboardTask)document.querySelector('[data-task="'+CSS.escape(button.dataset.dashboardTask)+'"]')?.scrollIntoView({block:'center'});
+    }
     if(button.dataset.profile)openProfile(button.dataset.profile,button.dataset.profileFocus);
     if(button.dataset.order){selectedOrder=button.dataset.order;selectedLines.clear();view='order';render();}
     if(button.hasAttribute('data-clear-selection')){selectedLines.clear();render();}
@@ -1187,7 +1277,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   for(const button of $('invoice-period').querySelectorAll('button'))button.onclick=()=>{
     setInvoicePeriod(Number(yearLabel.textContent)+Number(button.dataset.yearStep),monthSelect.value);render();
   };$('customer-filter').onchange=()=>{if(deskAssignmentQueue){$('customer-filter').value=selectedCustomer;return;}chooseCustomer($('customer-filter').value);render();};$('order-filter').onchange=()=>{selectedOrder=$('order-filter').value;selectedLines.clear();render();};$('refresh').onclick=()=>{if(!deskAssignmentQueue)load();};
-  $('company').onchange=()=>{if(deskAssignmentQueue){$('company').value=company;$('notice').textContent='Confirm pending Desk assignments before changing company.';return;}if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();company=$('company').value;data=null;view='customers';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
+  $('company').onchange=()=>{if(deskAssignmentQueue){$('company').value=company;$('notice').textContent='Confirm pending Desk assignments before changing company.';return;}if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();company=$('company').value;data=null;boardChat=null;boardChatUnavailable=false;boardThreads=[];view='dashboard';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
   $('company').value=company;
   $('login').onclick=()=>{if(parentOrigin)parent.postMessage({type:'FULFILMENT_LOGIN_REQUEST'},parentOrigin);};load();
 })();

@@ -8,6 +8,30 @@
 .shipment-task-count .autocount-toolbar .autocount-launch:disabled{background:#e7edf4;color:#577089;border-color:#d3deea;cursor:default}
 .support-workroom .order-tasks .support-allocation-qty{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:19px;min-width:28px;padding:0 8px;border:0;border-radius:12px;font:600 11px/19px var(--master-font);font-variant-numeric:tabular-nums;letter-spacing:normal;vertical-align:middle;white-space:nowrap}
 .support-allocation-covered{background:#E4EEFC}.support-allocation-waiting{background:#FFF0D9}.support-shortfall-split{background:#E51B2B;color:#fff}
+.support-dashboard-view #content{border:0;background:none;overflow:visible}
+.support-dashboard-view .tools,.support-dashboard-view .tc-sales-inbox,.support-customers-view .tc-sales-inbox{display:none}
+.support-dashboard{display:grid;gap:16px;color:#173651}
+.support-board{display:grid;gap:10px}
+.support-board h2{margin:0;font-size:15px;font-weight:700}
+.support-board-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.support-board-messages{grid-template-columns:repeat(2,minmax(0,1fr))}
+.support-board-card{min-width:0;background:#fff;border:1px solid #cbdced;border-radius:7px;overflow:hidden}
+.support-board-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:7px 12px;border-bottom:1px solid #d8e4ee;background:#edf4fa;color:#173651}
+.support-board-card[data-tone=urgent]>.support-board-card-heading{background:#fbe8eb;color:#8e1c31}
+.support-board-card[data-tone=waiting]>.support-board-card-heading{background:#fff1dc;color:#754700}
+.support-board-card h3{margin:0;font-size:12px;font-weight:700}
+.support-board-count{flex:none;font-size:11px;font-weight:700}
+.support-board-card>p{margin:0;padding:11px 12px;font-size:11px;color:#536d82}
+.support-board-card button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;border:0;border-top:1px solid #e1e9f1;border-radius:0;background:#fff;color:#173651;text-align:left;font-size:11px}
+.support-board-card-heading+button{border-top:0}
+.support-board-card button:hover,.support-board-card button:focus-visible{background:#edf4fa}
+.support-board-card button strong,.support-board-card button small{display:block;overflow-wrap:anywhere}
+.support-board-card button small{margin-top:3px;color:#536d82;font-size:11px;font-weight:500}
+.support-board-card summary{padding:8px 12px;border-top:1px solid #e1e9f1;color:#275e9d;font-size:11px;cursor:pointer}
+.support-board-card .support-board-arrow{color:#275e9d;font-size:16px}
+.support-workroom.support-customers-view #content .support-directory{min-width:0}
+.support-directory .overview-profile-cell{width:48px;text-align:center}
+@media(max-width:620px){.support-dashboard{gap:14px}.support-board-grid{grid-template-columns:minmax(0,1fr)}.support-directory th,.support-directory td{padding-inline:5px;white-space:normal;overflow-wrap:anywhere}}
 </style>
 <link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="header-account-menu-build" content="20261126-ltpos-account-v1">
 <link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
@@ -17,8 +41,8 @@
 <script defer src="../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1"></script>
 </head>
 <body class="support-workroom"><header data-master-workroom-header data-app-header-search='#search' data-app-header-search-region="main" data-app-header-search-force=".support-customers-view #search" data-touch-menu-button><strong class="brand"><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span class="department">Support Department</span><select id="company" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select><b id="staff"></b></header>
-<nav data-touch-menu-panel aria-label="Support navigation"><button data-view="customers" class="active">Customers</button><span data-view="orders" class="orders-tab">Orders</span><button data-view="transactions">Invoices &amp; Payments</button><button data-view="invoiceRegister">Invoice Register</button></nav>
-<main><div class="heading"><div><h1 id="title">Customers</h1><p id="company-name">North Cape Trading Sdn. Bhd.</p></div><button id="back" hidden>← Back</button></div>
+<nav data-touch-menu-panel aria-label="Support navigation"><button type="button" data-view="dashboard" class="active">Dashboard</button><button data-view="customers">Customers</button><span data-view="orders" class="orders-tab">Orders</span><button data-view="transactions">Invoices &amp; Payments</button><button data-view="invoiceRegister">Invoice Register</button></nav>
+<main><div class="heading"><div><h1 id="title">Dashboard</h1><p id="company-name">North Cape Trading Sdn. Bhd.</p></div><button id="back" hidden>← Back</button></div>
 <div class="guide" id="guide"><b>Document Guide</b><div id="guide-items"></div></div>
 <div id="summary" class="summary" hidden></div><div id="subnav" class="subnav" hidden></div>
 <div class="tools"><select id="customer-filter" aria-label="Customer"><option value="">All Customers</option></select><div id="invoice-period" hidden><select id="invoice-month-select" aria-label="Invoice month"><option value="01">Jan</option><option value="02">Feb</option><option value="03">Mar</option><option value="04">Apr</option><option value="05">May</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option><option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option></select><button type="button" data-year-step="-1" aria-label="Previous invoice year">‹</button><span id="invoice-year" aria-live="polite"></span><button type="button" data-year-step="1" aria-label="Next invoice year">›</button><input id="invoice-month" type="hidden"></div><select id="order-filter" aria-label="Order date" hidden></select><input id="search" type="search" placeholder="Search customer, order or invoice"><span id="count"></span></div>
@@ -33,5 +57,5 @@
 <dialog id="desk-invoice-number"><div class="dialog-header"><h2>Our Sales Inv. No.</h2><button type="button" data-close="desk-invoice-number" class="x" aria-label="Close">×</button></div><form id="desk-invoice-form"><div class="dialog-body"><p id="desk-invoice-context"></p><label>Our Sales Inv. No.<input id="desk-invoice-input" maxlength="100" autocomplete="off"></label><p id="desk-invoice-status" role="status"></p></div><footer><button type="button" data-close="desk-invoice-number">Cancel</button><button type="button" id="desk-invoice-review">Review &amp; Issue</button><button type="submit" class="primary">Save Number</button></footer></form></dialog>
 
 <section id="print-invoice" hidden></section>
-<link rel="stylesheet" href="../master-shared/task-chat.css?v=20261115-master-compact-workrooms-v1"><script src="../master-shared/task-chat.js?v=20261116-chat-receipt-v1"></script><script src="workroom-model.js?v=20261119-purchase-support-shortfall-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="workroom-20261125-sourcing-handoff.js?v=20261202-support-force-sort-id-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<link rel="stylesheet" href="../master-shared/task-chat.css?v=20261115-master-compact-workrooms-v1"><script src="../master-shared/task-chat.js?v=20261116-chat-receipt-v1"></script><script src="workroom-model.js?v=20261119-purchase-support-shortfall-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="workroom-20261125-sourcing-handoff.js?v=20261203-support-dashboard-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
 <script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>
