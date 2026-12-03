@@ -131,7 +131,8 @@ function fixture(setupMasterTransfer = () => ({})) {
   };
   const buyer = load('backend/catalogueAuth.web.js', { ...common, ...access, ...tokens },
     ['getBuyerCompanies', 'getCurrentBuyerContext', 'getBuyerWorkspace', 'saveBuyerQuantity', 'submitBuyerOrder',
-      'createBuyerSelectionDownload', 'getBuyerOrderDetail']);
+      'createBuyerSelectionDownload', 'getBuyerOrderDetail', 'recoverBuyerItem',
+      'previewUnavailableBuyerSelections', 'removeUnavailableBuyerSelections']);
   const catalogue = load('backend/catalogueSelection.web.js', { ...common, ...access }, ['getCatalogueSelectionState', 'addCatalogueSelection']);
   const sales = load('sales-room/wix/onboarding.web.js', { ...common, ...access, ...provisioning, ...registration, ...setupMasterTransfer(wixData) },
     ['createSalesRoomCustomer', 'addSalesRoomCustomerUser', 'reviewSalesRoomCustomerUser', 'submitSalesRoomOrder']);
@@ -457,6 +458,121 @@ test('an old quotation cannot order an inactive or missing Catalogue product, wh
   assert.equal(wixData.rows('WixBuyerOrders').length, 1);
   assert.equal(wixData.rows('WixBuyerOrderLines').length, 1);
   assert.equal(wixData.rows('WixBuyerListItems').length, 1);
+});
+
+async function linkBuyerToSecondCompany({ sales, setMember }) {
+  setMember(operator);
+  await sales.addSalesRoomCustomerUser(second.buyerCompanyId, {
+    userName: 'Test Buyer', email, mobileNo: '+600000000000', linkExistingLogin: 'yes'
+  }, randomUUID());
+  setMember({ _id: 'wix-buyer', loginEmail: email });
+}
+
+test('confirmed unavailable items move to Removed for each customer while an issued order stays intact', async () => {
+  const f = fixture();
+  const { wixData, buyer, catalogue, quote } = f;
+  await linkBuyerToSecondCompany(f);
+  const firstShared = (await catalogue.addCatalogueSelection('shared-product', first)).selection;
+  const secondShared = (await catalogue.addCatalogueSelection('shared-product', second)).selection;
+  const secondOnly = (await catalogue.addCatalogueSelection('only-zzz', second)).selection;
+  quote(first.buyerCompanyId, firstShared.id, 24);
+  const requestId = randomUUID(), lines = [{ itemId: firstShared.id, quantityCtn: 2 }];
+  const order = await buyer.submitBuyerOrder(lines, first, requestId);
+  const orderBefore = structuredClone(wixData.rows('WixBuyerOrders'));
+  const orderLinesBefore = structuredClone(wixData.rows('WixBuyerOrderLines'));
+  const products = wixData.rows('FMCGMALAYSIA');
+  products[0].pointBaseStatus = 'INACTIVE';
+  products.splice(1, 1);
+  assert.deepEqual(await buyer.previewUnavailableBuyerSelections(), { scanned: 3, unverified: 0, unavailable: 3 });
+  assert.equal((await buyer.getBuyerWorkspace(first)).myList.length, 1);
+
+  const firstSweep = await buyer.removeUnavailableBuyerSelections();
+  assert.equal(firstSweep.removed, 3);
+  assert.deepEqual(wixData.rows('WixBuyerOrders'), orderBefore);
+  assert.deepEqual(wixData.rows('WixBuyerOrderLines'), orderLinesBefore);
+  assert.equal((await buyer.submitBuyerOrder(lines, first, requestId)).orderId, order.orderId);
+  const firstWorkspace = await buyer.getBuyerWorkspace(first);
+  const secondWorkspace = await buyer.getBuyerWorkspace(second);
+  assert.equal(firstWorkspace.myList.length, 0);
+  assert.deepEqual(firstWorkspace.removed.map(row => [row.id, row.removalReason, row.lastEditedBy]), [
+    [firstShared.id, 'CATALOGUE_INACTIVE', 'Catalogue']
+  ]);
+  assert.equal(firstWorkspace.removed[0].orderQtyCtn, 0);
+  assert.ok(firstWorkspace.removed[0].removedTime);
+  assert.deepEqual(Object.fromEntries(secondWorkspace.removed.map(row => [row.id, row.removalReason])), {
+    [secondShared.id]: 'CATALOGUE_INACTIVE',
+    [secondOnly.id]: 'CATALOGUE_MISSING'
+  });
+  assert.equal((await buyer.removeUnavailableBuyerSelections()).removed, 0);
+  await assert.rejects(buyer.recoverBuyerItem(firstShared.id, first), /still unavailable/);
+  products[0].pointBaseStatus = 'ACTIVE';
+  assert.equal((await buyer.recoverBuyerItem(firstShared.id, first)).quoteStatus, 'RFQ');
+  const restored = JSON.parse(wixData.rows('WixBuyerListItems').find(row => row._id === firstShared.id).payload);
+  assert.equal(restored.removed, false);
+  assert.equal(restored.orderQtyCtn, 0);
+  assert.ok(restored.requoteRequestedAt);
+});
+
+test('a stale product ID, ambiguous barcode and Catalogue outage leave selections intact', async () => {
+  const f = fixture();
+  const { wixData, buyer, catalogue } = f;
+  await linkBuyerToSecondCompany(f);
+  await catalogue.addCatalogueSelection('shared-product', first);
+  await catalogue.addCatalogueSelection('only-zzz', second);
+  const products = wixData.rows('FMCGMALAYSIA');
+  const stale = products.shift();
+  products.push({ ...stale, _id: 'active-replacement', barcode: Number(stale.barcode) });
+  products[0].pointBaseStatus = 'DISCONTINUED';
+  products.push({ ...products[0], _id: 'ambiguous-active-record', pointBaseStatus: 'ACTIVE' });
+  assert.deepEqual(await buyer.previewUnavailableBuyerSelections(), { scanned: 2, unverified: 1, unavailable: 0 });
+  assert.equal((await buyer.removeUnavailableBuyerSelections()).removed, 0);
+  const previous = structuredClone(wixData.rows('WixBuyerListItems'));
+  const query = wixData.query;
+  wixData.query = collection => {
+    const result = query(collection);
+    if (collection === 'FMCGMALAYSIA') result.find = async () => { throw Error('QA Catalogue read failure'); };
+    return result;
+  };
+  await assert.rejects(buyer.removeUnavailableBuyerSelections(), /QA Catalogue read failure/);
+  assert.deepEqual(wixData.rows('WixBuyerListItems'), previous);
+  assert.equal(wixData.rows('WixOrderAudit').length, 0);
+});
+
+test('the scheduled removal rechecks Catalogue after acquiring the existing quantity lock', async () => {
+  const { wixData, buyer, catalogue } = fixture();
+  const { selection } = await catalogue.addCatalogueSelection('shared-product', first);
+  const product = wixData.rows('FMCGMALAYSIA')[0];
+  product.pointBaseStatus = 'INACTIVE';
+  const lockId = 'BUYER-QTY-LOCK-' + selection.id;
+  const insert = wixData.insert;
+  wixData.insert = async (collection, record) => {
+    const result = await insert(collection, record);
+    if (collection === 'WixOrderAudit' && record._id === lockId) product.pointBaseStatus = 'ACTIVE';
+    return result;
+  };
+  assert.equal((await buyer.removeUnavailableBuyerSelections()).removed, 0);
+  assert.equal((await buyer.getBuyerWorkspace(first)).myList.length, 1);
+  assert.equal(wixData.rows('WixOrderAudit').filter(row => row._id === lockId).length, 0);
+});
+
+test('the scheduled scan covers multiple pages and defers excess changes without touching normal selections', async () => {
+  const { wixData, buyer } = fixture();
+  const products = wixData.rows('FMCGMALAYSIA');
+  const list = wixData.rows('WixBuyerListItems');
+  for (let i = 0; i < 1002; i++) {
+    const productId = 'catalogue-' + i;
+    const barcode = String(9551000000000 + i);
+    products.push({ _id: productId, barcode, pointBaseStatus: i < 989 ? 'ACTIVE' : 'DRAFT' });
+    list.push({ _id: 'selected-' + i, title: 'selection-' + i, customerId: first.buyerCompanyId, removed: false,
+      payload: JSON.stringify({ productId, barcode, customerId: first.buyerCompanyId, orderQtyCtn: 2 })
+    });
+  }
+  const firstSweep = await buyer.removeUnavailableBuyerSelections();
+  assert.deepEqual(firstSweep, { scanned: 1002, unverified: 0, unavailable: 13, removed: 12, retry: 0, waiting: 1 });
+  assert.deepEqual(await buyer.removeUnavailableBuyerSelections(),
+    { scanned: 990, unverified: 0, unavailable: 1, removed: 1, retry: 0, waiting: 0 });
+  assert.equal(JSON.parse(list.find(row => row._id === 'selected-988').payload).orderQtyCtn, 2);
+  assert.equal(JSON.parse(list.find(row => row._id === 'selected-989').payload).removalReason, 'CATALOGUE_DRAFT');
 });
 
 test('an unavailable order-status lookup never becomes a new order validation', async () => {
