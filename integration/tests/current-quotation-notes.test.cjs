@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { createDraftFixture, draftConflictMessage } = require('./quotation-draft-fixture.cjs');
 function load(file, name, deps) {
   const code = readFileSync(join(__dirname,'../backend',file+'.js'),'utf8')
     .replace(/^import .*?;\r?$/gm,'').replace(/^export /gm,'');
@@ -38,15 +39,16 @@ function fixture() {
   const store = createMasterQuotationWixStore(db,'MasterQuotationRevisions');
   const customer = {customerId:'QA-A',preferredCurrency:'MYR',rateToMyr:1};
   const rows = ['one','two','unpublished'].map(id=>({id,customerId:customer.customerId,selectionEpoch:'2026-11-29T10:00:00.000Z',ea:12,barcode:id}));
-  const createMasterQuotationService = load('masterQuotationService','createMasterQuotationService',{createHash,calculateGrossProfitMargin:()=>0.2});
-  const service = () => createMasterQuotationService({revisions:store,readSelections:async()=>rows,
+  const currentDrafts = createDraftFixture();
+  const createMasterQuotationService = load('masterQuotationService','createMasterQuotationService',{createHash,draftConflictMessage,calculateGrossProfitMargin:()=>0.2});
+  const service = () => createMasterQuotationService({revisions:store,currentDrafts:currentDrafts.store,readSelections:async()=>rows,
     readSelection:async(c,id)=>rows.find(r=>r.customerId===c && r.id===id)});
   const readBuyer = load('customerFulfilmentGateway','readPublishedNotes',{wixData:db,createMasterQuotationWixStore});
   const buyer = async(c=customer.customerId)=> (await readBuyer(c,rows.map(r=>({id:r.id,epoch:'2026-11-29T10:00:00.000Z',version:1})))).notes;
-  return {store,service,buyer,rows,customer,writes,tables};
+  return {store,service,buyer,rows,customer,writes,tables,currentDrafts};
 }
 test('fresh Buyer Room sees edits and clears, with zero new price revisions and old notes preserved',async()=>{
-  const {store,service,buyer,rows,customer,writes,tables}=fixture();
+  const {store,service,buyer,rows,customer,writes,tables,currentDrafts}=fixture();
   const ctx={customer,staffId:'staffQA'};
   for (const row of rows) await store.append({customerId:customer.customerId,selectionId:row.id,expectedRevision:0,
     commandId:randomUUID(),fingerprint:row.id,snapshot:{staffNote:{text:'Legacy',selectionEpoch:'2026-11-29T10:00:00.000Z'},
@@ -79,7 +81,8 @@ test('fresh Buyer Room sees edits and clears, with zero new price revisions and 
   assert.deepEqual(writes.slice(before),Array(3).fill('MasterQuotationNotes'));
   assert.deepEqual([...tables.MasterQuotationRevisions.values()],existing);
   for(const selectionId of ['one','unpublished']) await service().saveDraft(ctx,{selectionId,selectionEpoch:'2026-11-29T10:00:00.000Z',
-    revision:1,requestId:randomUUID(),input:{mode:'EA',value:12}});
-  assert.equal(Object.hasOwn((await store.latest(customer.customerId,'unpublished')).snapshot,'staffNote'),false);
+    revision:1,draftRevision:0,requestId:randomUUID(),input:{mode:'EA',value:12}});
+  assert.equal(currentDrafts.records.size,2);
+  assert.deepEqual([...tables.MasterQuotationRevisions.values()],existing);
   assert.deepEqual((await service().list(ctx)).map(r=>r.staffNote),['','Ready','Legacy']);
 });

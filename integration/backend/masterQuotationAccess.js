@@ -49,7 +49,7 @@ export function createMasterQuotationActions({ readIdentity, readCustomer, readQ
     const context = gridRead && readQuoteContext ? await readQuoteContext(customerId) : null;
     const customer = context?.customer ?? await readCustomer(customerId, action);
     if (customer?.customerId !== customerId || !activeWebCustomer(customer) || !canQuoteManagedCustomer(record, customer)) return { accessDenied: true };
-    const scope = { staffId, customer };
+    const scope = { staffId, staffName, customer };
     if (action === 'quote-current-costs') {
       return { staffId, customerId, rows: await quotation.listCurrentCosts(scope, context?.selections) };
     }

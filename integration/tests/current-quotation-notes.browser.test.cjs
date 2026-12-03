@@ -24,7 +24,7 @@ test('a sales user can save two rows before either receipt, edit again, and retr
       if (m.action === 'quotes') return send({customer,rows,canEdit:true,canEditNotes:true,canPublish:true});
       if (m.action === 'draft') {
         window.priceDraft = m.input;
-        return send({revision:3});
+        return send({revision:2,draftRevision:1});
       }
       if (m.action === 'save-note') {
         actions.push(m.input);

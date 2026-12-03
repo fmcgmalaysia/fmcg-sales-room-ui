@@ -15,10 +15,10 @@ const localKey = id => JSON.stringify([staffId, customer.customerId, id, 'first-
 test('recover browser drafts by customer, confirm shared drafts, and keep prices with no receipt or conflicts', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const ids = ['first', 'retry', 'lost-ack', 'existing', 'conflict'];
-  const rows = ids.map(id => ({ id, barcode: id, name: id, ea: 288, costMyr: 45, revision: 0, selectionEpoch: 'first-selection' }));
+  const rows = ids.map(id => ({ id, barcode: id, name: id, ea: 288, costMyr: 45, revision: 0, draftRevision: 0, selectionEpoch: 'first-selection' }));
   function store(row, input) {
     row.draft = { ...input, priceEa: input.value, priceCtn: Math.round(input.value * row.ea * 100) / 100, cartonCents: true };
-    row.revision++;
+    row.draftRevision++;
   }
   store(rows[3], { mode: 'EA', value: 0.25 });
   const writes = [];
@@ -29,10 +29,11 @@ test('recover browser drafts by customer, confirm shared drafts, and keep prices
       ok: true, result: { customer, rows: structuredClone(rows), canEdit: true, canPublish: true }
     };
     if (message.action !== 'draft') return { ok: true, result: { customerId: customer.customerId, rows: [], items: [], counts: [] } };
-    const { selectionId, revision, selectionEpoch, input } = message.input;
+    const { selectionId, revision, draftRevision, selectionEpoch, input } = message.input;
     const row = rows.find(item => item.id === selectionId);
     writes.push({ customerId: message.customerId, selectionId, input });
     assert.equal(revision, 0);
+    assert.equal(draftRevision, 0);
     assert.equal(selectionEpoch, row.selectionEpoch);
     if (selectionId === 'retry' && failOnce) {
       failOnce = false;
@@ -43,7 +44,7 @@ test('recover browser drafts by customer, confirm shared drafts, and keep prices
       return { ok: false };
     }
     store(row, input);
-    return { ok: selectionId !== 'lost-ack', result: { revision: row.revision } };
+    return { ok: selectionId !== 'lost-ack', result: { revision: row.revision, draftRevision: row.draftRevision } };
   };
   async function open(staff, local = {}) {
     const page = await browser.newPage();

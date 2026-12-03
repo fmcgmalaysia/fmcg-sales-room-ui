@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const load = require('./load-master-module.cjs');
+const { createDraftFixture } = require('./quotation-draft-fixture.cjs');
 
 const { createMasterQuotationService } = load('masterQuotationService.js');
 const { createMasterQuotationRevisionStore } = load('masterQuotationRevisionStore.js');
@@ -19,6 +20,7 @@ function fixture(onDeliver = pending => ({ ...pending, ok: true })) {
   });
   const service = createMasterQuotationService({
     revisions: { ...revisions, notesFor: async () => new Map() },
+    currentDrafts: createDraftFixture().store,
     readSelections: async () => selection.removed ? [] : [selection],
     readSelection: async () => selection.removed ? null : selection,
     readCurrentCosts: async () => ({ [selection.barcode]: {
@@ -29,13 +31,13 @@ function fixture(onDeliver = pending => ({ ...pending, ok: true })) {
   });
   return { service, selection, sent, saved };
 }
-const command = (revision, fields = {}) => ({ selectionId, revision, requestId: randomUUID(), ...fields });
+const command = (revision, fields = {}) => ({ selectionId, revision, draftRevision: 0, requestId: randomUUID(), ...fields });
 
 test('remove hides a published selection; restore protects against stale draft and publish until a new EA is entered', async () => {
   const { service, selection, sent, saved } = fixture();
   const oldPrice = { mode: 'EA', value: 2 };
   const draft = await service.saveDraft(scope, command(0, { input: oldPrice }));
-  const published = await service.publish(scope, command(draft.revision, { enabled: true }));
+  const published = await service.publish(scope, command(draft.revision, { enabled: true, draftRevision: draft.draftRevision }));
   assert.equal(sent[0].priceCtn, 24);
   selection.removed = true;
   assert.equal((await service.list(scope)).length, 0);
@@ -49,14 +51,14 @@ test('remove hides a published selection; restore protects against stale draft a
   assert.equal(restored.costMyr, 24);
   await assert.rejects(service.saveDraft(scope, command(restored.revision, { input: oldPrice })), /restored/);
   await assert.rejects(service.publish(scope, command(restored.revision, { enabled: true })), /restored/);
-  await assert.rejects(service.publish(scope, command(restored.revision, { enabled: true, selectionEpoch: epoch })), /Save a draft/);
-  const nextDraft = await service.saveDraft(scope, command(restored.revision, { input: { mode: 'EA', value: 3 }, selectionEpoch: epoch }));
+  await assert.rejects(service.publish(scope, command(restored.revision, { enabled: true, draftRevision: restored.draftRevision, selectionEpoch: epoch })), /Save a draft/);
+  const nextDraft = await service.saveDraft(scope, command(restored.revision, { input: { mode: 'EA', value: 3 }, draftRevision: restored.draftRevision, selectionEpoch: epoch }));
   assert.equal((await service.list(scope))[0].draft.priceEa, 3);
-  await service.publish(scope, command(nextDraft.revision, { enabled: true, selectionEpoch: epoch }));
+  await service.publish(scope, command(nextDraft.revision, { enabled: true, draftRevision: nextDraft.draftRevision, selectionEpoch: epoch }));
   assert.equal(sent[1].priceCtn, 36);
   assert.equal(sent[1].selectionEpoch, epoch);
   assert.equal(sent[1].version, 2);
-  assert.equal([...saved.values()][0].snapshot.draft.priceEa, 2, 'Old quote history remains intact');
+  assert.equal([...saved.values()].find(record => record.snapshot.published?.version === 1).snapshot.published.priceEa, 2, 'Old quote history remains intact');
 });
 
 test('a lost receipt from before removal can be reconciled without republishing through the restored selection', async () => {
@@ -66,7 +68,7 @@ test('a lost receipt from before removal can be reconciled without republishing 
     return { ...pending, ok: true, superseded: !pending.selectionEpoch };
   });
   const initial = await service.saveDraft(scope, command(0, { input: { mode: 'EA', value: 2 } }));
-  const oldCommand = command(initial.revision, { enabled: true });
+  const oldCommand = command(initial.revision, { enabled: true, draftRevision: initial.draftRevision });
   assert.equal((await service.publish(scope, oldCommand)).pending, true);
   selection.selectionEpoch = epoch;
   const [beforeAck] = await service.list(scope);

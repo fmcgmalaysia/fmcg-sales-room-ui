@@ -9,6 +9,10 @@ function editInput(action, input) {
       typeof input.requestId !== 'string' || !UUID.test(input.requestId)) return null;
 
   const write = { selectionId: input.selectionId, revision: input.revision, requestId: input.requestId };
+  if (action !== 'save-note' && input.draftRevision !== undefined) {
+    if (!Number.isSafeInteger(input.draftRevision) || input.draftRevision < 0) return null;
+    write.draftRevision = input.draftRevision;
+  }
   const { selectionEpoch } = input;
   if (selectionEpoch !== undefined) {
     if (typeof selectionEpoch !== 'string' || selectionEpoch.length > 30 ||
@@ -65,7 +69,11 @@ export function connectMasterQuotationFrame(frame, run) {
         frame.postMessage({ ...envelope, ok: true, result: { pending: true } });
         return;
       }
-      frame.postMessage({ ...envelope, ok: false, error: 'The quotation action could not be confirmed.' });
+      const priceMessage = action !== 'save-note' && [
+        'This quotation changed. Review the current staff draft.',
+        'Reload Quotations to use the current draft version.'
+      ].includes(error?.message) ? error.message : 'The quotation action could not be confirmed.';
+      frame.postMessage({ ...envelope, ok: false, error: priceMessage });
     }
   });
 }

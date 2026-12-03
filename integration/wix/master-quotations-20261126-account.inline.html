@@ -6,7 +6,7 @@
   <meta name="build" content="20261201-quotation-note-publisher-v1">
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
-  <meta name="quotation-price-save-build" content="20261203-quotation-price-autosave-v1">
+  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1920,7 +1920,7 @@ async function initialize() {
     }
     staffId = result.staffId;
     drafts = readStorage('drafts:' + staffId, {});
-    const saves = readStorage('price-saves:' + staffId, []);
+    const saves = readStorage('current-price-saves:' + staffId, []);
     if (Array.isArray(saves)) for (const entry of saves) {
       if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.context) priceSaves.set(...entry);
     }
@@ -2335,8 +2335,8 @@ async function publishQuoteRow(row, action) {
     if (!packet) {
       if (action === 'resume') throw Error('Reload the customer to see the current quotation.');
       const enabled = action === 'publish' || !row.published?.enabled;
-      const revision = enabled ? await saveDraft(row, context, true) : row.revision;
-      packet = { selectionId: row.id, enabled, revision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
+      const versions = enabled ? await saveDraft(row, context, true) : { revision: row.revision };
+      packet = { selectionId: row.id, enabled, ...versions, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
       publicationAttempts.set(rowKey, packet);
       rememberPublications();
     }
@@ -2551,7 +2551,7 @@ function renderQuotes(scrollPosition) {
 function recoverablePrices() {
   // Older browser drafts carry no base revision. Only recover onto untouched rows.
   return current?.rows.filter(row => row.revision === 0 && !row.pending &&
-    !row.published && !row.draft && !priceSaves.has(entryKey(row)) && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
+    !row.draftRevision && !row.published && !row.draft && !priceSaves.has(entryKey(row)) && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
 }
 function updateLocalPriceRecovery() {
   const button = $('#quote-recover-drafts');
@@ -2592,12 +2592,13 @@ async function recoverLocalPrices() {
       const saved = latest.get(row.id);
       if (!saved || saved.selectionEpoch !== row.selectionEpoch) continue;
       const { key, input } = local.get(row.id);
-      if (saved.revision > 0 && !saved.pending && !saved.published &&
+      if (saved.draftRevision > 0 && !saved.pending && !saved.published &&
           saved.draft?.mode === input.mode && saved.draft.value === input.value) {
         if (drafts[key] === input) delete drafts[key];
         confirmed++;
       }
-      Object.assign(row, { revision: saved.revision, draft: saved.draft, pending: saved.pending, published: saved.published });
+      Object.assign(row, { revision: saved.revision, draftRevision: saved.draftRevision, draft: saved.draft,
+        pending: saved.pending, published: saved.published });
     }
     remember();
   } catch (error) { readError = error.message; }
@@ -2618,11 +2619,13 @@ async function recoverLocalPrices() {
 async function saveDraft(row, context, keepLocal = false) {
   const draftKey = entryKey(row);
   const input = drafts[draftKey];
-  if (!input || !dirty(row)) return row.revision;
+  const versions = { revision: row.revision, draftRevision: row.draftRevision ?? 0 };
+  if (!input || !dirty(row)) return versions;
   const savedInput = JSON.stringify(input);
-  const result = await api('draft', { selectionId: row.id, input, revision: row.revision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
+  const result = await api('draft', { selectionId: row.id, input, ...versions, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
+  if (!Number.isSafeInteger(result?.draftRevision) || !Number.isSafeInteger(result.revision)) throw Error('The price save could not be confirmed.');
   if (!keepLocal && JSON.stringify(drafts[draftKey]) === savedInput) { delete drafts[draftKey]; remember(); }
-  return result.revision;
+  return { revision: result.revision, draftRevision: result.draftRevision };
 }
 function priceSaveLabel(state, id) {
   if (state?.error) return 'Retry';
@@ -2631,9 +2634,9 @@ function priceSaveLabel(state, id) {
 }
 function rememberPriceSaves() {
   const pending = [...priceSaves].filter(([, state]) => state.packet || state.next).map(([id, state]) =>
-    [id, { context: state.context, revision: state.revision, next: state.next, packet: state.packet,
+    [id, { context: state.context, draftRevision: state.draftRevision, revision: state.revision, next: state.next, packet: state.packet,
       error: state.error || 'Confirm the pending price save.' }]);
-  writeStorage('price-saves:' + staffId, pending);
+  writeStorage('current-price-saves:' + staffId, pending);
 }
 function paintPriceSave(row, id) {
   if (!current || entryKey(row) !== id) return;
@@ -2671,12 +2674,35 @@ function queueStaffPrice(row, input) {
   const id = entryKey(row);
   const state = priceSaves.get(id) ?? { context: customerId(), revision: row.revision };
   priceSaves.set(id, state);
-  if (state.packet && row.revision > state.packet.revision && state.error.startsWith('This quotation changed')) {
+  if (state.packet && (row.revision > state.packet.revision || row.draftRevision > state.packet.draftRevision) &&
+      state.error.startsWith('This quotation changed')) {
     state.packet = null;
   }
-  if (!state.packet && !state.task) state.revision = row.revision;
+  if (!state.packet && !state.task) {
+    state.revision = row.revision;
+    state.draftRevision = row.draftRevision ?? 0;
+  }
   state.next = input;
   void runStaffPriceSave(row, state);
+}
+async function showStaffPriceConflict(row, state, id) {
+  if (current?.customer?.customerId !== state.context) return;
+  const workspace = current;
+  message('This quotation changed. Checking the current staff draft…', true);
+  try {
+    const response = await api('quotes', { deferCosts: true }, state.context);
+    if (current !== workspace || response?.staffId !== staffId || response.customer?.customerId !== state.context) return;
+    const latest = response.rows?.find(item => item.id === row.id && entryKey(item) === id);
+    const visible = workspace.rows.find(item => item.id === row.id && entryKey(item) === id);
+    if (!latest || !visible || latest.revision < visible.revision || latest.draftRevision < visible.draftRevision) return;
+    Object.assign(visible, { revision: latest.revision, draftRevision: latest.draftRevision, draft: latest.draft,
+      published: latest.published, pending: latest.pending });
+    const price = latest.draft?.priceCtn;
+    const confirmed = Number.isFinite(price) ? `Current draft: ${workspace.customer.preferredCurrency} ${fixed(price)} per carton` : 'The current draft has no price';
+    const author = latest.draftSavedBy ? `, saved by ${latest.draftSavedBy}` : '';
+    state.error = `This quotation changed. ${confirmed}${author}. Your entry is retained. Review the price before entering it again.`;
+  } catch { /* Keep the pending value and the conflict notice if the read fails. */ }
+  if (current === workspace) message(state.error, true);
 }
 function runStaffPriceSave(row, state) {
   const id = entryKey(row);
@@ -2690,21 +2716,22 @@ function runStaffPriceSave(row, state) {
     while (state.packet || state.next) {
       if (!state.packet) {
         state.packet = { selectionId: row.id, input: state.next, revision: state.revision,
-          requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
+          draftRevision: state.draftRevision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
         state.next = null;
       }
       const packet = state.packet;
       rememberPriceSaves();
       const result = await api('draft', packet, state.context);
-      if (!Number.isSafeInteger(result?.revision) || result.revision < packet.revision || result.revision > packet.revision + 1) {
+      if (!Number.isSafeInteger(result?.draftRevision) || result.draftRevision < packet.draftRevision ||
+          result.draftRevision > packet.draftRevision + 1 || !Number.isSafeInteger(result.revision)) {
         throw Error('The price save could not be confirmed.');
       }
-      state.revision = result.revision;
+      state.draftRevision = result.draftRevision;
       const visible = current?.customer?.customerId === state.context
         ? current.rows.find(item => item.id === row.id && entryKey(item) === id) : null;
       for (const target of new Set([row, visible].filter(Boolean))) {
-        if (target.revision > result.revision) continue;
-        target.revision = result.revision;
+        if (target.draftRevision > result.draftRevision) continue;
+        target.draftRevision = result.draftRevision;
         target.draft = { ...packet.input, cartonCents: true };
       }
       if (state.next?.mode === packet.input.mode && state.next.value === packet.input.value) state.next = null;
@@ -2717,7 +2744,10 @@ function runStaffPriceSave(row, state) {
     }
     state.saved = true;
   };
-  state.task = run().catch(error => { state.error = error.message || 'The price save could not be confirmed.'; })
+  state.task = run().catch(async error => {
+    state.error = error.message || 'The price save could not be confirmed.';
+    if (state.error.startsWith('This quotation changed')) await showStaffPriceConflict(row, state, id);
+  })
     .finally(() => {
       state.task = null;
       rememberPriceSaves();

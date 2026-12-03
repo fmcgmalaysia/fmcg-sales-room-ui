@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { calculateGrossProfitMargin, calculateNetCartonCost } from 'backend/grossProfitMargin.js';
+import { draftConflictMessage } from 'backend/masterQuotationCurrentDraftStore.js';
 
 const blank = { costMyr: null, draft: null, published: null, pending: null };
 const round = value => Number(value.toFixed(6));
@@ -21,6 +22,22 @@ function currentDraft(snapshot, epoch) {
 
 function requireSelectionEpoch(command, epoch) {
   if ((command.selectionEpoch ?? '') !== epoch) throw Error('This selection was restored. Reload the quotation and enter a new price.');
+}
+
+function expectedDraftRevision(command, draft) {
+  const revision = command.draftRevision;
+  if (revision === undefined) throw Error('Reload Quotations to use the current draft version.');
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision !== (draft?.revision ?? 0)) throw Error(draftConflictMessage);
+  return revision;
+}
+
+function activeStaffDraft(draft, epoch) {
+  return draft?.selectionEpoch === epoch ? draft : null;
+}
+
+function pickDraftCost(snapshot) {
+  const fields = ['costMyr', 'costAt', 'costError', 'costDetails'];
+  return Object.fromEntries(fields.filter(key => Object.hasOwn(snapshot, key)).map(key => [key, snapshot[key]]));
 }
 
 function calculatePrice({ mode, value }, selection, customer, snapshot, useCartonCents = true) {
@@ -58,7 +75,7 @@ function rowSnapshot(row, cost) {
 
 // Adapters run on MASTER only. deliver accepts a fixed customer-safe projection and
 // must return a fresh or durable receipt for the same idempotency key.
-export function createMasterQuotationService({ revisions, readSelections, readSelection, readCosts, readCurrentCosts, readCostResult, deliver, readLastInvoicedPrices }) {
+export function createMasterQuotationService({ revisions, currentDrafts, readSelections, readSelection, readCosts, readCurrentCosts, readCostResult, deliver, readLastInvoicedPrices }) {
   async function selections(customerId, prepared) {
     const rows = prepared ?? await readSelections(customerId);
     if (!Array.isArray(rows) || rows.some(row => row.customerId !== customerId || row.removed)) throw Error('Selection scope could not be confirmed.');
@@ -80,10 +97,6 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
   function sameFields(saved, next) {
     return saved && Object.keys(saved).length === Object.keys(next).length &&
       Object.keys(next).every(key => saved[key] === next[key]);
-  }
-
-  async function stillCurrent(customerId, selectionId, revision) {
-    return ((await revisions.latest(customerId, selectionId))?.revision ?? 0) === revision;
   }
 
   async function currentCosts(rows) {
@@ -109,27 +122,33 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
     async list({ customer }, prepared, { deferCosts = false } = {}) {
       const { customerId } = customer;
       const rows = await selections(customerId, prepared);
-      const [batched, lastSales, costs, notes] = await Promise.all([
+      const [batched, lastSales, costs, notes, staffDrafts] = await Promise.all([
         revisions.latestFor ? revisions.latestFor(customerId, rows.map(row => row.id)) : null,
         readLastInvoicedPrices?.(customerId, rows).catch(error => {
           console.error('MASTER_QUOTATION_SI_READ_FAILED', error?.code || 'UNCONFIRMED');
           return new Map();
         }),
         deferCosts ? null : currentCosts(rows),
-        revisions.notesFor(customerId, rows.map(row => row.id))
+        revisions.notesFor(customerId, rows.map(row => row.id)),
+        currentDrafts.latestFor(customerId, rows.map(row => row.id))
       ]);
       return Promise.all(rows.map(async row => {
         const last = batched ? batched.get(row.id) : await revisions.latest(customerId, row.id);
         const { pending, staffNote, ...snapshot } = last?.snapshot || blank;
         const currentNote = notes.get(row.id) ?? staffNote;
         const selectionEpoch = row.selectionEpoch || '';
+        const storedDraft = staffDrafts.get(row.id);
+        const activeDraft = activeStaffDraft(storedDraft, selectionEpoch);
         if (snapshot.published && (snapshot.published.selectionEpoch || '') !== selectionEpoch) {
           snapshot.published = { ...snapshot.published, enabled: false };
         }
         return { id: row.id, barcode: row.barcode, name: row.name, packing: row.packing, ea: row.ea, imageUrl: row.imageUrl,
           ...(row.sortId ? { sortId: row.sortId } : {}),
           ...(Number.isFinite(row.cbmPerCtn) ? { cbmPerCtn: row.cbmPerCtn } : {}),
-          ...snapshot, selectionEpoch, draft: currentDraft(snapshot, selectionEpoch),
+          ...snapshot, ...activeDraft?.cost, selectionEpoch, draft: activeDraft?.draft ?? currentDraft(snapshot, selectionEpoch),
+          draftRevision: storedDraft?.revision ?? 0,
+          ...(activeDraft?.staffName ? { draftSavedBy: activeDraft.staffName } : {}),
+          ...(activeDraft?.savedAt ? { draftSavedAt: activeDraft.savedAt } : {}),
           staffNote: currentNote?.selectionEpoch === selectionEpoch ? currentNote.text : '',
           ...(costs ? rowSnapshot(row, costs[row.barcode]) : {}),
           ...(readLastInvoicedPrices ? { lastSale: lastSales.get(row.barcode) ?? null } : {}),
@@ -185,26 +204,42 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
       return { revision, text: note };
     },
 
-    async saveDraft({ staffId, customer }, command) {
+    async saveDraft({ staffId, staffName, customer }, command) {
       validateCommand(command);
       const { customerId } = customer;
       const { selectionId, revision, requestId, input } = command;
       const row = await selection(customerId, selectionId);
       const selectionEpoch = row.selectionEpoch || '';
       requireSelectionEpoch(command, selectionEpoch);
-      const previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
-      if (!previous || previous.pending) throw Error('The previous quotation needs confirmation.');
+      const [last, storedDraft] = await Promise.all([revisions.latest(customerId, selectionId), currentDrafts.latest(customerId, selectionId)]);
+      const currentRevision = last?.revision ?? 0;
+      const fingerprint = digest('draft', staffId, input?.mode, input?.value, selectionEpoch);
+      if (storedDraft?.requestId === requestId && storedDraft.fingerprint === fingerprint &&
+          Number.isSafeInteger(command.draftRevision) && storedDraft.revision === command.draftRevision + 1) {
+        return { revision: currentRevision, draftRevision: storedDraft.revision };
+      }
+      if (currentRevision !== revision) throw Error(draftConflictMessage);
+      const previous = last?.snapshot || blank;
+      if (previous.pending) throw Error('The previous quotation needs confirmation.');
+      const draftRevision = expectedDraftRevision(command, storedDraft);
+      const activeDraft = activeStaffDraft(storedDraft, selectionEpoch);
       const cost = readCurrentCosts ? rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) : {};
-      const price = calculatePrice(input ?? {}, row, customer, { ...previous, ...cost });
-      const existing = currentDraft(previous, selectionEpoch);
+      const currentCost = { ...pickDraftCost(previous), ...activeDraft?.cost, ...cost };
+      const previousCost = activeDraft?.cost ?? previous;
+      const price = calculatePrice(input ?? {}, row, customer, currentCost);
+      const existing = activeDraft?.draft ?? currentDraft(previous, selectionEpoch);
       const draft = { ...price, cartonCents: true };
       if ((sameFields(existing, draft) || sameFields(existing, price)) &&
           Object.keys(cost).every(key => key === 'costDetails'
-            ? sameFields(previous.costDetails, cost.costDetails) : previous[key] === cost[key]) &&
-          await stillCurrent(customerId, selectionId, revision)) return { revision };
-      const saved = await append(customerId, selectionId, revision, requestId, digest('draft', staffId, input.mode, input.value, ...(selectionEpoch ? [selectionEpoch] : [])),
-        { ...previous, ...cost, draft, draftSelectionEpoch: selectionEpoch });
-      return { revision: saved.revision };
+            ? sameFields(previousCost.costDetails, cost.costDetails) : previousCost[key] === cost[key])) {
+        const [latestRevision, latestDraft] = await Promise.all([revisions.latest(customerId, selectionId), currentDrafts.latest(customerId, selectionId)]);
+        if ((latestRevision?.revision ?? 0) !== revision || (latestDraft?.revision ?? 0) !== draftRevision) throw Error(draftConflictMessage);
+        return { revision, draftRevision };
+      }
+      const saved = await currentDrafts.write({ customerId, selectionId, selectionEpoch, expectedRevision: draftRevision,
+        requestId, fingerprint, staffId, staffName: typeof staffName === 'string' ? staffName.trim() : '',
+        savedAt: new Date().toISOString(), draft, cost: currentCost });
+      return { revision, draftRevision: saved.revision };
     },
 
     async publish({ staffId, staffName, customer }, command) {
@@ -220,8 +255,14 @@ export function createMasterQuotationService({ revisions, readSelections, readSe
         const selectionEpoch = row.selectionEpoch || '';
         requireSelectionEpoch(command, selectionEpoch);
         let previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
-        if (previous && enabled && readCurrentCosts) previous = { ...previous, ...rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) };
-        const draft = previous && currentDraft(previous, selectionEpoch);
+        const storedDraft = enabled ? await currentDrafts.latest(customerId, selectionId) : null;
+        if (enabled) expectedDraftRevision(command, storedDraft);
+        const activeDraft = activeStaffDraft(storedDraft, selectionEpoch);
+        if (previous && enabled) {
+          previous = { ...previous, ...activeDraft?.cost };
+          if (readCurrentCosts) previous = { ...previous, ...rowSnapshot(row, (await readCurrentCosts([row.barcode]))[row.barcode]) };
+        }
+        const draft = previous && (activeDraft?.draft ?? currentDraft(previous, selectionEpoch));
         if (!previous || previous.pending || (enabled && (!draft || !positive(previous.costMyr)))) {
           throw Error('Save a draft with a confirmed cost first.');
         }

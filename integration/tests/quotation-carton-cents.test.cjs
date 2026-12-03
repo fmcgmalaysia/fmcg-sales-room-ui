@@ -3,6 +3,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
+const { createDraftFixture, draftConflictMessage } = require('./quotation-draft-fixture.cjs');
 
 const source = file => readFileSync(join(__dirname, '../..', file), 'utf8');
 function load(file, names, dependencies = {}) {
@@ -16,7 +17,7 @@ test('new EA quote locks a two-decimal carton, while an existing draft and carto
     { createHash, isWebQuotationReady: () => true }
   );
   const { createMasterQuotationService } = load('integration/backend/masterQuotationService.js',
-    'createMasterQuotationService', { createHash, calculateGrossProfitMargin: () => 0.2 });
+    'createMasterQuotationService', { createHash, draftConflictMessage, calculateGrossProfitMargin: () => 0.2 });
   const customer = { customerId: 'buyer', preferredCurrency: 'USD', rateToMyr: 1 };
   const row = { id: 'item', customerId: customer.customerId, barcode: '9556001234567', ea: 288 };
   const journal = [{ revision: 1, snapshot: { costMyr: 45, draft: { mode: 'EA', value: 0.194, priceEa: 0.194, priceCtn: 55.872 } } }];
@@ -29,6 +30,7 @@ test('new EA quote locks a two-decimal carton, while an existing draft and carto
   });
   const service = createMasterQuotationService({
     readSelection: async () => row, deliver,
+    currentDrafts: createDraftFixture().store,
     revisions: {
       at: async (_, __, revision) => journal[revision - 1],
       latest: async () => journal.at(-1),
@@ -41,12 +43,12 @@ test('new EA quote locks a two-decimal carton, while an existing draft and carto
     }
   });
   const ctx = { staffId: 'employee', customer };
-  const command = revision => ({ selectionId: row.id, revision, requestId: randomUUID() });
+  const command = revision => ({ selectionId: row.id, revision, draftRevision: 0, requestId: randomUUID() });
   await service.publish(ctx, { ...command(1), enabled: true });
   assert.equal(journal.at(-1).snapshot.published.priceCtn, 55.872);
   assert.equal('publishedByName' in journal.at(-1).snapshot.published, false);
   const changed = await service.saveDraft(ctx, { ...command(3), input: { mode: 'EA', value: 0.194 } });
-  await service.publish({ ...ctx, staffName: ' KAVI ' }, { ...command(changed.revision), enabled: true });
+  await service.publish({ ...ctx, staffName: ' KAVI ' }, { ...command(changed.revision), enabled: true, draftRevision: changed.draftRevision });
   assert.equal(journal.at(-1).snapshot.published.publishedByName, 'KAVI');
   const latest = [...received.values()].at(-1);
   assert.equal('publishedByName' in latest, false);
@@ -65,12 +67,13 @@ test('MASTER keeps the authenticated publication actor through a missing buyer r
     'createMasterQuotationActions', { canEnterQuotations: () => true, canQuoteManagedCustomer: () => true,
       normalizeStaffAccess: () => ({ quotationAccess: 'EDIT' }) });
   const { createMasterQuotationService } = load('integration/backend/masterQuotationService.js',
-    'createMasterQuotationService', { createHash, calculateGrossProfitMargin: () => 0.2 });
+    'createMasterQuotationService', { createHash, draftConflictMessage, calculateGrossProfitMargin: () => 0.2 });
   const customer = { customerId: 'buyer', quotationMode: 'WEB', webQuotationStatus: 'READY', preferredCurrency: 'USD', rateToMyr: 1 };
   const row = { id: 'item', customerId: 'buyer', barcode: '9556001234567', ea: 288 };
   const journal = [{ revision: 1, snapshot: { costMyr: 45, draft: { mode: 'EA', value: 0.194 } } }];
   const projections = [];
   const quotation = createMasterQuotationService({
+    currentDrafts: createDraftFixture().store,
     readSelection: async () => row,
     readSelections: async () => [row],
     async deliver(payload) {
@@ -93,7 +96,7 @@ test('MASTER keeps the authenticated publication actor through a missing buyer r
   let staffName = 'KAVI';
   const run = createMasterQuotationActions({ quotation, readCustomer: async () => customer,
     readIdentity: async () => ({ record: { title: 'authenticated-employee', staffName } }) });
-  const command = { selectionId: row.id, revision: 1, requestId: randomUUID(), enabled: true, staffName: 'From browser' };
+  const command = { selectionId: row.id, revision: 1, draftRevision: 0, requestId: randomUUID(), enabled: true, staffName: 'From browser' };
   assert.equal((await run('publish', 'buyer', command)).pending, true);
   assert.equal(journal.length, 2);
   const pending = (await run('quotes', 'buyer')).rows[0];
