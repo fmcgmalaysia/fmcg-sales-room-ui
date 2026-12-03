@@ -37,7 +37,7 @@ function activeStaffDraft(draft, epoch) {
 
 function pickDraftCost(snapshot) {
   const fields = ['costMyr', 'costAt', 'costError', 'costDetails'];
-  return Object.fromEntries(fields.filter(key => Object.hasOwn(snapshot, key)).map(key => [key, snapshot[key]]));
+  return Object.fromEntries(fields.filter(key => Object.prototype.hasOwnProperty.call(snapshot, key)).map(key => [key, snapshot[key]]));
 }
 
 function calculatePrice({ mode, value }, selection, customer, snapshot, useCartonCents = true) {
