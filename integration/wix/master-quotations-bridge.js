@@ -55,7 +55,7 @@ export function connectMasterQuotationFrame(frame, run) {
       return;
     }
     try {
-      const result = await run(action, customerId, input);
+      const result = action === 'dashboard' ? await run(action, customerId) : await run(action, customerId, input);
       if (result?.accessDenied === true) {
         frame.postMessage({ ...envelope, ok: false, accessDenied: true, error: 'Your staff access could not be confirmed.' });
         return;

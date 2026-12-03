@@ -82,6 +82,20 @@ test('dashboard derives its scope from the bound staff and preserves the normal 
   assert.equal(calls.length, 1);
 });
 
+test('the Wix dashboard call omits the unused argument across JSON transport', async () => {
+  const source = readFileSync(join(__dirname, '../wix/master-quotations-bridge.js'), 'utf8').replace(/^export /gm, '');
+  const connect = runInNewContext(source + '\nconnectMasterQuotationFrame');
+  const run = createMasterQuotationActions({ readIdentity: async () => ({ record: staff }),
+    readCustomers: async () => [customer], readDashboard: async () => [] });
+  let listener, response;
+  connect({ onMessage(fn) { listener = fn; }, postMessage(value) { response = value; } },
+    (...args) => run(...JSON.parse(JSON.stringify(args))));
+  await listener({ data: { type: 'MASTER_QUOTATION_REQUEST', action: 'dashboard', customerId: '',
+    requestId: '10000000-0000-4000-8000-000000000001' } });
+  assert.equal(response.ok, true);
+  assert.equal(response.result.staffId, staff.title);
+});
+
 test('dashboard only counts active quotes and separates missing data from confirmed risk', async () => {
   const now = Date.parse('2026-12-03T12:00:00Z');
   const base = { customerId: customer.customerId, barcode: '9556001234567', ea: 100, selectionEpoch: '' };
