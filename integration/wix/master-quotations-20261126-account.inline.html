@@ -6,6 +6,7 @@
   <meta name="build" content="20261201-quotation-note-publisher-v1">
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
+  <meta name="quotation-price-save-build" content="20261203-quotation-price-autosave-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -323,6 +324,12 @@
 
 .quote-grid .quote-edits {
   margin-top: 3px;
+}
+
+.quote-grid [data-price-save-status]:not([hidden]) {
+  display: block;
+  color: #365b82;
+  font-size: 9px;
 }
 
 .quote-grid .update {
@@ -1416,6 +1423,9 @@ const publicationIndicators = new Map();
 const quoteNoteEdits = new Map();
 const pendingNoteSaves = new Map();
 const noteFeedback = new Map();
+const priceEdits = new Set();
+const pricesAwaitingWithdrawal = new Set();
+const priceSaves = new Map();
 let publicationRead;
 let current = null;
 let staffId = '';
@@ -1910,6 +1920,10 @@ async function initialize() {
     }
     staffId = result.staffId;
     drafts = readStorage('drafts:' + staffId, {});
+    const saves = readStorage('price-saves:' + staffId, []);
+    if (Array.isArray(saves)) for (const entry of saves) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.context) priceSaves.set(...entry);
+    }
     const remembered = readStorage('publishes:' + staffId, []);
     if (Array.isArray(remembered)) {
       for (const entry of remembered) if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.requestId) publicationAttempts.set(...entry);
@@ -1965,7 +1979,7 @@ function hideChangedQuote(tr) {
 
 content.addEventListener('change', event => {
   const price = event.target.closest('[data-mode=EA]');
-  if (price) hideChangedQuote(price.closest('[data-row]'));
+  if (price) commitStaffPrice(price.closest('[data-row]'));
 });
 
 content.addEventListener('compositionend', event => {
@@ -1987,7 +2001,10 @@ content.addEventListener('focusin', event => {
   showUnitPrice(field, true);
 });
 
-content.addEventListener('focusout', event => showUnitPrice(event.target));
+content.addEventListener('focusout', event => {
+  showUnitPrice(event.target);
+  if (event.target.dataset.mode === 'EA' && !event.target.readOnly) commitStaffPrice(event.target.closest('[data-row]'));
+});
 
 for (const type of ['focusout', 'input']) {
   content.addEventListener(type, event => delete event.target.dataset.replaceOnInput);
@@ -2037,7 +2054,7 @@ content.addEventListener('keydown', event => {
   }
   if (event.key === 'Enter' && field.dataset.mode === 'EA') {
     event.preventDefault();
-    if (!field.readOnly) hideChangedQuote(tr);
+    if (!field.readOnly) commitStaffPrice(tr);
     return;
   }
   if (event.key === 'Enter' && field.dataset.calc) {
@@ -2076,7 +2093,7 @@ content.addEventListener('click', async event => {
     if (price) {
       const tr = button.closest('[data-row]');
       editPrice(row, tr, { mode: 'EA', value: price.priceEa }, true);
-      hideChangedQuote(tr);
+      commitStaffPrice(tr);
     }
     return;
   }
@@ -2086,7 +2103,19 @@ content.addEventListener('click', async event => {
     return;
   }
   if (!row && button.id !== 'catch-cost') return;
+  if (action === 'retry-price') {
+    const state = priceSaves.get(entryKey(row));
+    if (state?.error && !row.pending && !row.published?.enabled && !publishingRows.has(row.id)) void runStaffPriceSave(row, state);
+    return;
+  }
   if (['publish', 'toggle', 'resume'].includes(action)) {
+    if (action === 'publish' || action === 'toggle' && !row.published?.enabled) {
+      const workspace = current;
+      const draftSave = priceSaves.get(entryKey(row));
+      if (draftSave?.task) await draftSave.task;
+      if (current !== workspace) return;
+      if (draftSave?.error) { message(draftSave.error, true); return; }
+    }
     if (current.canPublish !== false && !publishingRows.has(row.id)) await publishQuoteRow(row, action);
     return;
   }
@@ -2295,6 +2324,8 @@ async function publishQuoteRow(row, action) {
   const workspace = current;
   const context = customerId();
   const rowKey = key(row.id);
+  const draftKey = entryKey(row);
+  let withdrawn = false;
   let packet = currentPublicationAttempt(row);
   publicationIndicators.set(rowKey, packet?.enabled ?? (action === 'publish' || !row.published?.enabled));
   if (publicationIndicators.get(rowKey)) unlockedEas.delete(entryKey(row));
@@ -2324,6 +2355,7 @@ async function publishQuoteRow(row, action) {
     if (current !== workspace) return;
     if (!latest || latest.pending) throw Error('The quotation could not be confirmed. Check its status.');
     Object.assign(row, latest);
+    withdrawn = !row.published?.enabled;
     if (drafts[entryKey(row)] && !dirty(row)) { delete drafts[entryKey(row)]; remember(); }
     publicationAttempts.delete(rowKey);
     rememberPublications();
@@ -2335,6 +2367,9 @@ async function publishQuoteRow(row, action) {
     if (!row.pending) publicationIndicators.delete(rowKey);
     publishingRows.delete(row.id);
     repaintPublicationRow(row, workspace);
+    if (withdrawn && current === workspace && pricesAwaitingWithdrawal.delete(draftKey) && dirty(row)) {
+      queueStaffPrice(row, drafts[draftKey]);
+    }
   }
 }
 
@@ -2458,6 +2493,7 @@ function quoteRow(row, number) {
   const editedNote = quoteNoteEdits.get(entryKey(row)) ?? staffNote;
   const noteEditable = !disabled && current.canEditNotes;
   const noteButton = noteButtonState(entryKey(row));
+  const priceState = priceSaveLabel(priceSaves.get(entryKey(row)), entryKey(row));
   const jumpMark = activeQuoteJump?.id === row.id ? ` data-quote-target="${activeQuoteJump.kind}"` : '';
   return `<tr aria-rowindex="${number + 1}" data-row="${escapeHtml(row.id)}" class="${dirty(row) ? 'row-dirty' : ''}"${jumpMark}>
     <td class="row-number">${String(number).padStart(3, '0')}</td>
@@ -2470,7 +2506,7 @@ function quoteRow(row, number) {
     <td class="disc-cell"><span class="mobile-label">Discount</span>${quotationDiscount(1, details.disc1, true)}${quotationDiscount(2, details.disc2, true)}${quotationDiscount(3, details.disc3, false)}</td>
     <td class="cost-cell"><span class="mobile-label">Net cost per CTN</span><b class="${details.priceStale === true && Number.isFinite(row.costMyr) ? 'stale-cost' : ''}"${details.priceStale === true ? ' title="Point Base price needs verification"' : ''}>${fixed(row.costMyr)}</b><small class="${row.costError ? 'warning' : ''}" title="${escapeHtml(row.costError || row.costAt || '')}">${row.costError ? 'Check cost' : row.costAt ? '' : 'Awaiting cost'}</small></td>
     <td class="remark-cell"><span class="mobile-label">Remark</span><div class="remark-lines" title="${escapeHtml(note)}">${noteLines.map(line => `<span>${escapeHtml(line) || '&nbsp;'}</span>`).join('')}</div></td>
-    <td class="selling-price-cell"><span class="mobile-label">Selling price · ${current.customer.preferredCurrency}</span><div class="quote-value quote-value-suffix quote-ea"><button type="button" class="quote-ea-lock" data-action="unlock-ea" aria-label="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" title="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" ${Number(price?.priceEa) > 0 ? '' : 'hidden'} ${disabled || !lockedEa ? 'disabled' : ''}>${eaLockIcon(lockedEa)}</button><input aria-label="Unit price for ${desc}" data-mode="EA" type="number" step="any" placeholder="0.00" value="${price ? fixed(price.priceEa) : ''}" ${disabled ? 'disabled' : lockedEa ? 'readonly' : ''}><span class="quote-unit">EA</span></div>${quotationAmount(price?.priceCtn, 'CT', ' data-carton')}</td>
+    <td class="selling-price-cell"><span class="mobile-label">Selling price · ${current.customer.preferredCurrency}</span><div class="quote-value quote-value-suffix quote-ea"><button type="button" class="quote-ea-lock" data-action="unlock-ea" aria-label="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" title="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" ${Number(price?.priceEa) > 0 ? '' : 'hidden'} ${disabled || !lockedEa ? 'disabled' : ''}>${eaLockIcon(lockedEa)}</button><input aria-label="Unit price for ${desc}" data-mode="EA" type="number" step="any" placeholder="0.00" value="${price ? fixed(price.priceEa) : ''}" ${disabled ? 'disabled' : lockedEa ? 'readonly' : ''}><span class="quote-unit">EA</span></div>${quotationAmount(price?.priceCtn, 'CT', ' data-carton')}<small data-price-save-status role="status" ${priceState === 'Retry' || !priceState ? 'hidden' : ''}>${priceState === 'Retry' ? '' : priceState}</small><button type="button" class="update" data-action="retry-price" aria-label="Retry saving price for ${desc}" ${priceState !== 'Retry' ? 'hidden' : ''}>Retry price</button></td>
     <td><span class="mobile-label">Profit</span><span data-profit>${profit(price)}</span></td>
     <td class="quote-note-cell"><span class="mobile-label">Note</span><div class="quote-note-editor"><textarea rows="1" maxlength="160" data-quote-note aria-label="Note for ${desc}" placeholder="${noteEditable ? 'Add note' : '—'}" ${noteEditable ? '' : 'readonly'}>${escapeHtml(editedNote)}</textarea><button type="button" class="update primary" data-action="save-note" aria-label="Save note for ${desc}" ${noteEditable && noteButton ? '' : 'hidden'} ${['Save', 'Retry'].includes(noteButton) ? '' : 'disabled'}>${noteButton || 'Save'}</button></div></td>
     <td><span class="mobile-label">View Quote</span><div class="quote-actions"><button role="switch" aria-label="Show quote for ${desc}" aria-checked="${switchOn}" class="switch" data-action="toggle" ${disabled || current.canPublish === false || (!visible && !Number.isFinite(price?.gp)) ? 'disabled' : ''}></button><span class="quote-label" aria-live="polite">${publishing ? 'Publishing…' : row.pending ? 'Confirming…' : visible ? quoteDate(row.published.publishedAt) : ''}</span>${publisher ? `<span class="quote-publisher" title="${escapeHtml(publisher)}">${escapeHtml(publisher)}</span>` : ''}</div>
@@ -2515,7 +2551,7 @@ function renderQuotes(scrollPosition) {
 function recoverablePrices() {
   // Older browser drafts carry no base revision. Only recover onto untouched rows.
   return current?.rows.filter(row => row.revision === 0 && !row.pending &&
-    !row.published && !row.draft && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
+    !row.published && !row.draft && !priceSaves.has(entryKey(row)) && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
 }
 function updateLocalPriceRecovery() {
   const button = $('#quote-recover-drafts');
@@ -2588,10 +2624,116 @@ async function saveDraft(row, context, keepLocal = false) {
   if (!keepLocal && JSON.stringify(drafts[draftKey]) === savedInput) { delete drafts[draftKey]; remember(); }
   return result.revision;
 }
+function priceSaveLabel(state, id) {
+  if (state?.error) return 'Retry';
+  if (state?.packet || state?.next) return 'Saving…';
+  return state?.saved && !priceEdits.has(id) ? 'Saved' : '';
+}
+function rememberPriceSaves() {
+  const pending = [...priceSaves].filter(([, state]) => state.packet || state.next).map(([id, state]) =>
+    [id, { context: state.context, revision: state.revision, next: state.next, packet: state.packet,
+      error: state.error || 'Confirm the pending price save.' }]);
+  writeStorage('price-saves:' + staffId, pending);
+}
+function paintPriceSave(row, id) {
+  if (!current || entryKey(row) !== id) return;
+  const visible = current.rows.find(item => item.id === row.id && entryKey(item) === id);
+  if (!visible) return;
+  const tr = content.querySelector(`tr[data-row="${CSS.escape(row.id)}"]`);
+  const state = priceSaves.get(id);
+  const label = priceSaveLabel(state, id);
+  if (tr) {
+    const status = tr.querySelector('[data-price-save-status]');
+    const retry = tr.querySelector('[data-action=retry-price]');
+    status.hidden = !label || label === 'Retry';
+    status.textContent = status.hidden ? '' : label;
+    retry.hidden = label !== 'Retry';
+    retry.title = state?.error || '';
+    tr.classList.toggle('row-dirty', dirty(visible));
+  }
+  updateLocalPriceRecovery();
+}
+function commitStaffPrice(tr) {
+  if (!tr || busy || !current?.canEdit) return;
+  const row = current.rows.find(item => item.id === tr.dataset.row);
+  if (!row || row.pending) return;
+  const id = entryKey(row);
+  if (!priceEdits.delete(id)) return;
+  const input = drafts[id];
+  const valid = input && draftPrice(row, input)?.priceCtn > 0;
+  if (row.published?.enabled) {
+    pricesAwaitingWithdrawal.delete(id);
+    if (valid && input.value !== row.published.priceEa) pricesAwaitingWithdrawal.add(id);
+    hideChangedQuote(tr);
+  } else if (valid) queueStaffPrice(row, input);
+}
+function queueStaffPrice(row, input) {
+  const id = entryKey(row);
+  const state = priceSaves.get(id) ?? { context: customerId(), revision: row.revision };
+  priceSaves.set(id, state);
+  if (state.packet && row.revision > state.packet.revision && state.error.startsWith('This quotation changed')) {
+    state.packet = null;
+  }
+  if (!state.packet && !state.task) state.revision = row.revision;
+  state.next = input;
+  void runStaffPriceSave(row, state);
+}
+function runStaffPriceSave(row, state) {
+  const id = entryKey(row);
+  if (state.task) {
+    rememberPriceSaves();
+    return state.task;
+  }
+  state.error = '';
+  state.saved = false;
+  const run = async () => {
+    while (state.packet || state.next) {
+      if (!state.packet) {
+        state.packet = { selectionId: row.id, input: state.next, revision: state.revision,
+          requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
+        state.next = null;
+      }
+      const packet = state.packet;
+      rememberPriceSaves();
+      const result = await api('draft', packet, state.context);
+      if (!Number.isSafeInteger(result?.revision) || result.revision < packet.revision || result.revision > packet.revision + 1) {
+        throw Error('The price save could not be confirmed.');
+      }
+      state.revision = result.revision;
+      const visible = current?.customer?.customerId === state.context
+        ? current.rows.find(item => item.id === row.id && entryKey(item) === id) : null;
+      for (const target of new Set([row, visible].filter(Boolean))) {
+        if (target.revision > result.revision) continue;
+        target.revision = result.revision;
+        target.draft = { ...packet.input, cartonCents: true };
+      }
+      if (state.next?.mode === packet.input.mode && state.next.value === packet.input.value) state.next = null;
+      if (!state.next && !priceEdits.has(id) && drafts[id]?.mode === packet.input.mode && drafts[id].value === packet.input.value) {
+        delete drafts[id];
+        remember();
+      }
+      state.packet = null;
+      rememberPriceSaves();
+    }
+    state.saved = true;
+  };
+  state.task = run().catch(error => { state.error = error.message || 'The price save could not be confirmed.'; })
+    .finally(() => {
+      state.task = null;
+      rememberPriceSaves();
+      paintPriceSave(row, id);
+    });
+  paintPriceSave(row, id);
+  return state.task;
+}
 function editPrice(row, tr, next, updateEa = false) {
   if (eaLocked(row)) return;
-  drafts[entryKey(row)] = next;
-  if (row.draft && next.mode === row.draft.mode && next.value === row.draft.value) delete drafts[entryKey(row)];
+  const id = entryKey(row);
+  const state = priceSaves.get(id);
+  priceEdits.add(id);
+  drafts[id] = next;
+  if (!state?.packet && !state?.next && row.draft && next.mode === row.draft.mode && next.value === row.draft.value) delete drafts[id];
+  if (state?.saved) { state.saved = false; paintPriceSave(row, id); }
   remember();
   const price = sellingPrice(row);
   if (updateEa) tr.querySelector('[data-mode=EA]').value = price ? fixed(price.priceEa) : '';
