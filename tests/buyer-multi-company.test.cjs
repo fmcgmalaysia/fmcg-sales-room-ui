@@ -90,7 +90,7 @@ function fixture(setupMasterTransfer = () => ({})) {
   const prices = new Map();
   const readiness = load('backend/webQuotationCustomer.js', {}, ['isWebQuotationReady', 'isWebQuotationCustomer']);
   const common = {
-    ...readiness, createHash, wixData, webMethod: (_permission, fn) => fn, Permissions: { SiteMember: 'SiteMember' },
+    ...readiness, createHash, randomUUID, wixData, webMethod: (_permission, fn) => fn, Permissions: { SiteMember: 'SiteMember' },
     currentMember: { getMember: async () => member },
     getCurrentStaffContext: async () => ({ authorized: member?._id === 'wix-staff', staffId: 'STF-QA', memberId: 'wix-staff',
       loginEmail: 'staff.qa@example.test', staffName: 'Test Staff', role: 'SALES' }),
@@ -438,6 +438,25 @@ test('an interrupted request does not block the receipt of a completed order in 
   assert.equal(retried.status, 'CONFIRMED');
   assert.equal(targetLock(), undefined);
   assert.equal(wixData.rows('WixBuyerOrders').length, 2);
+});
+
+test('an old quotation cannot order an inactive or missing Catalogue product, while confirmed receipts stay available', async () => {
+  const { wixData, buyer, catalogue, quote } = fixture();
+  const { selection } = await catalogue.addCatalogueSelection('shared-product', first);
+  quote(first.buyerCompanyId, selection.id, 24);
+  const lines = [{ itemId: selection.id, quantityCtn: 2 }];
+  const requestId = randomUUID();
+  const confirmed = await buyer.submitBuyerOrder(lines, first, requestId);
+  const products = wixData.rows('FMCGMALAYSIA');
+  const index = products.findIndex(row => row._id === 'shared-product');
+  products[index].pointBaseStatus = 'INACTIVE';
+  await assert.rejects(buyer.submitBuyerOrder(lines, first, randomUUID()), /unavailable for ordering/);
+  assert.equal((await buyer.submitBuyerOrder(lines, first, requestId)).orderId, confirmed.orderId);
+  products.splice(index, 1);
+  await assert.rejects(buyer.submitBuyerOrder(lines, first, randomUUID()), /unavailable for ordering/);
+  assert.equal(wixData.rows('WixBuyerOrders').length, 1);
+  assert.equal(wixData.rows('WixBuyerOrderLines').length, 1);
+  assert.equal(wixData.rows('WixBuyerListItems').length, 1);
 });
 
 test('an unavailable order-status lookup never becomes a new order validation', async () => {

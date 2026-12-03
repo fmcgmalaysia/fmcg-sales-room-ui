@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { randomUUID } = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const clone = x => JSON.parse(JSON.stringify(x));
 const request = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -38,10 +39,10 @@ function harness() {
   table('WixCustomers').set('C1', { _id: 'C1', customerId: 'C1', assignedStaffId: 'LAW', title: 'DEMO' });
   const base = { wixData, Permissions: { SiteMember: 'member' }, webMethod: (_, fn) => fn, console, Date, Map, Set, Buffer };
   const source = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/^import .*;\r?$/gm, '').replace(/^export (const|async function|function) /gm, '$1 ');
-  const buyer = vm.createContext({ ...base });
+  const buyer = vm.createContext({ ...base, randomUUID });
   require('./load-master-quantity.cjs')(buyer,()=>[...table('WixBuyerOrderLines').values()].map(data));
   vm.runInContext(source('backend/catalogueAuth.web.js') + "\nresolveBuyerContext=async()=>({customerId:'C1',companyName:'DEMO',currency:'SGD',selectionLimit:100,email:'demo@example.test',actorName:'LAW',actorType:'STAFF'}); workspaceItems=async()=>__products(); globalThis.api={submitBuyerOrder,getBuyerOrderDetail,buyerOrderHistory};", buyer);
-  buyer.__products = () => clone([...products.values()]);
+  buyer.__products = () => clone([...products.values()].map(item => ({ ...item, activeCatalogueProduct: true })));
   const allowedCustomer = (staff, _action, customerId) => staff.staffId === 'LAW' && customerId === 'C1';
   const sales = vm.createContext({
     ...base,

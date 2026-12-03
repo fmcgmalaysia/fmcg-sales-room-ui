@@ -72,10 +72,10 @@ function payloadData(record) {
   if (raw && typeof raw === 'object') return raw;
   try { return JSON.parse(String(raw || '{}')); } catch (_) { return {}; }
 }
-async function productsByIds(ids) {
+async function productsByIds(ids, consistentRead = false) {
   const products = [];
   for (let index = 0; index < ids.length; index += 100) {
-    const result = await wixData.query(PRODUCT_COLLECTION).hasSome('_id', ids.slice(index, index + 100)).limit(100).find({ suppressAuth: true });
+    const result = await wixData.query(PRODUCT_COLLECTION).hasSome('_id', ids.slice(index, index + 100)).limit(100).find({ suppressAuth: true, consistentRead });
     products.push(...result.items);
   }
   return products;
@@ -215,7 +215,7 @@ async function resolveBuyerContext(assistCustomerId = '', staffAction = 'BUYER_R
   const isPrimary = normalize(customer.primaryUserId) === resolvedUserId || Boolean(user.primaryUser);
   return contextFromCustomer(customer, { email, name: user.title || email, type: 'CUSTOMER_USER', userId: resolvedUserId, primaryUser: isPrimary });
 }
-async function workspaceItems(buyer) {
+async function workspaceItems(buyer, forNewOrder = false) {
   const { customerId } = buyer;
   let result = await wixData.query(BUYER_LIST_COLLECTION).eq('customerId', normalize(customerId)).limit(1000).find({ suppressAuth: true, consistentRead: true });
   const records = [...result.items];
@@ -223,7 +223,7 @@ async function workspaceItems(buyer) {
   const rows = records.map(record => ({ record, data: payloadData(record) })).filter(entry => normalize(entry.data.customerId) === normalize(customerId));
   const productIds = [...new Set(rows.map(entry => normalize(entry.data.productId)).filter(Boolean))];
   const barcodes = [...new Set(rows.map(entry => normalize(entry.data.barcode || entry.data.unitBarcode)).filter(Boolean))];
-  const products = await productsByIds(productIds);
+  const products = await productsByIds(productIds, forNewOrder);
   const resolvedBarcodes = new Set(products.map(product => normalize(product.barcode)).filter(Boolean));
   const barcodeProducts = await productsByBarcodes(barcodes.filter(barcode => !resolvedBarcodes.has(barcode)));
   products.push(...barcodeProducts);
@@ -250,6 +250,7 @@ async function workspaceItems(buyer) {
     const category = normalize(data.category || data.mainCategory || (categoryContext.foodProductIds.has(normalize(product._id)) ? 'FOOD' : '') || product.mainCategory || referenceIds(product.subCategories).map(id => categoryContext.map.get(id)).find(Boolean));
     return {
       ...safeData, id, itemId: id,
+      ...(forNewOrder ? { activeCatalogueProduct: upper(product.pointBaseStatus) === 'ACTIVE' } : {}),
       barcode: normalize(data.barcode || data.unitBarcode || product.barcode),
       itemName: normalize(data.itemName || product.name || product.title),
       // Current selections follow the latest Catalogue packing size. Keep the
@@ -770,12 +771,13 @@ export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (request
     return stored.additionVersion === 1 ? finishBuyerAddition(stored, buyer) : finishBuyerOrder(stored, buyer);
   }
   if (requests.length > buyer.selectionLimit) throw new Error('Order lines are invalid. Please refresh the order form.');
-  const list = (await workspaceItems(buyer)).filter(item => !item.removed);
+  const list = (await workspaceItems(buyer, true)).filter(item => !item.removed);
   const byId = new Map(list.map(item => [normalize(item.id), item]));
   const lines = requests.map((request, index) => {
     const item = byId.get(normalize(request.itemId));
     const qty = quantity(request.quantityCtn);
     if (!item || qty < 1) throw new Error('Invalid order line.');
+    if (!item.activeCatalogueProduct) throw new Error('One or more products are unavailable for ordering. Refresh My Selection.');
     const eaPerCtn = money(item.catalogueEa || item.ea);
     const explicitUnitPrice = money(item.vipPriceEa || item.quotePerPc);
     const lockedUnitPrice = money(item.vipPriceCtn || item.quotePerCtn || item.vipPrice) || (explicitUnitPrice * eaPerCtn);

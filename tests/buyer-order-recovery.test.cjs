@@ -27,6 +27,7 @@ async function buyerPage({ customerId, actorUserId, storage, submit }) {
       removeItem: key => storage.delete(key)
     },
     authentication: { loggedIn: () => true },
+    connectAccountSession: () => ({ signOut: async () => {} }),
     wixWindowFrontend: { rendering: { env: 'browser' } },
     wixLocationFrontend: { query: { company: customerId }, baseUrl: 'https://buyer.example.test', to() {} },
     wixRealtimeFrontend: { subscribe: async () => {} },
@@ -99,6 +100,20 @@ test('first-send input errors allow corrections and do not create a recovery pro
     submit: async () => { throw new Error('All ordered products must have a released V.I.P price.'); }
   });
   await buyer.send('BUYER_ROOM_SUBMIT_ORDER', { requestId: alphaRequest, lines: [{ itemId: 'item-a', quantityCtn: 4 }] });
+  assert.equal(buyer.result().ok, false);
+  assert.equal(buyer.result().pendingOrderRequestId, '');
+  assert.equal(storage.size, 0);
+});
+
+test('an unavailable product rejects the new request without starting recovery', async () => {
+  const storage = new Map();
+  const message = 'One or more products are unavailable for ordering. Refresh My Selection.';
+  const buyer = await buyerPage({
+    customerId: 'ALPHA', actorUserId: 'BUYER-1', storage,
+    submit: async () => { throw new Error(message); }
+  });
+  await buyer.send('BUYER_ROOM_SUBMIT_ORDER', { requestId: alphaRequest, lines: [{ itemId: 'item-a', quantityCtn: 4 }] });
+  assert.equal(buyer.result().message, message);
   assert.equal(buyer.result().ok, false);
   assert.equal(buyer.result().pendingOrderRequestId, '');
   assert.equal(storage.size, 0);
