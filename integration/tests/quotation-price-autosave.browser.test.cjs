@@ -50,8 +50,11 @@ test('price commits save in the background, serialize by row, recover a missing 
     assert.ok(priceRequests[index], `Missing price request ${index + 1}`);
     return priceRequests[index];
   }
-  async function open(staffId) {
+  async function open(staffId, localDrafts) {
     const page = await browser.newPage();
+    if (localDrafts) await page.addInitScript(({ frameUrl, staffId, localDrafts }) => {
+      if (location.href === frameUrl) localStorage.setItem('master-quotations-v1:drafts:' + staffId, JSON.stringify(localDrafts));
+    }, { frameUrl, staffId, localDrafts });
     await page.exposeFunction('quoteFixtureResponse', response);
     const parent = `<iframe src="${frameUrl}" style="width:100%;height:90vh"></iframe><script>
       onmessage = async ({data:m,source,origin}) => {
@@ -101,7 +104,10 @@ test('price commits save in the background, serialize by row, recover a missing 
     await row('second').getByText('Saved', { exact: true }).waitFor();
     assert.equal(publications.length, 0);
 
-    const reader = await open('staff-2');
+    const reader = await open('staff-2', {
+      [JSON.stringify(['staff-2', 'QA', 'first', 'epoch'])]: { mode: 'EA', value: null },
+      [JSON.stringify(['staff-2', 'QA', 'second', 'epoch'])]: { mode: 'EA', value: 0 }
+    });
     assert.equal(await reader.row('first').locator('[data-carton]').innerText(), '59.04');
     assert.equal(await reader.row('second').locator('[data-carton]').innerText(), '67.39');
     assert.equal(await reader.row('second').getByRole('switch').getAttribute('aria-checked'), 'false');

@@ -6,7 +6,7 @@
   <meta name="build" content="20261201-quotation-note-publisher-v1">
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
-  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v1">
+  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v2">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1919,7 +1919,9 @@ async function initialize() {
       throw Error('Staff access could not be confirmed.');
     }
     staffId = result.staffId;
-    drafts = readStorage('drafts:' + staffId, {});
+    const rememberedDrafts = readStorage('drafts:' + staffId, {});
+    drafts = Object.fromEntries(Object.entries(rememberedDrafts).filter(([, draft]) =>
+      Number.isFinite(draft?.value) && (draft.mode === 'GP' ? draft.value < 100 : draft.value > 0)));
     const saves = readStorage('current-price-saves:' + staffId, []);
     if (Array.isArray(saves)) for (const entry of saves) {
       if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.context) priceSaves.set(...entry);
