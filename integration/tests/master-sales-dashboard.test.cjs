@@ -1,0 +1,169 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { homedir } = require('node:os');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const load = require('./load-master-module.cjs');
+const { createMasterQuotationActions } = load('masterQuotationAccess.js');
+const { createMasterQuotationService } = load('masterQuotationService.js');
+
+const staff = { title: 'STAFF-1', staffName: 'Example seller', staffStatus: 'ACTIVE',
+  role: 'EMPLOYEE', staffAccess: { quotationAccess: 'EDIT' } };
+const customer = { customerId: 'EXAMPLE', name: 'Example customer', assignedStaffId: staff.title,
+  preferredCurrency: 'USD', quotationMode: 'WEB', webQuotationStatus: 'READY', accessStatus: 'ACTIVE' };
+
+test('the signed FMCG read only sends active, scoped selections and buyer selection timestamps', async () => {
+  const sourceOf = path => readFileSync(join(__dirname, '../../backend', path), 'utf8')
+    .replace(/^import .*;\r?$/gm, '').replace(/^export /gm, '');
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const selection = { customerId: customer.customerId, barcode: '9556001234567', ea: 24, selectedAt: new Date(now).toISOString() };
+  const item = (id, fields = {}, actor = 'CUSTOMER_USER') => ({
+    _id: id, customerId: customer.customerId, payload: { ...selection, selectedByType: actor }, ...fields
+  });
+  const saved = [item('buyer'), item('staff', {}, 'STAFF'), item('removed', { removed: true }),
+    item('wrong-owner', { payload: { ...selection, customerId: 'OTHER' } })];
+  const wixData = { query: () => ({
+    hasSome(key, ids) { assert.deepEqual(Array.from(ids), [customer.customerId]); return this; },
+    limit() { return this; },
+    async find(options) {
+      assert.equal(options.suppressAuth, true);
+      return { items: saved, hasNext: () => false };
+    }
+  }) };
+  const data = runInNewContext(sourceOf('masterWebQuotationData.js') + '\nreadMasterWebQuotationData', {
+    wixData, createMasterQuoteProjection: () => null, matchesPublishedCartonPrice: () => false
+  });
+  const key = 'fixture-signing-key';
+  const { createHmac, timingSafeEqual } = require('node:crypto');
+  const { createMasterQuotationReader, createFmcgQuotationReader } = runInNewContext(
+    sourceOf('masterQuoteTransport.js') + '\n({ createMasterQuotationReader, createFmcgQuotationReader })',
+    { createHmac, timingSafeEqual, Buffer, URL }
+  );
+  const getSecret = async () => key;
+  const receive = createFmcgQuotationReader({ getSecret, read: data, now: () => now });
+  const read = createMasterQuotationReader({
+    endpoint: 'https://www.fmcgmalaysia.com/_functions/masterWebQuotationRead', getSecret, now: () => now,
+    async fetch(_url, input) {
+      const result = await receive({ headers: input.headers, body: { text: async () => input.body } });
+      return { ok: result.status === 200, json: async () => JSON.parse(result.body) };
+    }
+  });
+  const result = await read({ action: 'dashboard-selections', customerIds: [customer.customerId] });
+  assert.deepEqual(result.selections.map(row => [row.id, row.selectedAt]), [['buyer', now], ['staff', null]]);
+  assert.deepEqual(Object.keys(result.selections[0]).sort(), ['barcode', 'customerId', 'ea', 'id', 'selectedAt', 'selectionEpoch']);
+  await assert.rejects(read({ action: 'dashboard-selections', customerIds: [] }), /Invalid quotation data request/);
+  await assert.rejects(read({ action: 'dashboard-selections', customerIds: Array(9).fill(customer.customerId) }), /Invalid quotation data request/);
+  const invalid = await receive({ headers: {}, body: { text: async () => '' } });
+  assert.equal(invalid.status, 401);
+});
+
+test('dashboard derives its scope from the bound staff and preserves the normal customer gate', async () => {
+  let identity = staff;
+  const denied = { ...customer, customerId: 'PRIVATE', assignedStaffId: 'STAFF-2' };
+  const archived = { ...customer, customerId: 'ARCHIVED', lifecycleStatus: 'ARCHIVED' };
+  const calls = [];
+  const run = createMasterQuotationActions({
+    readIdentity: async () => ({ record: identity }),
+    readCustomers: async () => [customer, denied, archived],
+    readDashboard: async customers => {
+      calls.push(customers.map(row => row.customerId));
+      return [{ customerId: customer.customerId, awaiting: 3 }, { customerId: denied.customerId, awaiting: 90 }];
+    }
+  });
+  assert.equal((await run('dashboard', 'PRIVATE')).accessDenied, true);
+  assert.equal((await run('dashboard', '', { customerIds: ['PRIVATE'] })).accessDenied, true);
+  const result = await run('dashboard', '');
+  assert.equal(result.staffId, staff.title);
+  assert.deepEqual(Array.from(result.summaries.map(row => row.customerId)), [customer.customerId]);
+  assert.deepEqual(Array.from(calls[0]), [customer.customerId]);
+  identity = { ...staff, staffStatus: 'SUSPENDED' };
+  assert.equal((await run('dashboard', '')).accessDenied, true);
+  assert.equal(calls.length, 1);
+});
+
+test('dashboard only counts active quotes and separates missing data from confirmed risk', async () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const base = { customerId: customer.customerId, barcode: '9556001234567', ea: 100, selectionEpoch: '' };
+  const priced = { mode: 'EA', value: 1, priceCtn: 100 };
+  const selections = [
+    { ...base, id: 'published', selectedAt: now - 5000 },
+    { ...base, id: 'draft', selectedAt: null },
+    { ...base, id: 'restored', selectionEpoch: '2026-12-02T00:00:00Z', selectedAt: now - 86400000 },
+    { ...base, id: 'cost-not-known', ea: null, selectedAt: now - 8 * 86400000 },
+    { ...base, id: 'boundary', selectedAt: null }
+  ];
+  const snapshots = new Map([
+    ['published', { snapshot: { costMyr: 372, published: { ...priced, priceEa: 1, enabled: true, selectionEpoch: '' } } }],
+    ['draft', { snapshot: { costMyr: 350, draft: priced } }],
+    ['restored', { snapshot: { costMyr: 399, published: { ...priced, priceEa: 1, enabled: true, selectionEpoch: '' }, draft: priced } }],
+    ['cost-not-known', { snapshot: { draft: priced } }],
+    ['boundary', { snapshot: { costMyr: 368.016, draft: priced } }]
+  ]);
+  const newDraft = new Map([['draft', { selectionEpoch: '', draft: priced, cost: { costMyr: 380 } }]]);
+  const service = createMasterQuotationService({ revisions: { latestFor: async () => snapshots },
+    currentDrafts: { latestFor: async () => newDraft }, readCurrentCosts: async () => ({}) });
+  const [summary] = await service.dashboard([customer], selections, new Map([['USD', 4]]), now);
+  assert.deepEqual({ ...summary }, {
+    customerId: customer.customerId, name: customer.name, awaiting: 4, risk: 2, unverifiedRisk: 1,
+    recent: 2, latestSelectionAt: now - 5000
+  });
+  const [noFx] = await service.dashboard([customer], selections, new Map(), now);
+  assert.equal(noFx.risk, 0);
+  assert.equal(noFx.unverifiedRisk, 4);
+  await assert.rejects(service.dashboard([customer], [{ ...base, customerId: 'PRIVATE' }], new Map()), /scope/);
+});
+
+test('browser dashboard opens the matching customer and jumps to the matching quotation row', async () => {
+  const { chromium } = require(join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
+  const html = readFileSync(join(__dirname, '../wix/master-quotations-20261126-account.inline.html'), 'utf8');
+  const outer = 'https://www.ltpos.ai/quotation-test';
+  const embedded = 'https://fixture.invalid/quotation-workroom';
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const requests = [];
+      const other = { ...customer, customerId: 'OTHER', name: 'Second customer' };
+      const row = { id: 'product-one', name: 'Example product', barcode: '9556001234567', packing: '24 EA', ea: 24,
+        costMyr: 102, draft: { mode: 'EA', value: 1, priceCtn: 24 }, revision: 0, selectionEpoch: '' };
+      await page.exposeFunction('dashboardFixture', ({ action, customerId }) => {
+        requests.push([action, customerId]);
+        const identity = { staffId: staff.title, staffName: staff.staffName };
+        if (action === 'customers') return { ...identity, customers: [other, customer] };
+        if (action === 'dashboard') return { ...identity, summaries: [{ customerId: customer.customerId, awaiting: 37, risk: 15,
+          unverifiedRisk: 0, recent: 3, latestSelectionAt: Date.parse('2026-12-03T12:00:00Z') }] };
+        if (action === 'quotes') return { ...identity, customer: { ...(customerId === customer.customerId ? customer : other), rateToMyr: 4.5 },
+          canEdit: true, canPublish: true, rows: customerId === customer.customerId ? [row] : [] };
+        return { ...identity, rows: [], counts: [], items: [] };
+      });
+      const parent = `<meta name="viewport" content="width=device-width"><body style="margin:0"><iframe style="width:100%;height:100vh;border:0" src="${embedded}"></iframe><script>
+        onmessage=async ({data,source,origin}) => {
+          if(data.type!=='MASTER_QUOTATION_REQUEST')return;
+          const result=await dashboardFixture(data);
+          source.postMessage({...data,type:'MASTER_QUOTATION_RESULT',ok:true,result},origin);
+        };
+      </script>`;
+      await page.route('**/*', route => route.request().url() === outer
+        ? route.fulfill({ contentType: 'text/html', body: parent }) : route.request().url() === embedded
+          ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+      await page.goto(outer);
+      const frame = page.frameLocator('iframe');
+      await frame.getByRole('heading', { name: 'Second customer', exact: true }).waitFor();
+      await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
+      await frame.getByRole('row', { name: /Example customer.*37.*15/ }).waitFor();
+      assert.equal(await frame.locator('#sales-dashboard').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+      if (process.env.SALES_DASHBOARD_SCREENSHOTS) {
+        await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-' + width + '.png') });
+      }
+      await frame.getByRole('button', { name: '15', exact: true }).click();
+      await frame.getByRole('heading', { name: 'Example customer', exact: true }).waitFor();
+      await frame.locator('[data-quote-target="risk"]').waitFor();
+      assert.deepEqual(requests.filter(([action]) => action === 'dashboard' || action === 'quotes'),
+        [['quotes', other.customerId], ['dashboard', ''], ['quotes', customer.customerId]]);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

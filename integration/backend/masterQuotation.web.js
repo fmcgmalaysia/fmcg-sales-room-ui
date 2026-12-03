@@ -55,6 +55,23 @@ const operate = createMasterQuotationActions({
     }
     return counts;
   },
+  async readDashboard(customers) {
+    const ids = [...new Set(customers.map(customer => customer.customerId))];
+    if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
+    const selections = [];
+    const currencies = [...new Set(customers.map(customer => customer.preferredCurrency))];
+    const exchangeRates = readCurrentAdminFx(currencies).catch(() => []);
+    for (let offset = 0; offset < ids.length; offset += 16) {
+      const batches = [ids.slice(offset, offset + 8), ids.slice(offset + 8, offset + 16)].filter(batch => batch.length);
+      const results = await Promise.all(batches.map(customerIds => read({ action: 'dashboard-selections', customerIds })));
+      for (const result of results) {
+        if (!Array.isArray(result.selections)) throw Error('Quotation selections could not be confirmed.');
+        selections.push(...result.selections);
+      }
+    }
+    const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
+    return quotation.dashboard(customers, selections, rates);
+  },
   readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation
 });

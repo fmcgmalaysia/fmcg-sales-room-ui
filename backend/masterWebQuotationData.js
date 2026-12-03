@@ -95,6 +95,25 @@ async function readContext(customerId, selectionId, includeRemoved = false) {
 }
 
 export async function readMasterWebQuotationData({ action, customerId, customerIds, selectionId }) {
+  if (action === 'dashboard-selections') {
+    const scope = new Set(customerIds);
+    const batch = [];
+    const selectedAt = new Map();
+    const records = await rows(querySelection().hasSome('customerId', [...scope]));
+    for (const record of records) {
+      if (!scope.has(record.customerId) || record.removed) continue;
+      const selection = selectionView(record, record.customerId);
+      if (!selection) continue;
+      const data = payload(record);
+      const timestamp = Date.parse(data.selectedAt);
+      if (data.selectedByType === 'CUSTOMER_USER' && Number.isFinite(timestamp)) selectedAt.set(record._id, timestamp);
+      batch.push(selection);
+    }
+    const selections = await packSelections(batch);
+    return { selections: selections.map(({ id, customerId, barcode, ea, selectionEpoch }) => ({
+      id, customerId, barcode, ea, selectionEpoch, selectedAt: selectedAt.get(id) ?? null
+    })) };
+  }
   if (action === 'selection-counts') {
     const ids = [...new Set(customerIds)];
     const counts = new Map(ids.map(id => [id, 0]));

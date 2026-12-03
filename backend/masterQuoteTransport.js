@@ -104,6 +104,8 @@ function validRead(input) {
     (Array.isArray(customerIds) && customerIds.length <= 1000 && customerIds.every(key));
   if (action === 'selection-counts') return Array.isArray(customerIds) &&
     customerIds.length <= 1000 && customerIds.every(key);
+  if (action === 'dashboard-selections') return Array.isArray(customerIds) &&
+    customerIds.length > 0 && customerIds.length <= 8 && customerIds.every(key);
   if (action === 'selection') return key(customerId) && key(selectionId);
   return ['customer', 'selections'].includes(action) && key(customerId);
 }

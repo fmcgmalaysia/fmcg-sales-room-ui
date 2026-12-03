@@ -20,16 +20,24 @@ function activeWebCustomer(customer) {
 // These adapters are server-only. Bind readIdentity to the same Wix request
 // that called the web method. ReadCustomer/ReadCustomers must come from the
 // authoritative customer directory; never pass customer records from Wix UI.
-export function createMasterQuotationActions({ readIdentity, readCustomer, readQuoteContext, readCustomers, readSelectionCounts, readRate, readPurchaseHistory, quotation }) {
+export function createMasterQuotationActions({ readIdentity, readCustomer, readQuoteContext, readCustomers, readSelectionCounts, readDashboard, readRate, readPurchaseHistory, quotation }) {
   return async function run(action, customerId, input) {
     const directoryAction = action === 'customers' || action === 'selection-counts';
-    if (!directoryAction && !Object.prototype.hasOwnProperty.call(ACTION_POLICY, action)) return { accessDenied: true };
+    if (!directoryAction && action !== 'dashboard' && !Object.prototype.hasOwnProperty.call(ACTION_POLICY, action)) return { accessDenied: true };
     let record;
     try { ({ record } = await readIdentity()); }
     catch { return { accessDenied: true }; }
 
     if (!record?.title || !canEnterQuotations(record)) return { accessDenied: true };
     const { title: staffId, staffName } = record;
+    if (action === 'dashboard') {
+      if (customerId !== '' || input !== undefined) return { accessDenied: true };
+      const customers = (await readCustomers(record))
+        .filter(customer => activeWebCustomer(customer) && canQuoteManagedCustomer(record, customer));
+      const allowed = new Set(customers.map(customer => customer.customerId));
+      const summaries = customers.length ? await readDashboard(customers) : [];
+      return { staffId, summaries: summaries.filter(row => allowed.has(row.customerId)) };
+    }
     if (directoryAction) {
       const customers = (await readCustomers(record))
         .filter(customer => activeWebCustomer(customer) && canQuoteManagedCustomer(record, customer))

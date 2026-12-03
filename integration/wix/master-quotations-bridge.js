@@ -1,6 +1,6 @@
 const KEY = /^[A-Za-z0-9_-]{1,120}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const DIRECTORY = new Set(['customers', 'selection-counts']);
+const DIRECTORY = new Set(['customers', 'selection-counts', 'dashboard']);
 const ACTIONS = new Set([...DIRECTORY, 'quotes', 'quote-current-costs', 'purchase-history', 'cost', 'cost-status', 'draft', 'save-note', 'publish']);
 
 function editInput(action, input) {

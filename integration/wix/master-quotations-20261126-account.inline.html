@@ -8,6 +8,7 @@
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
   <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
   <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
+  <meta name="master-sales-dashboard-build" content="20261203-sales-dashboard-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1329,6 +1330,39 @@
   @media (prefers-reduced-motion: reduce) {
     .quote-cost-wait-progress::before { animation: none; }
   }
+  .quotation-nav button { background: transparent; color: inherit; border: 0; cursor: pointer; font: inherit; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] :is(#content, #notice, .customer-control) { display: none; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { max-width: 1280px; margin-inline: auto; padding-inline: 14px; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-controls[data-collapsed] > div { transform: none; }
+  #sales-dashboard[hidden] { display: none; }
+  #sales-dashboard { max-width: 1280px; margin: 0 auto; padding: 16px 14px 32px; }
+  .sales-dashboard-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+  .sales-dashboard-summary div { border: 1px solid #cbdae8; border-radius: 8px; background: #fff; padding: 12px 14px; }
+  .sales-dashboard-summary span, .sales-dashboard-summary small { display: block; color: #506980; font-size: 11px; }
+  .sales-dashboard-summary strong { display: block; color: #173651; font-size: 24px; line-height: 1.25; margin: 3px 0; }
+  .sales-dashboard-summary .sales-risk-count { color: #a5162a; }
+  .sales-dashboard-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .sales-dashboard-toolbar h2 { margin: 0; color: #173651; font-size: 15px; }
+  .sales-dashboard-refresh { color: #245484; background: #fff; border: 1px solid #bdd0e2; border-radius: 6px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
+  .sales-dashboard-list { background: #fff; border: 1px solid #cbd9e8; border-radius: 8px; overflow: hidden; }
+  .sales-dashboard-list table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .sales-dashboard-list th, .sales-dashboard-list td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #dbe6ef; }
+  .sales-dashboard-list th { background: #e6eff7; color: #173651; }
+  .sales-dashboard-list tr:last-child td { border-bottom: none; }
+  .sales-dashboard-list small { display: block; color: #506980; margin-top: 3px; }
+  .sales-dashboard-list button { min-height: 34px; padding: 5px 9px; border-radius: 5px; border: 1px solid #b8cde1; background: #f2f7fb; color: #225486; font: inherit; font-weight: 700; cursor: pointer; }
+  .sales-dashboard-list button[data-dashboard-target="awaiting"] { background: #fff0d9; color: #6c4300; border-color: #eed7b0; }
+  .sales-dashboard-list button[data-dashboard-target="risk"] { background: #e51b2b; color: #fff; border-color: #e51b2b; }
+  #sales-dashboard-status { color: #506980; font-size: 12px; }
+  @media(max-width: 600px) {
+    #sales-dashboard { padding: 10px; }
+    .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { padding-inline: 10px; }
+    .sales-dashboard-summary { gap: 5px; }
+    .sales-dashboard-summary div { padding: 8px 6px; }
+    .sales-dashboard-summary strong { font-size: 19px; }
+    .sales-dashboard-list th, .sales-dashboard-list td { padding: 7px 5px; overflow-wrap: anywhere; }
+    .sales-dashboard-list button { min-height: 39px; padding: 4px 6px; }
+  }
 </style>
 </head>
 <body class="wix-quotation-workroom">
@@ -1342,7 +1376,8 @@
     </header>
     <div class="quotation-controls"><div>
       <nav class="quotation-nav" aria-label="Sales Management">
-        <span aria-current="page">Quotations</span>
+        <button type="button" id="open-sales-dashboard" disabled>Dashboard</button>
+        <button type="button" id="open-quotations" aria-current="page">Quotations</button>
       </nav>
       <div class="quotation-title-row">
         <h1 class="quotation-heading">Quotations</h1>
@@ -1356,6 +1391,12 @@
       <button id="notice-dismiss" type="button" aria-label="Dismiss notice">×</button>
     </div>
     <section id="content" aria-label="Quotation workroom"></section>
+    <section id="sales-dashboard" aria-label="Sales Dashboard" hidden>
+      <div id="sales-dashboard-summary" class="sales-dashboard-summary"></div>
+      <div class="sales-dashboard-toolbar"><h2>Customer queue</h2><button type="button" class="sales-dashboard-refresh" id="refresh-sales-dashboard">Refresh</button></div>
+      <p id="sales-dashboard-status" role="status"></p>
+      <div id="sales-dashboard-list" class="sales-dashboard-list" hidden></div>
+    </section>
   </main>
   <dialog class="quote-cost-wait" id="quote-cost-wait" aria-labelledby="quote-cost-wait-status" aria-describedby="quote-cost-wait-copy">
     <div class="quote-cost-wait-content">
@@ -1822,6 +1863,87 @@ async function loadSelectionCounts() {
   } catch { /* Quotation actions stay available if the directory count cannot be confirmed. */ }
 }
 
+const dashboardDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+let dashboardRead = 0;
+let dashboardJump = '';
+
+function showSalesView(view) {
+  const dashboard = view === 'dashboard';
+  document.body.dataset.salesView = view;
+  quoteControls.removeAttribute('data-collapsed');
+  $('#sales-dashboard').hidden = !dashboard;
+  $('.quotation-heading').textContent = dashboard ? 'Dashboard' : 'Quotations';
+  $('#open-sales-dashboard').removeAttribute('aria-current');
+  $('#open-quotations').removeAttribute('aria-current');
+  $(dashboard ? '#open-sales-dashboard' : '#open-quotations').setAttribute('aria-current', 'page');
+  if (dashboard) (desktopGrid.matches ? quoteScroll : window).scrollTo(0, 0);
+}
+
+async function loadSalesDashboard() {
+  const request = ++dashboardRead;
+  const status = $('#sales-dashboard-status');
+  const refresh = $('#refresh-sales-dashboard');
+  refresh.disabled = true;
+  status.textContent = 'Loading quotation activity…';
+  $('#sales-dashboard-summary').replaceChildren();
+  $('#sales-dashboard-list').hidden = true;
+  $('#sales-dashboard-list').replaceChildren();
+  try {
+    const result = await api('dashboard', undefined, '');
+    if (request !== dashboardRead) return;
+    if (result?.staffId !== staffId || !Array.isArray(result.summaries)) throw Error('Dashboard access could not be confirmed.');
+    const permitted = new Map(Array.from($('#customer').options, option => [option.value, option.dataset.name]));
+    const counts = ['awaiting', 'risk', 'unverifiedRisk', 'recent'];
+    if (result.summaries.some(row => !permitted.has(row.customerId) ||
+      counts.some(key => !Number.isSafeInteger(row[key]) || row[key] < 0) ||
+      (row.latestSelectionAt !== null && !Number.isFinite(new Date(row.latestSelectionAt).getTime())))) {
+      throw Error('Dashboard data could not be confirmed.');
+    }
+    const rows = result.summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
+      (b.recent > 0) - (a.recent > 0) || (b.latestSelectionAt ?? 0) - (a.latestSelectionAt ?? 0) ||
+      b.risk - a.risk || b.awaiting - a.awaiting || permitted.get(a.customerId).localeCompare(permitted.get(b.customerId)));
+    const total = key => rows.reduce((sum, row) => sum + row[key], 0);
+    const checked = total('risk'), unchecked = total('unverifiedRisk');
+    const tile = (label, value, detail, style = '') => `<div><span>${label}</span><strong class="${style}">${value}</strong><small>${detail}</small></div>`;
+    $('#sales-dashboard-summary').innerHTML =
+      tile('New selections', total('recent'), 'Customer additions · last 7 days') +
+      tile('Awaiting quote', total('awaiting'), 'Products without a visible quote') +
+      tile('High-risk quotes', checked || (unchecked ? '—' : 0), unchecked ? unchecked + ' prices to check' : 'GP below 8%', 'sales-risk-count');
+    status.textContent = rows.length ? '' : 'No quotation tasks for your customers.';
+    if (!rows.length) return;
+    const action = (row, kind, amount) => amount
+      ? `<button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}" data-dashboard-target="${kind}">${amount} <span aria-hidden="true">↗</span></button>` : '—';
+    $('#sales-dashboard-list').innerHTML =
+      '<table aria-label="Sales quotation queue"><thead><tr><th>Customer</th><th>New selections</th><th>Awaiting quote</th><th>High risk</th></tr></thead><tbody>' +
+      rows.map(row => `<tr><td><button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}" data-dashboard-jump="${row.awaiting ? 'awaiting' : row.risk ? 'risk' : ''}">${escapeHtml(permitted.get(row.customerId))}</button></td>
+        <td>${row.recent || '—'}${row.recent && row.latestSelectionAt ? '<small>' + escapeHtml(dashboardDate.format(row.latestSelectionAt)) + '</small>' : ''}</td>
+        <td>${action(row, 'awaiting', row.awaiting)}</td><td>${action(row, 'risk', row.risk)}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' to check</small>' : ''}</td></tr>`).join('') + '</tbody></table>';
+    $('#sales-dashboard-list').hidden = false;
+  } catch {
+    if (request === dashboardRead) status.textContent = 'Dashboard could not be loaded. Use Refresh to retry.';
+  } finally {
+    if (request === dashboardRead) refresh.disabled = false;
+  }
+}
+
+$('#open-sales-dashboard').onclick = () => {
+  showSalesView('dashboard');
+  void loadSalesDashboard();
+};
+$('#open-quotations').onclick = () => showSalesView('quotations');
+$('#refresh-sales-dashboard').onclick = () => { void loadSalesDashboard(); };
+$('#sales-dashboard-list').onclick = event => {
+  const button = event.target.closest('[data-dashboard-customer]');
+  const id = button?.dataset.dashboardCustomer;
+  if (!id || !Array.from($('#customer').options).some(option => option.value === id)) return;
+  dashboardJump = button.dataset.dashboardTarget || button.dataset.dashboardJump || '';
+  showSalesView('quotations');
+  $('#customer').value = id;
+  $('#customer').dispatchEvent(new Event('change', { bubbles: true }));
+};
+
 const purchaseHistoryKey = row => row.barcode + '|' + row.ea;
 
 async function loadPurchaseHistory(context, token) {
@@ -1854,6 +1976,13 @@ async function refresh({ deferCosts = false, opening = false } = {}) {
   if (!opening) updateCostWait();
   const token = ++generation;
   const context = customerId();
+  const target = dashboardJump;
+  dashboardJump = '';
+  const reveal = () => {
+    if (!target || token !== generation || document.body.dataset.salesView !== 'quotations') return;
+    const button = content.querySelector('[data-quote-jump="' + target + '"]');
+    if (button && !button.disabled) jumpToNextQuote(button);
+  };
   const scrollPosition = quoteWindow && current?.customer?.customerId === context
     ? { left: quoteWindow.scroller.scrollLeft, top: quoteWindow.scroller.scrollTop } : null;
   current = null;
@@ -1882,8 +2011,11 @@ async function refresh({ deferCosts = false, opening = false } = {}) {
     renderQuotes(scrollPosition);
     costButtonState();
     void loadPurchaseHistory(context, token);
-    if (result.costsDeferred) void finishInitialCosts(costs, result, context, token);
-    else if (costAttempts.has(context)) void confirmCostRead(context);
+    if (result.costsDeferred) void finishInitialCosts(costs, result, context, token).then(reveal);
+    else {
+      reveal();
+      if (costAttempts.has(context)) void confirmCostRead(context);
+    }
   } catch (error) {
     if (token === generation) {
       updateCostWait();
@@ -1956,6 +2088,7 @@ async function initialize() {
         ? rememberedCustomerId : result.customers[0].customerId;
     }
     $('#customer').disabled = !result.customers.length;
+    $('#open-sales-dashboard').disabled = false;
     message(result.customers.length ? '' : 'No quotation customers are assigned to your account.');
     if (result.customers.length) {
       await refresh({ deferCosts: true, opening: true });

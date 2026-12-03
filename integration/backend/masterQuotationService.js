@@ -73,6 +73,20 @@ function rowSnapshot(row, cost) {
   } };
 }
 
+function dashboardRisk(row, quote, rate, costMyr) {
+  if (!quote) return false;
+  if (!positive(rate) || !positive(costMyr) || !Number.isSafeInteger(row.ea) || row.ea < 1) return null;
+  const value = quote.value;
+  if (!Number.isFinite(value) || (quote.mode === 'GP' && value >= 100)) return null;
+  const unit = round(quote.mode === 'GP' ? costMyr / (1 - value / 100) / rate / row.ea :
+    quote.mode === 'CTN' ? value / row.ea : value);
+  if (!positive(unit)) return null;
+  const rawCarton = unit * row.ea;
+  const carton = quote.priceCtn ?? (quote.cartonCents ? roundCartonCents(rawCarton) : round(rawCarton));
+  const revenue = carton * rate;
+  return positive(revenue) ? Number(((revenue - costMyr) / revenue * 100).toFixed(2)) < 8 : null;
+}
+
 // Adapters run on MASTER only. deliver accepts a fixed customer-safe projection and
 // must return a fresh or durable receipt for the same idempotency key.
 export function createMasterQuotationService({ revisions, currentDrafts, readSelections, readSelection, readCosts, readCurrentCosts, readCostResult, deliver, readLastInvoicedPrices }) {
@@ -110,6 +124,56 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
   }
 
   return {
+    async dashboard(customers, rows, rates, now = Date.now()) {
+      const byCustomer = new Map(customers.map(customer => [customer.customerId, []]));
+      const ids = new Set();
+      for (const row of rows) {
+        if (!byCustomer.has(row.customerId) || ids.has(row.id)) throw Error('Dashboard quotation scope could not be confirmed.');
+        ids.add(row.id);
+        byCustomer.get(row.customerId).push(row);
+      }
+      const barcodes = [...new Set(rows.map(row => row.barcode))];
+      const reference = new Map();
+      for (let offset = 0; offset < barcodes.length; offset += 1000) {
+        const batch = barcodes.slice(offset, offset + 1000);
+        const costs = await currentCosts(batch.map(barcode => ({ barcode })));
+        if (costs) for (const barcode of batch) reference.set(barcode, costs[barcode]);
+      }
+      const result = [];
+      for (let offset = 0; offset < customers.length; offset += 3) {
+        const group = customers.slice(offset, offset + 3);
+        result.push(...await Promise.all(group.map(async customer => {
+          const { customerId, name, preferredCurrency } = customer;
+          const selections = byCustomer.get(customerId);
+          const selectionIds = selections.map(row => row.id);
+          const [versions, drafts] = await Promise.all([
+            revisions.latestFor(customerId, selectionIds), currentDrafts.latestFor(customerId, selectionIds)
+          ]);
+          let awaiting = 0, risk = 0, unverifiedRisk = 0, recent = 0, latestSelectionAt = null;
+          for (const row of selections) {
+            const epoch = row.selectionEpoch || '';
+            const snapshot = versions.get(row.id)?.snapshot || blank;
+            const staffDraft = activeStaffDraft(drafts.get(row.id), epoch);
+            const published = snapshot.published;
+            const visible = published?.enabled === true && (published.selectionEpoch || '') === epoch;
+            if (!visible) awaiting++;
+            const quote = visible ? { mode: 'EA', value: published.priceEa, priceCtn: published.priceCtn, cartonCents: true } :
+              staffDraft?.draft ?? currentDraft(snapshot, epoch);
+            const cost = rowSnapshot(row, reference.get(row.barcode)).costMyr ?? staffDraft?.cost?.costMyr ?? snapshot.costMyr;
+            const highRisk = dashboardRisk(row, quote, rates.get(preferredCurrency), cost);
+            if (highRisk === true) risk++;
+            if (highRisk === null) unverifiedRisk++;
+            if (Number.isFinite(row.selectedAt) && row.selectedAt > 0 && row.selectedAt <= now) {
+              latestSelectionAt = Math.max(latestSelectionAt ?? 0, row.selectedAt);
+              if (row.selectedAt >= now - 7 * 86400000) recent++;
+            }
+          }
+          return { customerId, name, awaiting, risk, unverifiedRisk, recent, latestSelectionAt };
+        })));
+      }
+      return result;
+    },
+
     async refreshScheduledCosts({ customerId, rows, costs, runDay }) {
       if (!Array.isArray(rows) || rows.some(row => row.customerId !== customerId || row.removed)) {
         throw Error('Scheduled quotation selection scope could not be confirmed.');
