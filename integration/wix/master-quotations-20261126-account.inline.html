@@ -7,6 +7,7 @@
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
   <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
+  <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1438,6 +1439,7 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, value =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[value]);
 const format = value => value == null ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 6 }).format(value);
 const customerId = () => $('#customer').value;
+const selectedCustomerKey = () => 'master-quotations-v1:selected-customer:' + staffId;
 const key = id => JSON.stringify([staffId, customerId(), id]);
 const entryKey = row => row.selectionEpoch ? JSON.stringify([staffId, customerId(), row.id, row.selectionEpoch]) : key(row.id);
 const requestId = () => crypto.randomUUID();
@@ -1946,7 +1948,13 @@ async function initialize() {
       option.dataset.name = item.name;
       return option;
     }));
-    if (result.customers.length) $('#customer').value = result.customers[0].customerId;
+    if (result.customers.length) {
+      let rememberedCustomerId;
+      try { rememberedCustomerId = sessionStorage.getItem(selectedCustomerKey()); }
+      catch { /* Restore the default customer when tab storage is unavailable. */ }
+      $('#customer').value = result.customers.some(row => row.customerId === rememberedCustomerId)
+        ? rememberedCustomerId : result.customers[0].customerId;
+    }
     $('#customer').disabled = !result.customers.length;
     message(result.customers.length ? '' : 'No quotation customers are assigned to your account.');
     if (result.customers.length) {
@@ -1960,6 +1968,8 @@ async function initialize() {
 }
 
 $('#customer').onchange = () => {
+  try { sessionStorage.setItem(selectedCustomerKey(), customerId()); }
+  catch { /* Switching customers remains usable without tab storage. */ }
   clearQuoteJump();
   quoteJumpCursors.clear();
   unlockedEas.clear();
