@@ -1,5 +1,5 @@
 {
-  "version": "20261203-support-dashboard-v1",
+  "version": "20261204-support-dashboard-v2",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -162,10 +162,10 @@
     "support-room/draft.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/index.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
-    "support-room/workroom-20261125-sourcing-handoff.js": "f2f082c3206f22626979ec06feb3904e9a6e2c5d44fc8dc381a19b6c58747826",
+    "support-room/workroom-20261125-sourcing-handoff.js": "257ef44a436b0a9cce644bbe0294c99c7bb36a07ebc5e363c77d000ed4de2431",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
     "support-room/workroom.css": "4a79fa824c8c55f752580cbd0351c44f90a8f04970ed82851f23bbcdc46a7205",
-    "support-room/workroom.html": "64cd3a9ad5e0266316773920af841fdffc58dc086b2d8ad7902e17ca581c1f26",
+    "support-room/workroom.html": "2b6967c84c8b1760dbcd3fb219a6abf33451d6fb3f1ac0359433ef1694f1af59",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
     "warehouse-room/app.js": "2caa21e3e401729e4fed52e65afecd65b103020f978485c34664216793530319",
@@ -187,7 +187,7 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "support-room/workroom.html": "2b6967c84c8b1760dbcd3fb219a6abf33451d6fb3f1ac0359433ef1694f1af59",
-    "support-room/workroom-20261125-sourcing-handoff.js": "257ef44a436b0a9cce644bbe0294c99c7bb36a07ebc5e363c77d000ed4de2431"
+    "support-room/workroom.html": "047b1b47e550fd515b14552b99e501c4c165e519e89ec0c3df7d73b8de455bc0",
+    "support-room/workroom-20261125-sourcing-handoff.js": "3598257636c51dda674a2adb15f93fbb06141c04ef0798da905137192acfb557"
   }
 }
