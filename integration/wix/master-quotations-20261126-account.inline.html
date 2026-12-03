@@ -1369,9 +1369,10 @@
   #sales-dashboard .sales-dashboard-filters button { padding: 4px 7px; color: var(--sales-muted); }
   #sales-dashboard .sales-dashboard-filters button:is(:hover, [aria-pressed="true"]) { color: var(--sales-link); background: #e8f1ff; }
   .sales-dashboard-refresh:disabled { opacity: .55; cursor: default; }
-  .sales-dashboard-list table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  .sales-dashboard-list table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
   .sales-dashboard-list th, .sales-dashboard-list td { text-align: left; padding: 9px 12px; border-top: 1px solid #e7edf4; }
   .sales-dashboard-list th { background: #f2f6fa; color: var(--sales-muted); font-size: 11px; font-weight: 650; }
+  .sales-dashboard-list th:first-child { width: auto; }
   .sales-dashboard-list th:is(:nth-child(2), :nth-child(3)) { width: 85px; }
   .sales-dashboard-list th:last-child { width: 135px; }
   .sales-dashboard-list td { height: 60px; overflow-wrap: anywhere; }
@@ -1393,7 +1394,7 @@
   @media(max-width: 700px) {
     .sales-dashboard-work { grid-template-columns: minmax(0, 1fr); }
   }
-  @media(max-width: 500px) {
+  @media(max-width: 600px) {
     .wix-quotation-workroom[data-sales-view="dashboard"] :is(main, .quotation-nav, .quotation-title-row) { padding-inline: 12px; }
     .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-heading { font-size: 26px; }
     .sales-dashboard-summary { grid-template-columns: 1fr; gap: 8px; }

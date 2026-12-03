@@ -123,7 +123,7 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
   const embedded = 'https://fixture.invalid/quotation-workroom';
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 768, 550, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const requests = [];
       const aster = { ...customer, name: 'Aster Imports' };
@@ -166,6 +166,7 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
         ['7 quotes', '48 SKUs across 2 customers', '32 SKUs today']);
       assert.equal(await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).count(), 1);
       assert.equal(await frame.locator('#sales-dashboard').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+      assert.equal(await frame.locator('#sales-dashboard-list').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
       if (process.env.SALES_DASHBOARD_SCREENSHOTS) {
         await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-priority-candidate-' + width + '.png') });
       }
