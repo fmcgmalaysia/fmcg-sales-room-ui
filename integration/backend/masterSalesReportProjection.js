@@ -4,6 +4,7 @@ import { readCustomerShipments } from 'backend/customerShipmentLedger.js';
 const validCompany = company => company === 'NCT' || company === 'GHR';
 const validYear = year => Number.isInteger(year) && year >= 2000 && year <= 9999;
 const validMoney = amount => Number.isSafeInteger(amount);
+const validOrderId = id => typeof id === 'string' && Boolean(id.trim()) && id.trim() === id;
 
 function toMyr(cents, currency, rateToMyr) {
   if (!validMoney(cents)) return null;
@@ -31,17 +32,20 @@ function totalsFor(rows) {
   const orders = new Set();
   let knownSalesCents = 0;
   let knownProfitCents = 0;
+  let orderIdentityPending = 0;
   let salesPending = 0;
   let profitPending = 0;
   for (const row of rows) {
     for (const orderId of row.orders) orders.add(JSON.stringify([row.customerId, orderId]));
+    if (row.orderIdentityPending) orderIdentityPending++;
     if (row.salesCents === null) salesPending++;
     else knownSalesCents += row.salesCents;
     if (row.profitCents === null) profitPending++;
     else knownProfitCents += row.profitCents;
   }
   if (!validMoney(knownSalesCents) || !validMoney(knownProfitCents)) throw Error('Report total exceeds monetary precision.');
-  return { orders: orders.size, knownSalesCents, knownProfitCents, salesPending, profitPending,
+  return { orders: orderIdentityPending ? null : orders.size, knownOrders: orders.size, orderIdentityPending,
+    knownSalesCents, knownProfitCents, salesPending, profitPending,
     netSalesCents: salesPending ? null : knownSalesCents,
     grossProfitCents: profitPending ? null : knownProfitCents,
     margin: salesPending || profitPending || knownSalesCents <= 0 ? null : knownProfitCents / knownSalesCents };
@@ -77,16 +81,18 @@ export function projectMasterSalesReport({ company, year, activity, scope, trans
     if (!shipment || !shipment.lines.length || shipment.customerId !== invoice.customerId) {
       throw Error('Issued invoice could not be reconciled.');
     }
-    const orders = [...new Set(shipment.lines.map(line => line.orderId))];
+    const lineOrders = shipment.lines.map(line => line.orderId);
+    const orders = [...new Set(lineOrders.filter(validOrderId))];
+    const orderIdentityPending = lineOrders.some(id => !validOrderId(id));
     const owners = new Set(orders.map(orderId => transactionOwners.get(JSON.stringify([company, invoice.customerId, orderId]))));
-    const staffId = owners.size === 1 ? [...owners][0] : null;
+    const staffId = !orderIdentityPending && owners.size === 1 ? [...owners][0] : null;
     const relevant = invoice.date.startsWith(yearPrefix) || invoice.adjustments.some(doc => doc.date.startsWith(yearPrefix));
     if (!staffId && relevant && scope.type === 'company') attributionPending++;
     if (scope.type === 'personal' && staffId !== scope.staffId) continue;
     if (invoice.date.startsWith(yearPrefix)) {
       const salesCents = toMyr(invoice.amountCents, invoice.currency, shipment.invoice.rateToMyr);
       const cost = issuedCost(shipment.lines);
-      rows.push({ date: invoice.date, customerId: invoice.customerId, orders, salesCents,
+      rows.push({ date: invoice.date, customerId: invoice.customerId, orders, orderIdentityPending, salesCents,
         profitCents: salesCents === null || cost === null ? null : salesCents - cost });
     }
     for (const adjustment of invoice.adjustments.filter(doc => doc.date.startsWith(yearPrefix))) {

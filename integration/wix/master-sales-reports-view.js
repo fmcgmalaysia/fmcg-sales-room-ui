@@ -72,7 +72,7 @@ export function mountMasterSalesReports(root, report, { scopeLabel, customerName
     find('report-kpis').innerHTML = metrics.map(([label, cents, note], index) => `<div class="report-kpi">
       <span>${label}</span><strong class="${index ? 'report-gp' : ''}">${cents === null ? '—' : 'MYR ' + money(cents)}</strong>
       <small>${note}</small></div>`).join('') + `<div class="report-kpi"><span>Confirmed orders</span>
-      <strong>${summary.orders}</strong><small>Distinct orders</small></div>`;
+      <strong>${summary.orders ?? '—'}</strong><small>${summary.orderIdentityPending ? 'Order references awaiting verification' : 'Distinct orders'}</small></div>`;
     const notices = [];
     if (summary.salesPending || summary.profitPending) notices.push('Some amounts are awaiting Finance verification.');
     if (report.attributionPending) notices.push(report.attributionPending + ' invoices have unconfirmed sales attribution in this year.');
@@ -93,7 +93,7 @@ export function mountMasterSalesReports(root, report, { scopeLabel, customerName
       <td>${money(row.netSalesCents)}</td><td class="report-gp">${money(row.grossProfitCents)}</td></tr>`).join('');
     const shown = view === 'customers' ? summary.customers : summary.customers.slice(0, view === 'quarterly' ? 4 : 5);
     find('report-customer-rows').innerHTML = shown.length ? shown.map(row => `<tr>
-      <td>${escapeHtml(customerName(row.customerId))}</td><td>${row.orders}</td><td>${money(row.netSalesCents)}</td>
+      <td>${escapeHtml(customerName(row.customerId))}</td><td>${row.orders ?? '—'}</td><td>${money(row.netSalesCents)}</td>
       <td class="report-gp">${money(row.grossProfitCents)}</td><td>${row.margin === null ? '—' : (100 * row.margin).toFixed(1) + '%'}</td></tr>`).join('')
       : '<tr><td colspan="5">No invoiced sales in this period.</td></tr>';
   }

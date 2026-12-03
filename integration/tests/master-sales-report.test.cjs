@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { projectMasterSalesReport } = require('./load-master-module.cjs')('masterSalesReportProjection.js');
+const { createMasterSalesReportReader } = require('./load-master-module.cjs')('masterSalesReportAccess.js');
 
 function invoice({ id, customerId, orderId, date, cartons, value, unitCost, company = 'NCT', currency = 'MYR', rate = 1 }) {
   const sources = [{ sourceTaskId: id + '-stock', quantity: cartons }];
@@ -75,6 +76,40 @@ test('unknown adjustment FX and missing invoice costs remain pending instead of 
   assert.equal(report.months[11].netSalesCents, null);
   assert.equal(report.annual.salesPending, 1);
   assert.equal(report.annual.profitPending, 2);
+});
+
+test('legacy invoices without an order reference leave order totals pending', () => {
+  const legacy = invoice({ id: 'LEGACY', customerId: 'AVATA', date: '2026-10-10',
+    cartons: 1, value: 10000, unitCost: 40 });
+  const report = projectMasterSalesReport({ ...baseline, scope: { type: 'company' }, activity: [...nov, ...legacy] });
+  assert.equal(report.annual.netSalesCents, 80000);
+  assert.equal(report.annual.knownOrders, 1);
+  assert.equal(report.annual.orders, null);
+  assert.equal(report.annual.orderIdentityPending, 1);
+  assert.equal(report.attributionPending, 1);
+});
+
+test('Reports rejects quotation-only access, another company and client-supplied ownership before reading the ledger', async () => {
+  const staff = { title: 'FIRST-SELLER', staffStatus: 'ACTIVE', role: 'EMPLOYEE' };
+  let record = { ...staff, staffAccess: { quotationAccess: 'EDIT', companyIds: ['NCT'] } };
+  const reads = [];
+  const read = createMasterSalesReportReader({
+    readIdentity: async () => ({ record }),
+    readLedger: async company => { reads.push(company); return [...nov, ...dec, ...other]; },
+    readTransactionOwners: async () => ownerMap
+  });
+  assert.equal((await read({ company: 'NCT', year: 2026 })).accessDenied, true);
+  record = { ...staff, staffAccess: { performanceAccess: 'VIEW', companyIds: ['NCT'] } };
+  assert.equal((await read({ company: 'GHR', year: 2026 })).accessDenied, true);
+  assert.equal((await read({ company: 'NCT', year: 2026, staffId: 'SUPPORT' })).accessDenied, true);
+  assert.deepEqual(reads, []);
+  const personal = await read({ company: 'NCT', year: 2026 });
+  assert.equal(personal.scope, 'personal');
+  assert.deepEqual(Array.from(personal.report.annual.customers, row => row.customerId), ['AVATA']);
+  record = { ...staff, role: 'SUPER ADMIN' };
+  const company = await read({ company: 'NCT', year: 2026 });
+  assert.equal(company.scope, 'company');
+  assert.equal(company.report.annual.customers.length, 2);
 });
 
 test('Reports layout reads the ledger projection and keeps pending or negative results visible', async () => {
