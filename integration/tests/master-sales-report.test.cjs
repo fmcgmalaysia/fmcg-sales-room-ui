@@ -1,0 +1,76 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { projectMasterSalesReport } = require('./load-master-module.cjs')('masterSalesReportProjection.js');
+
+function invoice({ id, customerId, orderId, date, cartons, value, unitCost, company = 'NCT', currency = 'MYR', rate = 1 }) {
+  const sources = [{ sourceTaskId: id + '-stock', quantity: cartons }];
+  const line = { taskId: id + '-line', orderId, quantity: cartons, sources };
+  const base = { id, company, customerId, currency, lines: [line] };
+  const event = (title, beforeRevision, shipment) => ({ title, description: id, action: 'CUSTOMER_SHIPMENT_CHANGED',
+    result: 'SAVED', activityTime: date + 'T12:00:00Z', details: { beforeRevision, shipment } });
+  return [
+    event(id + '-request', '', { ...base, status: 'REQUESTED' }),
+    event(id + '-issued', id + '-request', { ...base, status: 'INVOICED',
+      lines: [{ ...line, costSources: unitCost === undefined ? [] : [{ ...sources[0], netCostCtn: unitCost }] }],
+      invoice: { number: id, date, amountCents: value, currency, rateToMyr: rate, byStaffId: 'SUPPORT' } })
+  ];
+}
+
+function credit({ id, customerId, date, value, invoiceId, currency = 'MYR' }) {
+  return { action: 'CUSTOMER_ACCOUNT_DOCUMENT_SAVED', result: 'SAVED', details: { document: {
+    id, company: 'NCT', type: 'SALES_CN', customerId, number: id, date, amountCents: value, currency,
+    fileId: id + '-file', sha256: id + '-hash', byStaffId: 'FINANCE',
+    allocations: invoiceId ? [{ invoiceId, amountCents: value }] : []
+  } } };
+}
+
+const makeKey = (customerId, orderId) => JSON.stringify(['NCT', customerId, orderId]);
+const nov = invoice({ id: 'AV-1', customerId: 'AVATA', orderId: 'ORDER-AVATA', date: '2026-11-18',
+  cartons: 7, value: 70000, unitCost: 50 });
+const dec = invoice({ id: 'AV-2', customerId: 'AVATA', orderId: 'ORDER-AVATA', date: '2026-12-04',
+  cartons: 3, value: 30000, unitCost: 55 });
+const other = invoice({ id: 'AL-1', customerId: 'ALAMAK', orderId: 'ORDER-ALAMAK', date: '2026-12-06',
+  cartons: 4, value: 48000, unitCost: 62.5 });
+const adjustment = credit({ id: 'CR-1', customerId: 'AVATA', date: '2026-12-12', value: 5000, invoiceId: 'AV-1' });
+const ownerMap = new Map([[makeKey('AVATA', 'ORDER-AVATA'), 'FIRST-SELLER']]);
+const baseline = { company: 'NCT', year: 2026, transactionOwners: ownerMap };
+
+test('Sales Reports use invoice date, split purchase sources and distinct order IDs across periods', () => {
+  const report = projectMasterSalesReport({ ...baseline, scope: { type: 'company' }, activity: [...nov, ...dec, ...other] });
+  assert.equal(report.annual.netSalesCents, 148000);
+  assert.equal(report.annual.grossProfitCents, 71500);
+  assert.equal(report.annual.orders, 2);
+  assert.equal(report.annual.customers[0].customerId, 'AVATA');
+  assert.equal(report.annual.customers[0].orders, 1);
+  assert.equal(report.months[10].netSalesCents, 70000);
+  assert.equal(report.months[11].netSalesCents, 78000);
+  assert.equal(report.quarters[3].orders, 2);
+  assert.equal(report.attributionPending, 1);
+});
+
+test('personal Reports follow saved transaction ownership and never credit the invoice issuer', () => {
+  const activity = [...nov, ...dec, ...other, adjustment];
+  const report = projectMasterSalesReport({ ...baseline, scope: { type: 'personal', staffId: 'FIRST-SELLER' }, activity });
+  assert.equal(report.annual.netSalesCents, 95000);
+  assert.equal(report.annual.grossProfitCents, null);
+  assert.equal(report.annual.profitPending, 1);
+  assert.equal(report.months[10].grossProfitCents, 35000);
+  assert.equal(report.months[11].netSalesCents, 25000);
+  assert.deepEqual(Array.from(report.annual.customers, row => row.customerId), ['AVATA']);
+  const otherStaff = projectMasterSalesReport({ ...baseline, scope: { type: 'personal', staffId: 'SUPPORT' }, activity });
+  assert.equal(otherStaff.annual.orders, 0);
+  assert.equal(otherStaff.annual.customers.length, 0);
+});
+
+test('unknown adjustment FX and missing invoice costs remain pending instead of using present-day FX or zero', () => {
+  const foreign = invoice({ id: 'USD-1', customerId: 'ALAMAK', orderId: 'ORDER-USD', date: '2026-11-10',
+    cartons: 3, value: 10000, currency: 'USD', rate: 4.2 });
+  const foreignCredit = credit({ id: 'USD-CN', customerId: 'ALAMAK', date: '2026-12-12',
+    value: 1000, invoiceId: 'USD-1', currency: 'USD' });
+  const report = projectMasterSalesReport({ ...baseline, scope: { type: 'company' }, activity: [...foreign, foreignCredit] });
+  assert.equal(report.months[10].netSalesCents, 42000);
+  assert.equal(report.months[10].grossProfitCents, null);
+  assert.equal(report.months[11].netSalesCents, null);
+  assert.equal(report.annual.salesPending, 1);
+  assert.equal(report.annual.profitPending, 2);
+});
