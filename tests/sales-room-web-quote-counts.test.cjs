@@ -23,7 +23,7 @@ const selection = (id, productId, values = {}) => ({ record: { _id: id }, data: 
 const release = (id, values = {}) => ({ customerId: 'QA', selectionId: id, barcode, version: 1, enabled: true,
   currency: 'USD', priceEa: 1, priceCtn: 24, ...values });
 
-function fixture({ selections, products, publications }) {
+function fixture({ selections, products, publications, customers = [customer], productReadError = false }) {
   const fetched = [];
   function query(records, isProduct = false) {
     let rows = records;
@@ -36,19 +36,22 @@ function fixture({ selections, products, publications }) {
       },
       descending() { rows = [...rows].sort((a, b) => b.version - a.version); return this; },
       limit() { return this; },
-      async find() { return { items: rows, hasNext: () => false }; }
+      async find() {
+        if (isProduct && productReadError) throw Error('Catalogue unavailable');
+        return { items: rows, hasNext: () => false };
+      }
     };
   }
   const wixData = { query: name => name === 'FMCGMALAYSIA' ? query(products, true) : query(publications) };
   const context = vm.createContext({
-    wixData, console, webMethod: (_, fn) => fn, Permissions: { SiteMember: 'member' },
+    wixData, console: { warn() {} }, webMethod: (_, fn) => fn, Permissions: { SiteMember: 'member' },
     queryQuotes: id => wixData.query('MasterWebQuotePublications').eq('customerId', id), readOptions: {},
     text: value => String(value ?? '').trim(), normalize: value => String(value ?? '').trim(),
     upper: value => String(value ?? '').toUpperCase(), isWebQuotationCustomer: c => c.quotationMode === 'WEB',
     isWebQuotationReady: c => c.webQuotationStatus === 'READY', isCompletedProgressLine: () => false,
     BUYER_LIST_COLLECTION: 'list', BUYER_ORDER_COLLECTION: 'orders', BUYER_LINE_COLLECTION: 'lines',
     readAllPayloadRows: async name => name === 'list' ? selections : [],
-    loadSalesRoomCustomers: async () => ({ customers: [customer] })
+    loadSalesRoomCustomers: async () => ({ customers })
   });
   const load = vm.runInContext(money + epoch.replace('export ', '') + '\nfunction presentMasterQuote' + present +
     '\n' + project.replace('export ', '') + '\n' + counters + '\ngetSalesRoomCustomersOperational', context);
@@ -79,4 +82,42 @@ test('matches Buyer Room EA precedence and keeps removed, withdrawn and restored
   assert.equal(result.customers[0].selectedItemCount, 4);
   assert.equal(result.customers[0].quotedItemCount, 2);
   assert.equal(result.customers[0].rfqItemCount, 2);
+});
+
+test('a legacy or missing Catalogue reference cannot hide a customer’s pending quotations', async () => {
+  const textBarcode = '9550123456781';
+  const numberBarcode = '9550123456782';
+  const removedBarcode = '9550123456783';
+  const customers = [customer, { ...customer, customerId: 'QA2' }];
+  const selections = [
+    selection('text-match', 'retired-record', { barcode: textBarcode, ea: 12 }),
+    selection('number-match', '', { barcode: numberBarcode, ea: 12 }),
+    selection('changed-barcode', 'existing-product', { ea: 12 }),
+    selection('catalogue-missing', 'removed-product', { barcode: removedBarcode }),
+    selection('pending-qa2', 'also-missing', { customerId: 'QA2', barcode: textBarcode })
+  ];
+  const products = [
+    { _id: 'new-text-record', barcode: textBarcode, ea: 24 },
+    { _id: 'new-number-record', barcode: Number(numberBarcode), ea: 24 },
+    { _id: 'existing-product', barcode: '9550123456784', ea: 24 }
+  ];
+  const publications = [
+    release('text-match', { barcode: textBarcode }), release('number-match', { barcode: numberBarcode }),
+    release('changed-barcode'), release('catalogue-missing', { barcode: removedBarcode })
+  ];
+  const result = await fixture({ customers, selections, products, publications }).load();
+  assert.equal(result.customers[0].quotedItemCount, 3);
+  assert.equal(result.customers[0].rfqItemCount, 1);
+  assert.equal(result.customers[1].rfqItemCount, 1);
+  assert.equal(result.summary.unquotedItemCount, 2);
+  assert.equal(result.summary.quoteCustomerCount, 2);
+});
+
+test('a Catalogue read failure stays unknown instead of reporting zero RFQs', async () => {
+  const selections = [selection('pending', 'current')];
+  const { load } = fixture({ selections, products: [], publications: [], productReadError: true });
+  const result = await load();
+  assert.equal(result.customers[0].quoteWorkStatusAvailable, false);
+  assert.equal(result.customers[0].rfqItemCount, null);
+  assert.equal(result.summary.unquotedItemCount, null);
 });

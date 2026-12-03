@@ -312,12 +312,19 @@ async function readWebQuoteCounters(customers, listRows) {
   const activeRows = activeCustomers.flatMap(customer => webRows.get(customer.customerId));
   const productIds = [...new Set(activeRows.map(row => normalize(row.data.productId)).filter(Boolean))];
   const products = new Map();
-  try {
-    for (let index = 0; index < productIds.length; index += 100) {
-      const batch = productIds.slice(index, index + 100);
-      const page = await wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find({ suppressAuth:true, consistentRead:true });
-      for (const item of page.items) products.set(item._id, item);
+  async function readProducts(field, values, accept) {
+    for (let index = 0; index < values.length; index += 100) {
+      const batch = values.slice(index, index + 100);
+      let page = await wixData.query('FMCGMALAYSIA').hasSome(field, batch).limit(100).find({ suppressAuth:true, consistentRead:true });
+      for (const item of page.items) accept(item);
+      while (page.hasNext()) {
+        page = await page.next();
+        for (const item of page.items) accept(item);
+      }
     }
+  }
+  try {
+    await readProducts('_id', productIds, item => products.set(normalize(item._id), item));
   } catch (error) {
     console.warn('Sales Room web quotation counters could not read product packing', error);
     for (const customer of activeCustomers) result.set(customer.customerId, null);
@@ -326,10 +333,38 @@ async function readWebQuoteCounters(customers, listRows) {
   await Promise.all(activeCustomers.map(async (customer) => {
     const rows = webRows.get(customer.customerId);
     try {
-      const selections = rows.map(({ record, data }) => {
+      // Follow Buyer Room: current ID, saved barcode, then the saved selection.
+      const byBarcode = new Map();
+      const unresolved = new Set();
+      for (const { data } of rows) {
         const product = products.get(normalize(data.productId));
-        const barcode = normalize(data.barcode || data.unitBarcode);
-        if (!product || normalize(product.barcode) !== barcode) throw Error('Product packing requires reconciliation.');
+        const barcode = normalize(product?.barcode);
+        if (barcode) byBarcode.set(barcode, product);
+        if (!product) {
+          const storedBarcode = normalize(data.barcode || data.unitBarcode);
+          if (storedBarcode) unresolved.add(storedBarcode);
+        }
+      }
+      const missing = [...unresolved].filter(barcode => !byBarcode.has(barcode));
+      await readProducts('barcode', missing, item => {
+        const barcode = normalize(item.barcode);
+        if (!byBarcode.has(barcode)) byBarcode.set(barcode, item);
+      });
+      const numericFallbacks = missing.filter(barcode => !byBarcode.has(barcode) && /^\d+$/.test(barcode) && Number.isSafeInteger(Number(barcode)));
+      const numericProducts = new Map();
+      const numericBarcodes = [...new Set(numericFallbacks.map(Number))];
+      await readProducts('barcode', numericBarcodes, item => {
+        const barcode = Number(item.barcode);
+        if (!numericProducts.has(barcode)) numericProducts.set(barcode, item);
+      });
+      for (const barcode of numericFallbacks) {
+        const product = numericProducts.get(Number(barcode));
+        if (product) byBarcode.set(barcode, product);
+      }
+      const selections = rows.map(({ record, data }) => {
+        const storedBarcode = normalize(data.barcode || data.unitBarcode);
+        const product = products.get(normalize(data.productId)) || byBarcode.get(storedBarcode) || {};
+        const barcode = storedBarcode || normalize(product.barcode);
         // Match Buyer Room packing when Catalogue still uses the legacy price field.
         const hasCatalogueEa = product.ea != null && String(product.ea).trim() !== '';
         return { ...data, id:record._id, barcode, ea:money(data.ea || product.ea || product.price),
