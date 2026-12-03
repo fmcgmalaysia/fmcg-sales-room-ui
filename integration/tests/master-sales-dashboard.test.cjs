@@ -182,7 +182,7 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       await page.goto(outer);
       const frame = page.frameLocator('iframe');
       await frame.getByRole('heading', { name: 'Coral Distribution', exact: true }).waitFor();
-      await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
+      await frame.getByRole('button', { name: 'Open Sales Dashboard', exact: true }).click();
       await frame.getByRole('heading', { name: 'Sales Dashboard', exact: true }).waitFor();
       await frame.getByText('Today 10:12', { exact: true }).waitFor();
       await frame.getByText('Yesterday 15:28', { exact: true }).waitFor();
