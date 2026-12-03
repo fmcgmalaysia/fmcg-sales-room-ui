@@ -161,14 +161,20 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       await frame.getByText('Today 10:12', { exact: true }).waitFor();
       await frame.getByText('Yesterday 15:28', { exact: true }).waitFor();
       assert.deepEqual(await frame.locator('#sales-dashboard-list th').allTextContents(),
-        ['Customer', 'Latest buyer selection', 'New today', 'Awaiting', 'High risk', 'Action']);
-      assert.deepEqual(await frame.locator('#sales-dashboard-summary strong').allTextContents(), ['32 SKUs', '48 SKUs', '7 quotes']);
+        ['Customer', 'Awaiting', 'High risk', 'Action']);
+      assert.deepEqual(await frame.locator('#sales-dashboard-summary strong').allTextContents(),
+        ['7 quotes', '48 SKUs across 2 customers', '32 SKUs today']);
       assert.equal(await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).count(), 1);
       assert.equal(await frame.locator('#sales-dashboard').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
       if (process.env.SALES_DASHBOARD_SCREENSHOTS) {
-        await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-original-layout-' + width + '.png') });
+        await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-priority-candidate-' + width + '.png') });
       }
-      await frame.getByRole('button', { name: '7 high risk for Aster Imports', exact: true }).click();
+      await frame.getByRole('button', { name: /New buyer selections 32/ }).click();
+      await frame.getByRole('heading', { name: 'New buyer selections', exact: true }).waitFor();
+      assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 1);
+      await frame.getByRole('button', { name: /Awaiting quote 48/ }).click();
+      assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 2);
+      await frame.getByRole('button', { name: 'Review quotes', exact: true }).click();
       await frame.getByRole('heading', { name: 'Aster Imports', exact: true }).waitFor();
       await frame.locator('[data-quote-target="risk"]').waitFor();
       await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
