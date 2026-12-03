@@ -9,6 +9,7 @@
   <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
   <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
   <meta name="master-sales-dashboard-build" content="20261204-sales-dashboard-v4">
+  <meta name="master-department-logo-build" content="20261204-sales-logo-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1332,6 +1333,9 @@
   }
   .quotation-nav { gap: 25px; }
   .quotation-nav button { background: transparent; color: #506780; border: 0; padding: 0 2px; cursor: pointer; font: inherit; font-size: 12px; border-radius: 0; }
+  .masthead .master-dashboard-home { display: inline-flex; align-items: center; padding: 0; min-height: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+  .masthead .master-dashboard-home:disabled { cursor: default; }
+  .masthead .master-dashboard-home:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   .wix-quotation-workroom[data-sales-view="dashboard"] :is(#content, #notice, .customer-control) { display: none; }
   .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-nav { background: #f3f6fa; padding-inline: 24px; }
   .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { padding: 10px 24px 6px; gap: 4px; }
@@ -1415,7 +1419,7 @@
 <body class="wix-quotation-workroom">
   <div class="quotation-header">
     <header class="masthead" data-master-workroom-header>
-      <strong><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong>
+      <strong><button type="button" class="master-dashboard-home" id="master-dashboard-home" aria-label="Open Sales Dashboard" disabled><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</button></strong>
       <span class="department">Sales Management</span>
       <div class="header-bottom">
         <span id="staff"></span>
@@ -2107,6 +2111,9 @@ $('#open-sales-dashboard').onclick = () => {
   showSalesView('dashboard');
   void loadSalesDashboard();
 };
+$('#master-dashboard-home').onclick = () => {
+  if (document.body.dataset.salesView !== 'dashboard') $('#open-sales-dashboard').click();
+};
 $('#open-quotations').onclick = () => showSalesView('quotations');
 $('#refresh-sales-dashboard').onclick = () => { void loadSalesDashboard(); };
 $('#sales-dashboard').onclick = event => {
@@ -2266,6 +2273,7 @@ async function initialize() {
     }
     $('#customer').disabled = !result.customers.length;
     $('#open-sales-dashboard').disabled = false;
+    $('#master-dashboard-home').disabled = false;
     message(result.customers.length ? '' : 'No quotation customers are assigned to your account.');
     if (result.customers.length) {
       await refresh({ deferCosts: true, opening: true });
