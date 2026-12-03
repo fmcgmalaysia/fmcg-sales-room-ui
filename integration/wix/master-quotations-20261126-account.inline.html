@@ -6,7 +6,7 @@
   <meta name="build" content="20261201-quotation-note-publisher-v1">
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
-  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v2">
+  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1426,6 +1426,7 @@ const noteFeedback = new Map();
 const priceEdits = new Set();
 const pricesAwaitingWithdrawal = new Set();
 const priceSaves = new Map();
+const unconfirmedQuotationAction = 'The quotation action could not be confirmed.';
 let publicationRead;
 let current = null;
 let staffId = '';
@@ -1794,7 +1795,7 @@ window.addEventListener('message', event => {
       content.replaceChildren();
       message(m.error || 'Your staff access could not be confirmed.', true);
     }
-    pending.reject(Error(m.error || 'The quotation action could not be confirmed.'));
+    pending.reject(Error(m.error || unconfirmedQuotationAction));
   }
 });
 
@@ -2690,13 +2691,21 @@ function queueStaffPrice(row, input) {
 async function showStaffPriceConflict(row, state, id) {
   if (current?.customer?.customerId !== state.context) return;
   const workspace = current;
-  message('This quotation changed. Checking the current staff draft…', true);
+  const reportedConflict = state.error.startsWith('This quotation changed');
+  if (reportedConflict) message('This quotation changed. Checking the current staff draft…', true);
   try {
     const response = await api('quotes', { deferCosts: true }, state.context);
     if (current !== workspace || response?.staffId !== staffId || response.customer?.customerId !== state.context) return;
     const latest = response.rows?.find(item => item.id === row.id && entryKey(item) === id);
     const visible = workspace.rows.find(item => item.id === row.id && entryKey(item) === id);
     if (!latest || !visible || latest.revision < visible.revision || latest.draftRevision < visible.draftRevision) return;
+    if (!reportedConflict) {
+      const packet = state.packet;
+      if (!packet || (latest.revision <= packet.revision && latest.draftRevision <= packet.draftRevision)) return;
+      // The server may have saved this exact edit even if the bridge lost its reply. Keep the same request available to retry.
+      if (latest.revision === packet.revision && latest.draftRevision === packet.draftRevision + 1 &&
+          latest.draft?.mode === packet.input.mode && latest.draft.value === packet.input.value) return;
+    }
     Object.assign(visible, { revision: latest.revision, draftRevision: latest.draftRevision, draft: latest.draft,
       published: latest.published, pending: latest.pending });
     const price = latest.draft?.priceCtn;
@@ -2704,7 +2713,7 @@ async function showStaffPriceConflict(row, state, id) {
     const author = latest.draftSavedBy ? `, saved by ${latest.draftSavedBy}` : '';
     state.error = `This quotation changed. ${confirmed}${author}. Your entry is retained. Review the price before entering it again.`;
   } catch { /* Keep the pending value and the conflict notice if the read fails. */ }
-  if (current === workspace) message(state.error, true);
+  if (current === workspace && state.error.startsWith('This quotation changed')) message(state.error, true);
 }
 function runStaffPriceSave(row, state) {
   const id = entryKey(row);
@@ -2748,7 +2757,9 @@ function runStaffPriceSave(row, state) {
   };
   state.task = run().catch(async error => {
     state.error = error.message || 'The price save could not be confirmed.';
-    if (state.error.startsWith('This quotation changed')) await showStaffPriceConflict(row, state, id);
+    if (state.error === unconfirmedQuotationAction || state.error.startsWith('This quotation changed')) {
+      await showStaffPriceConflict(row, state, id);
+    }
   })
     .finally(() => {
       state.task = null;

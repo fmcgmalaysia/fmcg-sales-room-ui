@@ -61,7 +61,7 @@ test('price commits save in the background, serialize by row, recover a missing 
         if (m.type !== 'MASTER_QUOTATION_REQUEST') return;
         const result = await quoteFixtureResponse(m);
         source.postMessage({...m,type:'MASTER_QUOTATION_RESULT',ok:!result.failed,
-          error:result.message || 'The price save could not be confirmed.',result:{...result,staffId:${JSON.stringify(staffId)}}},origin);
+          error:result.message || 'The quotation action could not be confirmed.',result:{...result,staffId:${JSON.stringify(staffId)}}},origin);
       };
     </script>`;
     await page.route('**/*', route => {
@@ -131,7 +131,7 @@ test('price commits save in the background, serialize by row, recover a missing 
     await price(row('first')).press('Enter');
     const conflict = await requested(5);
     assert.equal(conflict.packet.draftRevision, 2);
-    conflict.resolve({ failed: true, message: 'This quotation changed. Review the current staff draft.' });
+    conflict.resolve({ failed: true });
     const notice = page.frameLocator('iframe').locator('#notice-text');
     await notice.getByText('Current draft: MYR 61.92 per carton, saved by Another editor.', { exact: false }).waitFor();
     assert.equal(await price(row('first')).inputValue(), '0.23');
