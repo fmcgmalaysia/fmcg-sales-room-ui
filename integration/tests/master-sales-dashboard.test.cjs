@@ -66,6 +66,7 @@ test('dashboard derives its scope from the bound staff and preserves the normal 
   const run = createMasterQuotationActions({
     readIdentity: async () => ({ record: identity }),
     readCustomers: async () => [customer, denied, archived],
+    readCustomer: async id => [customer, denied, archived].find(row => row.customerId === id),
     readDashboard: async customers => {
       calls.push(customers.map(row => row.customerId));
       return [{ customerId: customer.customerId, awaiting: 3 }, { customerId: denied.customerId, awaiting: 90 }];
@@ -77,6 +78,7 @@ test('dashboard derives its scope from the bound staff and preserves the normal 
   assert.equal(result.staffId, staff.title);
   assert.deepEqual(Array.from(result.summaries.map(row => row.customerId)), [customer.customerId]);
   assert.deepEqual(Array.from(calls[0]), [customer.customerId]);
+  assert.equal((await run('dashboard-risk', 'PRIVATE')).accessDenied, true);
   identity = { ...staff, staffStatus: 'SUSPENDED' };
   assert.equal((await run('dashboard', '')).accessDenied, true);
   assert.equal(calls.length, 1);
@@ -117,14 +119,19 @@ test('dashboard only counts active quotes and separates missing data from confir
     ['boundary', { snapshot: { costMyr: 368.016, draft: priced } }]
   ]);
   const newDraft = new Map([['draft', { selectionEpoch: '', draft: priced, cost: { costMyr: 380 } }]]);
+  let costReads = 0;
   const service = createMasterQuotationService({ revisions: { latestFor: async () => snapshots },
-    currentDrafts: { latestFor: async () => newDraft }, readCurrentCosts: async () => ({}) });
+    currentDrafts: { latestFor: async () => newDraft }, readCurrentCosts: async () => { costReads++; return {}; } });
   const [summary] = await service.dashboard([customer], selections, new Map([['USD', 4]]), now);
   assert.deepEqual({ ...summary }, {
-    customerId: customer.customerId, name: customer.name, awaiting: 6, risk: 2, unverifiedRisk: 1,
+    customerId: customer.customerId, name: customer.name, awaiting: 6, riskPending: 4,
     newToday: 2, latestSelectionAt: now - 5000
   });
-  const [noFx] = await service.dashboard([customer], selections, new Map(), now);
+  assert.equal(costReads, 0);
+  const [risk] = await service.dashboard([customer], selections, new Map([['USD', 4]]), now, { checkRisk: true });
+  assert.deepEqual({ ...risk }, { customerId: customer.customerId, risk: 2, unverifiedRisk: 1 });
+  assert.equal(costReads, 1);
+  const [noFx] = await service.dashboard([customer], selections, new Map(), now, { checkRisk: true });
   assert.equal(noFx.risk, 0);
   assert.equal(noFx.unverifiedRisk, 4);
   await assert.rejects(service.dashboard([customer], [{ ...base, customerId: 'PRIVATE' }], new Map()), /scope/);
@@ -140,6 +147,8 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
     for (const width of [1440, 768, 550, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const requests = [];
+      let finishRisk;
+      const riskGate = new Promise(resolve => { finishRisk = resolve; });
       const aster = { ...customer, name: 'Aster Imports' };
       const other = { ...customer, customerId: 'OTHER', name: 'Coral Distribution' };
       const row = { id: 'product-one', name: 'Example product', barcode: '9556001234567', packing: '24 EA', ea: 24,
@@ -149,10 +158,13 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
         const identity = { staffId: staff.title, staffName: staff.staffName };
         if (action === 'customers') return { ...identity, customers: [other, aster] };
         if (action === 'dashboard') return { ...identity, asOf: Date.parse('2026-12-03T03:00:00Z'),
-          summaries: [{ customerId: aster.customerId, awaiting: 40, risk: 7, unverifiedRisk: 0, newToday: 32,
+          summaries: [{ customerId: aster.customerId, awaiting: 40, riskPending: 7, newToday: 32,
             latestSelectionAt: Date.parse('2026-12-03T02:12:00Z') },
-          { customerId: other.customerId, awaiting: 8, risk: 0, unverifiedRisk: 0, newToday: 0,
+          { customerId: other.customerId, awaiting: 8, riskPending: 2, newToday: 0,
             latestSelectionAt: Date.parse('2026-12-02T07:28:00Z') }] };
+        if (action === 'dashboard-risk') return riskGate.then(() => customerId === other.customerId
+          ? { staffId: identity.staffId, invalid: true }
+          : { ...identity, customerId, risk: 7, unverifiedRisk: 0 });
         if (action === 'quotes') return { ...identity, customer: { ...(customerId === customer.customerId ? aster : other), rateToMyr: 4.5 },
           canEdit: true, canPublish: true, rows: customerId === customer.customerId ? [row] : [] };
         return { ...identity, rows: [], counts: [], items: [] };
@@ -177,7 +189,7 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       assert.deepEqual(await frame.locator('#sales-dashboard-list th').allTextContents(),
         ['Customer', 'Awaiting', 'High risk', 'Action']);
       assert.deepEqual(await frame.locator('#sales-dashboard-summary strong').allTextContents(),
-        ['7 quotes', '48 SKUs across 2 customers', '32 SKUs today']);
+        ['—', '48 SKUs across 2 customers', '32 SKUs today']);
       assert.equal(await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).count(), 1);
       assert.equal(await frame.locator('#sales-dashboard').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
       assert.equal(await frame.locator('#sales-dashboard-list').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
@@ -186,6 +198,9 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       }
       await frame.getByRole('button', { name: /New buyer selections 32/ }).click();
       await frame.getByRole('heading', { name: 'New buyer selections', exact: true }).waitFor();
+      assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 1);
+      finishRisk();
+      await frame.getByText(/2 unverified/).first().waitFor();
       assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 1);
       await frame.getByRole('button', { name: /Awaiting quote 48/ }).click();
       assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 2);

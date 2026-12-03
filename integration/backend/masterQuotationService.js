@@ -127,7 +127,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
   }
 
   return {
-    async dashboard(customers, rows, rates, now = Date.now()) {
+    async dashboard(customers, rows, rates, now = Date.now(), { checkRisk = false } = {}) {
       const today = buyerSelectionDay.format(now);
       const byCustomer = new Map(customers.map(customer => [customer.customerId, []]));
       const ids = new Set();
@@ -135,13 +135,6 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
         if (!byCustomer.has(row.customerId) || ids.has(row.id)) throw Error('Dashboard quotation scope could not be confirmed.');
         ids.add(row.id);
         byCustomer.get(row.customerId).push(row);
-      }
-      const barcodes = [...new Set(rows.map(row => row.barcode))];
-      const reference = new Map();
-      for (let offset = 0; offset < barcodes.length; offset += 1000) {
-        const batch = barcodes.slice(offset, offset + 1000);
-        const costs = await currentCosts(batch.map(barcode => ({ barcode })));
-        if (costs) for (const barcode of batch) reference.set(barcode, costs[barcode]);
       }
       const result = [];
       for (let offset = 0; offset < customers.length; offset += 3) {
@@ -153,7 +146,8 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
           const [versions, drafts] = await Promise.all([
             revisions.latestFor(customerId, selectionIds), currentDrafts.latestFor(customerId, selectionIds)
           ]);
-          let awaiting = 0, risk = 0, unverifiedRisk = 0, newToday = 0, latestSelectionAt = null;
+          let awaiting = 0, newToday = 0, latestSelectionAt = null;
+          const priced = [];
           for (const row of selections) {
             const epoch = row.selectionEpoch || '';
             const snapshot = versions.get(row.id)?.snapshot || blank;
@@ -163,16 +157,29 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
             if (!visible) awaiting++;
             const quote = visible ? { mode: 'EA', value: published.priceEa, priceCtn: published.priceCtn, cartonCents: true } :
               staffDraft?.draft ?? currentDraft(snapshot, epoch);
-            const cost = rowSnapshot(row, reference.get(row.barcode)).costMyr ?? staffDraft?.cost?.costMyr ?? snapshot.costMyr;
-            const highRisk = dashboardRisk(row, quote, rates.get(preferredCurrency), cost);
-            if (highRisk === true) risk++;
-            if (highRisk === null) unverifiedRisk++;
+            if (quote) priced.push({ row, quote, savedCost: staffDraft?.cost?.costMyr ?? snapshot.costMyr });
             if (Number.isFinite(row.selectedAt) && row.selectedAt > 0 && row.selectedAt <= now) {
               latestSelectionAt = Math.max(latestSelectionAt ?? 0, row.selectedAt);
               if (buyerSelectionDay.format(row.selectedAt) === today) newToday++;
             }
           }
-          return { customerId, name, awaiting, risk, unverifiedRisk, newToday, latestSelectionAt };
+          if (!checkRisk) {
+            return { customerId, name, awaiting, riskPending: priced.length, newToday, latestSelectionAt };
+          }
+          const rate = rates.get(preferredCurrency);
+          // One cost request per customer. If the catalogue ever exceeds the
+          // Pointbase limit, leave the remainder explicitly unverified.
+          const checkable = priced.slice(0, 1000);
+          const reference = positive(rate) ? await currentCosts(checkable.map(({ row }) => row)) : null;
+          let risk = 0;
+          let unverifiedRisk = priced.length - checkable.length;
+          for (const { row, quote, savedCost } of checkable) {
+            const cost = rowSnapshot(row, reference?.[row.barcode]).costMyr ?? savedCost;
+            const highRisk = dashboardRisk(row, quote, rate, cost);
+            if (highRisk === true) risk++;
+            if (highRisk === null) unverifiedRisk++;
+          }
+          return { customerId, risk, unverifiedRisk };
         })));
       }
       return result;

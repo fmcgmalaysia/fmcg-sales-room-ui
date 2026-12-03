@@ -55,12 +55,12 @@ const operate = createMasterQuotationActions({
     }
     return counts;
   },
-  async readDashboard(customers, asOf) {
+  async readDashboard(customers, asOf, checkRisk = false) {
     const ids = [...new Set(customers.map(customer => customer.customerId))];
     if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
     const selections = [];
     const currencies = [...new Set(customers.map(customer => customer.preferredCurrency))];
-    const exchangeRates = readCurrentAdminFx(currencies).catch(() => []);
+    const exchangeRates = checkRisk ? readCurrentAdminFx(currencies).catch(() => []) : [];
     for (let offset = 0; offset < ids.length; offset += 16) {
       const batches = [ids.slice(offset, offset + 8), ids.slice(offset + 8, offset + 16)].filter(batch => batch.length);
       const results = await Promise.all(batches.map(customerIds => read({ action: 'dashboard-selections', customerIds })));
@@ -70,7 +70,7 @@ const operate = createMasterQuotationActions({
       }
     }
     const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
-    return quotation.dashboard(customers, selections, rates, asOf);
+    return quotation.dashboard(customers, selections, rates, asOf, { checkRisk });
   },
   readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation

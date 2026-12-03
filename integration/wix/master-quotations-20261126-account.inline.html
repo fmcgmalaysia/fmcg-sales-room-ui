@@ -8,7 +8,7 @@
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
   <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
   <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
-  <meta name="master-sales-dashboard-build" content="20261203-sales-dashboard-v3">
+  <meta name="master-sales-dashboard-build" content="20261204-sales-dashboard-v4">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1893,7 +1893,7 @@ window.addEventListener('message', event => {
   clearTimeout(pending.timer);
   if (m.ok === true) pending.resolve(m.result);
   else {
-    if (m.accessDenied === true && (!pending.context || pending.context === customerId())) {
+    if (m.accessDenied === true && pending.action !== 'dashboard-risk' && (!pending.context || pending.context === customerId())) {
       generation++;
       current = null;
       updateCostWait();
@@ -1941,6 +1941,7 @@ const dashboardTime = new Intl.DateTimeFormat('en-GB', {
 });
 let dashboardRead = 0;
 let dashboardJump = '';
+let dashboardFilter = 'all';
 
 function dashboardSelectionTime(timestamp, asOf) {
   if (timestamp === null) return '—';
@@ -1964,6 +1965,7 @@ function showSalesView(view) {
 }
 
 function filterSalesDashboard(filter) {
+  dashboardFilter = filter;
   const titles = { all: 'Quotation queue', awaiting: 'Awaiting quote', today: 'New buyer selections', risk: 'High-risk quotes' };
   $('#sales-dashboard-queue-heading').textContent = titles[filter];
   document.querySelectorAll('[data-dashboard-filter]').forEach(button => {
@@ -1997,25 +1999,65 @@ async function loadSalesDashboard() {
       throw Error('Dashboard access could not be confirmed.');
     }
     const permitted = new Map(Array.from($('#customer').options, option => [option.value, option.dataset.name]));
-    const counts = ['awaiting', 'risk', 'unverifiedRisk', 'newToday'];
+    const counts = ['awaiting', 'riskPending', 'newToday'];
     if (result.summaries.some(row => !permitted.has(row.customerId) ||
       counts.some(key => !Number.isSafeInteger(row[key]) || row[key] < 0) ||
       (row.latestSelectionAt !== null && !Number.isFinite(new Date(row.latestSelectionAt).getTime())))) {
       throw Error('Dashboard data could not be confirmed.');
     }
-    $('#sales-dashboard-asof').textContent = 'My customers · ' + dashboardHeadingDate.format(result.asOf);
-    const activity = result.summaries.filter(row => row.latestSelectionAt !== null)
+    const summaries = result.summaries.map(row => ({ ...row, risk: 0, unverifiedRisk: 0 }));
+    renderSalesDashboard(summaries, result.asOf, permitted);
+    const pending = summaries.filter(row => row.riskPending > 0)
+      .sort((a, b) => b.awaiting - a.awaiting);
+    const readNextRisk = async () => {
+      while (request === dashboardRead && document.body.dataset.salesView === 'dashboard' && pending.length) {
+        const row = pending.shift();
+        try {
+          const risk = await api('dashboard-risk', undefined, row.customerId);
+          if (risk?.staffId !== staffId || risk.customerId !== row.customerId ||
+              !['risk', 'unverifiedRisk'].every(key => Number.isSafeInteger(risk[key]) && risk[key] >= 0)) {
+            throw Error('Quotation risk could not be confirmed.');
+          }
+          row.risk = risk.risk;
+          row.unverifiedRisk = risk.unverifiedRisk;
+        } catch {
+          row.unverifiedRisk = row.riskPending;
+        }
+        row.riskPending = 0;
+        if (request === dashboardRead && document.body.dataset.salesView === 'dashboard') {
+          renderSalesDashboard(summaries, result.asOf, permitted);
+        }
+      }
+    };
+    await Promise.all([readNextRisk(), readNextRisk()]);
+  } catch {
+    if (request === dashboardRead) status.textContent = 'Dashboard could not be loaded. Use Refresh to retry.';
+  } finally {
+    if (request === dashboardRead) refresh.disabled = false;
+  }
+}
+
+function renderSalesDashboard(summaries, asOf, permitted) {
+    const focused = document.activeElement?.closest('#sales-dashboard button');
+    const focusLabel = focused?.getAttribute('aria-label');
+    const focusCustomer = focused?.dataset.dashboardCustomer;
+    const focusFilter = focused?.dataset.dashboardFilter;
+    const focusRisk = focused?.dataset.dashboardTarget;
+    $('#sales-dashboard-asof').textContent = 'My customers · ' + dashboardHeadingDate.format(asOf);
+    const activity = summaries.filter(row => row.latestSelectionAt !== null)
       .sort((a, b) => b.latestSelectionAt - a.latestSelectionAt).slice(0, 5);
-    const rows = result.summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
-      (b.risk > 0) - (a.risk > 0) || (b.newToday > 0) - (a.newToday > 0) ||
+    const counts = ['awaiting', 'risk', 'riskPending', 'unverifiedRisk', 'newToday'];
+    const rows = summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
+      (b.newToday > 0) - (a.newToday > 0) ||
       (b.latestSelectionAt ?? 0) - (a.latestSelectionAt ?? 0) || b.awaiting - a.awaiting ||
       permitted.get(a.customerId).localeCompare(permitted.get(b.customerId)));
     const total = key => rows.reduce((sum, row) => sum + row[key], 0);
-    const checked = total('risk'), unchecked = total('unverifiedRisk');
+    const checked = total('risk'), unchecked = total('unverifiedRisk'), checking = total('riskPending');
     const awaitingCustomers = rows.filter(row => row.awaiting > 0).length;
     const riskCustomers = rows.filter(row => row.risk > 0);
     const riskDetail = riskCustomers.length === 1 ? escapeHtml(permitted.get(riskCustomers[0].customerId)) :
-      riskCustomers.length ? `${riskCustomers.length} customers` : 'No confirmed exceptions';
+      riskCustomers.length ? `${riskCustomers.length} customers` : checking ? 'Checking risk' :
+        unchecked ? 'Risk check incomplete' : 'No confirmed exceptions';
     const riskAction = riskCustomers.length === 1
       ? `data-dashboard-customer="${escapeHtml(riskCustomers[0].customerId)}" data-dashboard-target="risk"`
       : 'data-dashboard-filter="risk" aria-pressed="false"';
@@ -2023,8 +2065,8 @@ async function loadSalesDashboard() {
       <span class="sales-dashboard-mark ${tone}" aria-hidden="true">${icon}</span><span><span>${title}</span><strong>${count} <small>${detail}</small></strong></span><span class="sales-dashboard-arrow" aria-hidden="true">→</span></button>`;
     $('#sales-dashboard-summary').innerHTML = `<section class="sales-dashboard-risk" aria-label="High-risk quotes">
       <span class="sales-dashboard-mark" aria-hidden="true">!</span><h2>High-risk quotes</h2>
-      <strong>${checked || !unchecked ? `${checked} <span>${checked === 1 ? 'quote' : 'quotes'}</span>` : '—'}</strong>
-      <div class="sales-dashboard-risk-footer"><span>${riskDetail}${unchecked ? ` · ${unchecked} to check` : ''}</span>
+      <strong>${checked || (!unchecked && !checking) ? `${checked} <span>${checked === 1 ? 'quote' : 'quotes'}</span>` : '—'}</strong>
+      <div class="sales-dashboard-risk-footer"><span>${riskDetail}${checking ? ` · ${checking} remaining` : ''}${unchecked ? ` · ${unchecked} unverified` : ''}</span>
       ${checked ? `<button type="button" class="sales-dashboard-review" ${riskAction}>Review quotes <span aria-hidden="true">↗</span></button>` : ''}</div></section>
       <div class="sales-dashboard-pulses">
         ${pulse('awaiting', 'Awaiting quote', total('awaiting'), 'SKUs across ' + awaitingCustomers + (awaitingCustomers === 1 ? ' customer' : ' customers'), '◷', 'wait')}
@@ -2032,11 +2074,11 @@ async function loadSalesDashboard() {
     $('#sales-dashboard-activity-list').innerHTML = activity.length ? '<ol>' + activity.map(row => {
       const detail = row.newToday ? `${row.newToday} new ${row.newToday === 1 ? 'selection' : 'selections'} today` :
         row.awaiting ? `${row.awaiting} ${row.awaiting === 1 ? 'selection' : 'selections'} awaiting quote` : '';
-      return `<li ${row.newToday ? 'data-today' : ''}><time datetime="${new Date(row.latestSelectionAt).toISOString()}">${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, result.asOf))}</time>
+      return `<li ${row.newToday ? 'data-today' : ''}><time datetime="${new Date(row.latestSelectionAt).toISOString()}">${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, asOf))}</time>
         <button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}">${escapeHtml(permitted.get(row.customerId))} ↗</button>${detail ? `<span>${detail}</span>` : ''}</li>`;
     }).join('') + '</ol>' : '<p>No recent buyer selections.</p>';
     $('.sales-dashboard-activity').hidden = false;
-    status.textContent = rows.length ? '' : 'No quotation tasks for your customers.';
+    $('#sales-dashboard-status').textContent = rows.length ? '' : 'No quotation tasks for your customers.';
     $('#sales-dashboard-list').innerHTML =
       '<table aria-label="Sales quotation queue"><thead><tr><th scope="col">Customer</th><th scope="col">Awaiting</th><th scope="col">High risk</th><th scope="col">Action</th></tr></thead><tbody>' +
       rows.map(row => {
@@ -2044,17 +2086,21 @@ async function loadSalesDashboard() {
         const name = escapeHtml(permitted.get(row.customerId));
         const jump = row.awaiting ? 'awaiting' : row.risk ? 'risk' : '';
         return `<tr ${row.awaiting ? 'data-awaiting' : ''} ${row.newToday ? 'data-today' : ''} ${row.risk ? 'data-risk' : ''}>
-          <td><strong>${name}</strong><small>Latest selection · ${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, result.asOf))}</small></td>
+          <td><strong>${name}</strong><small>Latest selection · ${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, asOf))}</small></td>
           <td data-label="Awaiting">${row.awaiting ? `<span class="count wait">${row.awaiting}</span>` : '—'}</td>
-          <td data-label="High risk">${row.risk ? `<button type="button" class="count risk" data-dashboard-customer="${id}" data-dashboard-target="risk" aria-label="Review ${row.risk} high-risk quotes for ${name}">${row.risk} ↗</button>` : '—'}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' to check</small>' : ''}</td>
+          <td data-label="High risk">${row.risk ? `<button type="button" class="count risk" data-dashboard-customer="${id}" data-dashboard-target="risk" aria-label="Review ${row.risk} high-risk quotes for ${name}">${row.risk} ↗</button>` : '—'}${row.riskPending ? '<small>Checking…</small>' : ''}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' unverified</small>' : ''}</td>
           <td><button type="button" class="sales-queue-open" data-dashboard-customer="${id}" data-dashboard-jump="${jump}" aria-label="Open Quotation for ${name}">Open Quotation <span aria-hidden="true">→</span></button></td></tr>`;
       }).join('') + '</tbody></table>';
     $('#sales-dashboard-list').hidden = !rows.length;
-  } catch {
-    if (request === dashboardRead) status.textContent = 'Dashboard could not be loaded. Use Refresh to retry.';
-  } finally {
-    if (request === dashboardRead) refresh.disabled = false;
-  }
+    filterSalesDashboard(dashboardFilter);
+    if (focused && !focused.isConnected) {
+      const replacement = Array.from($('#sales-dashboard').querySelectorAll('button')).find(button =>
+        (focusLabel && button.getAttribute('aria-label') === focusLabel) ||
+        (focusCustomer && button.dataset.dashboardCustomer === focusCustomer && button.dataset.dashboardTarget === focusRisk &&
+          button.closest('table, aside, section')?.className === focused.closest('table, aside, section')?.className) ||
+        (focusFilter && button.dataset.dashboardFilter === focusFilter));
+      replacement?.focus({ preventScroll: true });
+    }
 }
 
 $('#open-sales-dashboard').onclick = () => {

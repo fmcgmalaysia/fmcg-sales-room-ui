@@ -1,7 +1,7 @@
 const KEY = /^[A-Za-z0-9_-]{1,120}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DIRECTORY = new Set(['customers', 'selection-counts', 'dashboard']);
-const ACTIONS = new Set([...DIRECTORY, 'quotes', 'quote-current-costs', 'purchase-history', 'cost', 'cost-status', 'draft', 'save-note', 'publish']);
+const ACTIONS = new Set([...DIRECTORY, 'dashboard-risk', 'quotes', 'quote-current-costs', 'purchase-history', 'cost', 'cost-status', 'draft', 'save-note', 'publish']);
 
 function editInput(action, input) {
   if (!input || typeof input.selectionId !== 'string' || !KEY.test(input.selectionId) ||
@@ -55,7 +55,9 @@ export function connectMasterQuotationFrame(frame, run) {
       return;
     }
     try {
-      const result = action === 'dashboard' ? await run(action, customerId) : await run(action, customerId, input);
+      const result = action === 'dashboard' || action === 'dashboard-risk'
+        ? await run(action, customerId)
+        : await run(action, customerId, input);
       if (result?.accessDenied === true) {
         frame.postMessage({ ...envelope, ok: false, accessDenied: true, error: 'Your staff access could not be confirmed.' });
         return;

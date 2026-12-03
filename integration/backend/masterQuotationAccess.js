@@ -3,6 +3,7 @@ import { canEnterQuotations, canQuoteManagedCustomer, canUseSalesRoomCustomer, n
 const ACTION_POLICY = Object.freeze({
   quotes: ['VIEW', 'VIEW'],
   'quote-current-costs': ['VIEW', 'VIEW'],
+  'dashboard-risk': ['VIEW', 'VIEW'],
   'purchase-history': ['VIEW', 'VIEW'],
   cost: ['EDIT', 'EDIT_QUOTATION'],
   'cost-status': ['EDIT', 'EDIT_QUOTATION'],
@@ -59,6 +60,11 @@ export function createMasterQuotationActions({ readIdentity, readCustomer, readQ
     const customer = context?.customer ?? await readCustomer(customerId, action);
     if (customer?.customerId !== customerId || !activeWebCustomer(customer) || !canQuoteManagedCustomer(record, customer)) return { accessDenied: true };
     const scope = { staffId, staffName, customer };
+    if (action === 'dashboard-risk') {
+      const summary = await readDashboard([customer], Date.now(), true);
+      const { risk, unverifiedRisk } = summary[0];
+      return { staffId, customerId, risk, unverifiedRisk };
+    }
     if (action === 'quote-current-costs') {
       return { staffId, customerId, rows: await quotation.listCurrentCosts(scope, context?.selections) };
     }
