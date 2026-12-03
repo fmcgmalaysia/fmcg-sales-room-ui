@@ -7,6 +7,9 @@ const round = value => Number(value.toFixed(6));
 const roundCartonCents = value => Math.round(Math.round(value * 1e6) / 1e4) / 100;
 const digest = (...fields) => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 const positive = value => Number.isFinite(value) && value > 0;
+const buyerSelectionDay = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: 'numeric', day: 'numeric'
+});
 const requestKey = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
 function validateCommand(command) {
@@ -125,6 +128,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
 
   return {
     async dashboard(customers, rows, rates, now = Date.now()) {
+      const today = buyerSelectionDay.format(now);
       const byCustomer = new Map(customers.map(customer => [customer.customerId, []]));
       const ids = new Set();
       for (const row of rows) {
@@ -149,7 +153,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
           const [versions, drafts] = await Promise.all([
             revisions.latestFor(customerId, selectionIds), currentDrafts.latestFor(customerId, selectionIds)
           ]);
-          let awaiting = 0, risk = 0, unverifiedRisk = 0, recent = 0, latestSelectionAt = null;
+          let awaiting = 0, risk = 0, unverifiedRisk = 0, newToday = 0, latestSelectionAt = null;
           for (const row of selections) {
             const epoch = row.selectionEpoch || '';
             const snapshot = versions.get(row.id)?.snapshot || blank;
@@ -165,10 +169,10 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
             if (highRisk === null) unverifiedRisk++;
             if (Number.isFinite(row.selectedAt) && row.selectedAt > 0 && row.selectedAt <= now) {
               latestSelectionAt = Math.max(latestSelectionAt ?? 0, row.selectedAt);
-              if (row.selectedAt >= now - 7 * 86400000) recent++;
+              if (buyerSelectionDay.format(row.selectedAt) === today) newToday++;
             }
           }
-          return { customerId, name, awaiting, risk, unverifiedRisk, recent, latestSelectionAt };
+          return { customerId, name, awaiting, risk, unverifiedRisk, newToday, latestSelectionAt };
         })));
       }
       return result;

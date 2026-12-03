@@ -55,7 +55,7 @@ const operate = createMasterQuotationActions({
     }
     return counts;
   },
-  async readDashboard(customers) {
+  async readDashboard(customers, asOf) {
     const ids = [...new Set(customers.map(customer => customer.customerId))];
     if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
     const selections = [];
@@ -70,7 +70,7 @@ const operate = createMasterQuotationActions({
       }
     }
     const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
-    return quotation.dashboard(customers, selections, rates);
+    return quotation.dashboard(customers, selections, rates, asOf);
   },
   readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation

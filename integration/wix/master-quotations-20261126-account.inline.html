@@ -8,7 +8,7 @@
   <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
   <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
   <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
-  <meta name="master-sales-dashboard-build" content="20261203-sales-dashboard-v1">
+  <meta name="master-sales-dashboard-build" content="20261203-sales-dashboard-v2">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -1330,38 +1330,62 @@
   @media (prefers-reduced-motion: reduce) {
     .quote-cost-wait-progress::before { animation: none; }
   }
-  .quotation-nav button { background: transparent; color: inherit; border: 0; cursor: pointer; font: inherit; }
+  .quotation-nav { gap: 25px; }
+  .quotation-nav button { background: transparent; color: #506780; border: 0; padding: 0 2px; cursor: pointer; font: inherit; font-size: 12px; border-radius: 0; }
   .wix-quotation-workroom[data-sales-view="dashboard"] :is(#content, #notice, .customer-control) { display: none; }
-  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { max-width: 1280px; margin-inline: auto; padding-inline: 14px; }
-  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-controls[data-collapsed] > div { transform: none; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-nav { background: #f3f6fa; padding-inline: 24px; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { padding: 10px 24px 6px; gap: 4px; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-heading { font-size: 34px; line-height: 1.18; font-weight: 750; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-controls { grid-template-rows: 1fr; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] main { padding: 0 24px 28px; }
+  #sales-dashboard-asof { flex-basis: 100%; color: #506780; margin: 3px 0 0; font-size: 13px; }
   #sales-dashboard[hidden] { display: none; }
-  #sales-dashboard { max-width: 1280px; margin: 0 auto; padding: 16px 14px 32px; }
-  .sales-dashboard-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
-  .sales-dashboard-summary div { border: 1px solid #cbdae8; border-radius: 8px; background: #fff; padding: 12px 14px; }
-  .sales-dashboard-summary span, .sales-dashboard-summary small { display: block; color: #506980; font-size: 11px; }
-  .sales-dashboard-summary strong { display: block; color: #173651; font-size: 24px; line-height: 1.25; margin: 3px 0; }
-  .sales-dashboard-summary .sales-risk-count { color: #a5162a; }
-  .sales-dashboard-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .sales-dashboard-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 13px; }
+  .sales-dashboard-summary div { border: 1px solid #d1ddeb; border-radius: 8px; background: #fff; padding: 7px 12px 8px; min-height: 78px; }
+  .sales-dashboard-summary span, .sales-dashboard-summary small { display: block; color: #506780; font-size: 12px; }
+  .sales-dashboard-summary small { margin-top: 2px; text-align: right; font-size: 11px; }
+  .sales-dashboard-summary strong { display: block; color: #14263d; font-size: 24px; line-height: 1.22; margin: 2px 0; font-weight: 650; }
+  .sales-dashboard-summary .sales-awaiting-count { color: #965008; }
+  .sales-dashboard-summary .sales-risk-count { color: #a71732; }
+  .sales-dashboard-queue { background: #fff; border: 1px solid #d1ddeb; border-radius: 8px; overflow: hidden; }
+  .sales-dashboard-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 14px; min-height: 36px; }
   .sales-dashboard-toolbar h2 { margin: 0; color: #173651; font-size: 15px; }
-  .sales-dashboard-refresh { color: #245484; background: #fff; border: 1px solid #bdd0e2; border-radius: 6px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
-  .sales-dashboard-list { background: #fff; border: 1px solid #cbd9e8; border-radius: 8px; overflow: hidden; }
-  .sales-dashboard-list table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  .sales-dashboard-list th, .sales-dashboard-list td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #dbe6ef; }
-  .sales-dashboard-list th { background: #e6eff7; color: #173651; }
+  .sales-dashboard-refresh { color: #275989; background: transparent; border: 0; padding: 4px 0; font-size: 12px; cursor: pointer; }
+  .sales-dashboard-refresh:disabled { opacity: .55; cursor: default; }
+  .sales-dashboard-list table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  .sales-dashboard-list th, .sales-dashboard-list td { text-align: left; padding: 5px 14px; border-bottom: 1px solid #dbe6ef; }
+  .sales-dashboard-list th { background: #edf3f9; color: #405b78; font-size: 12px; font-weight: 600; }
+  .sales-dashboard-list th:nth-child(1) { width: 27%; }
+  .sales-dashboard-list th:nth-child(2) { width: 20.5%; }
+  .sales-dashboard-list th:nth-child(3) { width: 14%; }
+  .sales-dashboard-list th:nth-child(4) { width: 11.5%; }
+  .sales-dashboard-list th:nth-child(5) { width: 13%; }
   .sales-dashboard-list tr:last-child td { border-bottom: none; }
   .sales-dashboard-list small { display: block; color: #506980; margin-top: 3px; }
-  .sales-dashboard-list button { min-height: 34px; padding: 5px 9px; border-radius: 5px; border: 1px solid #b8cde1; background: #f2f7fb; color: #225486; font: inherit; font-weight: 700; cursor: pointer; }
-  .sales-dashboard-list button[data-dashboard-target="awaiting"] { background: #fff0d9; color: #6c4300; border-color: #eed7b0; }
-  .sales-dashboard-list button[data-dashboard-target="risk"] { background: #e51b2b; color: #fff; border-color: #e51b2b; }
-  #sales-dashboard-status { color: #506980; font-size: 12px; }
+  .sales-dashboard-list button { border: 0; background: transparent; color: inherit; padding: 3px 0; min-height: 25px; font: inherit; text-align: left; cursor: pointer; }
+  .sales-dashboard-list button:hover, .sales-dashboard-refresh:hover { text-decoration: underline; }
+  .sales-dashboard-list :is(.sales-queue-customer, .sales-queue-open) { font-weight: 650; }
+  .sales-dashboard-list .sales-queue-open { color: #1d5797; }
+  .sales-dashboard-list button[data-dashboard-target="risk"] { color: #a71732; font-weight: 650; }
+  #sales-dashboard-status { color: #506980; font-size: 12px; margin: 0; padding: 2px 14px 12px; }
+  #sales-dashboard-status:empty { display: none; }
   @media(max-width: 600px) {
-    #sales-dashboard { padding: 10px; }
-    .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { padding-inline: 10px; }
-    .sales-dashboard-summary { gap: 5px; }
-    .sales-dashboard-summary div { padding: 8px 6px; }
-    .sales-dashboard-summary strong { font-size: 19px; }
-    .sales-dashboard-list th, .sales-dashboard-list td { padding: 7px 5px; overflow-wrap: anywhere; }
-    .sales-dashboard-list button { min-height: 39px; padding: 4px 6px; }
+    .wix-quotation-workroom[data-sales-view="dashboard"] :is(main, .quotation-nav, .quotation-title-row) { padding-inline: 12px; }
+    .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-heading { font-size: 26px; }
+    .sales-dashboard-summary { gap: 6px; }
+    .sales-dashboard-summary div { padding: 7px; min-height: 73px; }
+    .sales-dashboard-summary span, .sales-dashboard-summary small { font-size: 10px; }
+    .sales-dashboard-summary strong { font-size: 17px; }
+    .sales-dashboard-summary small { text-align: left; }
+    .sales-dashboard-list :is(table, tbody) { display: block; }
+    .sales-dashboard-list thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .sales-dashboard-list tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px 6px; padding: 9px 12px; border-top: 1px solid #dbe6ef; }
+    .sales-dashboard-list td { padding: 1px 0; border: 0; }
+    .sales-dashboard-list td:is(:first-child, :nth-child(2), :last-child) { grid-column: 1 / -1; }
+    .sales-dashboard-list td[data-label]::before { content: attr(data-label); display: block; color: #506780; font-size: 10px; }
+    .sales-dashboard-list button { min-height: 34px; }
+    .sales-dashboard-list td[data-label] button { display: flex; align-items: start; padding: 0; }
+    .sales-dashboard-list .sales-queue-open { min-height: 39px; }
   }
 </style>
 </head>
@@ -1382,6 +1406,7 @@
       <div class="quotation-title-row">
         <h1 class="quotation-heading">Quotations</h1>
         <div class="customer-control"><label for="customer">Customer</label><select id="customer" disabled></select></div>
+        <p id="sales-dashboard-asof" hidden></p>
       </div>
     </div></div>
   </div>
@@ -1393,9 +1418,11 @@
     <section id="content" aria-label="Quotation workroom"></section>
     <section id="sales-dashboard" aria-label="Sales Dashboard" hidden>
       <div id="sales-dashboard-summary" class="sales-dashboard-summary"></div>
-      <div class="sales-dashboard-toolbar"><h2>Customer queue</h2><button type="button" class="sales-dashboard-refresh" id="refresh-sales-dashboard">Refresh</button></div>
-      <p id="sales-dashboard-status" role="status"></p>
-      <div id="sales-dashboard-list" class="sales-dashboard-list" hidden></div>
+      <section class="sales-dashboard-queue" aria-labelledby="sales-dashboard-queue-heading">
+        <div class="sales-dashboard-toolbar"><h2 id="sales-dashboard-queue-heading">Quotation queue</h2><button type="button" class="sales-dashboard-refresh" id="refresh-sales-dashboard">Refresh</button></div>
+        <p id="sales-dashboard-status" role="status"></p>
+        <div id="sales-dashboard-list" class="sales-dashboard-list" hidden></div>
+      </section>
     </section>
   </main>
   <dialog class="quote-cost-wait" id="quote-cost-wait" aria-labelledby="quote-cost-wait-status" aria-describedby="quote-cost-wait-copy">
@@ -1866,15 +1893,33 @@ async function loadSelectionCounts() {
 const dashboardDate = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
 });
+const dashboardHeadingDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', weekday: 'long', day: 'numeric', month: 'long'
+});
+const dashboardDay = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'numeric', year: 'numeric'
+});
+const dashboardTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
 let dashboardRead = 0;
 let dashboardJump = '';
+
+function dashboardSelectionTime(timestamp, asOf) {
+  if (timestamp === null) return '—';
+  const selectedDay = dashboardDay.format(timestamp);
+  if (selectedDay === dashboardDay.format(asOf)) return 'Today ' + dashboardTime.format(timestamp);
+  if (selectedDay === dashboardDay.format(asOf - 86400000)) return 'Yesterday ' + dashboardTime.format(timestamp);
+  return dashboardDate.format(timestamp);
+}
 
 function showSalesView(view) {
   const dashboard = view === 'dashboard';
   document.body.dataset.salesView = view;
   quoteControls.removeAttribute('data-collapsed');
   $('#sales-dashboard').hidden = !dashboard;
-  $('.quotation-heading').textContent = dashboard ? 'Dashboard' : 'Quotations';
+  $('#sales-dashboard-asof').hidden = !dashboard;
+  $('.quotation-heading').textContent = dashboard ? 'Sales Dashboard' : 'Quotations';
   $('#open-sales-dashboard').removeAttribute('aria-current');
   $('#open-quotations').removeAttribute('aria-current');
   $(dashboard ? '#open-sales-dashboard' : '#open-quotations').setAttribute('aria-current', 'page');
@@ -1886,6 +1931,7 @@ async function loadSalesDashboard() {
   const status = $('#sales-dashboard-status');
   const refresh = $('#refresh-sales-dashboard');
   refresh.disabled = true;
+  $('#sales-dashboard-asof').textContent = 'My customers · ' + dashboardHeadingDate.format(Date.now());
   status.textContent = 'Loading quotation activity…';
   $('#sales-dashboard-summary').replaceChildren();
   $('#sales-dashboard-list').hidden = true;
@@ -1893,33 +1939,47 @@ async function loadSalesDashboard() {
   try {
     const result = await api('dashboard', undefined, '');
     if (request !== dashboardRead) return;
-    if (result?.staffId !== staffId || !Array.isArray(result.summaries)) throw Error('Dashboard access could not be confirmed.');
+    if (result?.staffId !== staffId || !Array.isArray(result.summaries) ||
+        !Number.isFinite(result.asOf) || !Number.isFinite(new Date(result.asOf).getTime())) {
+      throw Error('Dashboard access could not be confirmed.');
+    }
     const permitted = new Map(Array.from($('#customer').options, option => [option.value, option.dataset.name]));
-    const counts = ['awaiting', 'risk', 'unverifiedRisk', 'recent'];
+    const counts = ['awaiting', 'risk', 'unverifiedRisk', 'newToday'];
     if (result.summaries.some(row => !permitted.has(row.customerId) ||
       counts.some(key => !Number.isSafeInteger(row[key]) || row[key] < 0) ||
       (row.latestSelectionAt !== null && !Number.isFinite(new Date(row.latestSelectionAt).getTime())))) {
       throw Error('Dashboard data could not be confirmed.');
     }
+    $('#sales-dashboard-asof').textContent = 'My customers · ' + dashboardHeadingDate.format(result.asOf);
     const rows = result.summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
-      (b.recent > 0) - (a.recent > 0) || (b.latestSelectionAt ?? 0) - (a.latestSelectionAt ?? 0) ||
+      (b.newToday > 0) - (a.newToday > 0) || (b.latestSelectionAt ?? 0) - (a.latestSelectionAt ?? 0) ||
       b.risk - a.risk || b.awaiting - a.awaiting || permitted.get(a.customerId).localeCompare(permitted.get(b.customerId)));
     const total = key => rows.reduce((sum, row) => sum + row[key], 0);
     const checked = total('risk'), unchecked = total('unverifiedRisk');
+    const awaitingCustomers = rows.filter(row => row.awaiting > 0).length;
     const tile = (label, value, detail, style = '') => `<div><span>${label}</span><strong class="${style}">${value}</strong><small>${detail}</small></div>`;
     $('#sales-dashboard-summary').innerHTML =
-      tile('New selections', total('recent'), 'Customer additions · last 7 days') +
-      tile('Awaiting quote', total('awaiting'), 'Products without a visible quote') +
-      tile('High-risk quotes', checked || (unchecked ? '—' : 0), unchecked ? unchecked + ' prices to check' : 'GP below 8%', 'sales-risk-count');
+      tile('New buyer selections', total('newToday') + ' SKUs', 'Today') +
+      tile('Awaiting quote', total('awaiting') + ' SKUs', awaitingCustomers + (awaitingCustomers === 1 ? ' customer' : ' customers'), 'sales-awaiting-count') +
+      tile('High risk', checked || !unchecked ? checked + (checked === 1 ? ' quote' : ' quotes') : '—',
+        unchecked ? unchecked + (unchecked === 1 ? ' price to check' : ' prices to check') : 'Review in Quotations', 'sales-risk-count');
     status.textContent = rows.length ? '' : 'No quotation tasks for your customers.';
     if (!rows.length) return;
     const action = (row, kind, amount) => amount
-      ? `<button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}" data-dashboard-target="${kind}">${amount} <span aria-hidden="true">↗</span></button>` : '—';
+      ? `<button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}" data-dashboard-target="${kind}"
+        aria-label="${amount} ${kind === 'risk' ? 'high risk' : 'awaiting quote'} for ${escapeHtml(permitted.get(row.customerId))}">${amount}</button>` : '—';
     $('#sales-dashboard-list').innerHTML =
-      '<table aria-label="Sales quotation queue"><thead><tr><th>Customer</th><th>New selections</th><th>Awaiting quote</th><th>High risk</th></tr></thead><tbody>' +
-      rows.map(row => `<tr><td><button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}" data-dashboard-jump="${row.awaiting ? 'awaiting' : row.risk ? 'risk' : ''}">${escapeHtml(permitted.get(row.customerId))}</button></td>
-        <td>${row.recent || '—'}${row.recent && row.latestSelectionAt ? '<small>' + escapeHtml(dashboardDate.format(row.latestSelectionAt)) + '</small>' : ''}</td>
-        <td>${action(row, 'awaiting', row.awaiting)}</td><td>${action(row, 'risk', row.risk)}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' to check</small>' : ''}</td></tr>`).join('') + '</tbody></table>';
+      '<table aria-label="Sales quotation queue"><thead><tr><th scope="col">Customer</th><th scope="col">Latest buyer selection</th><th scope="col">New today</th><th scope="col">Awaiting</th><th scope="col">High risk</th><th scope="col">Action</th></tr></thead><tbody>' +
+      rows.map(row => {
+        const id = escapeHtml(row.customerId);
+        const name = escapeHtml(permitted.get(row.customerId));
+        const jump = row.awaiting ? 'awaiting' : row.risk ? 'risk' : '';
+        return `<tr><td><button type="button" class="sales-queue-customer" data-dashboard-customer="${id}" data-dashboard-jump="${jump}">${name}</button></td>
+          <td data-label="Latest buyer selection">${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, result.asOf))}</td>
+          <td data-label="New today">${row.newToday}</td><td data-label="Awaiting">${action(row, 'awaiting', row.awaiting)}</td>
+          <td data-label="High risk">${action(row, 'risk', row.risk)}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' to check</small>' : ''}</td>
+          <td><button type="button" class="sales-queue-open" data-dashboard-customer="${id}" data-dashboard-jump="${jump}" aria-label="Open Quotation for ${name}">Open Quotation <span aria-hidden="true">→</span></button></td></tr>`;
+      }).join('') + '</tbody></table>';
     $('#sales-dashboard-list').hidden = false;
   } catch {
     if (request === dashboardRead) status.textContent = 'Dashboard could not be loaded. Use Refresh to retry.';

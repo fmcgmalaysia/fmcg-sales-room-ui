@@ -91,7 +91,9 @@ test('dashboard only counts active quotes and separates missing data from confir
     { ...base, id: 'draft', selectedAt: null },
     { ...base, id: 'restored', selectionEpoch: '2026-12-02T00:00:00Z', selectedAt: now - 86400000 },
     { ...base, id: 'cost-not-known', ea: null, selectedAt: now - 8 * 86400000 },
-    { ...base, id: 'boundary', selectedAt: null }
+    { ...base, id: 'boundary', selectedAt: null },
+    { ...base, id: 'first-today', selectedAt: Date.parse('2026-12-02T16:00:00Z') },
+    { ...base, id: 'before-today', selectedAt: Date.parse('2026-12-02T15:59:59Z') }
   ];
   const snapshots = new Map([
     ['published', { snapshot: { costMyr: 372, published: { ...priced, priceEa: 1, enabled: true, selectionEpoch: '' } } }],
@@ -105,8 +107,8 @@ test('dashboard only counts active quotes and separates missing data from confir
     currentDrafts: { latestFor: async () => newDraft }, readCurrentCosts: async () => ({}) });
   const [summary] = await service.dashboard([customer], selections, new Map([['USD', 4]]), now);
   assert.deepEqual({ ...summary }, {
-    customerId: customer.customerId, name: customer.name, awaiting: 4, risk: 2, unverifiedRisk: 1,
-    recent: 2, latestSelectionAt: now - 5000
+    customerId: customer.customerId, name: customer.name, awaiting: 6, risk: 2, unverifiedRisk: 1,
+    newToday: 2, latestSelectionAt: now - 5000
   });
   const [noFx] = await service.dashboard([customer], selections, new Map(), now);
   assert.equal(noFx.risk, 0);
@@ -124,16 +126,20 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
     for (const width of [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const requests = [];
-      const other = { ...customer, customerId: 'OTHER', name: 'Second customer' };
+      const aster = { ...customer, name: 'Aster Imports' };
+      const other = { ...customer, customerId: 'OTHER', name: 'Coral Distribution' };
       const row = { id: 'product-one', name: 'Example product', barcode: '9556001234567', packing: '24 EA', ea: 24,
         costMyr: 102, draft: { mode: 'EA', value: 1, priceCtn: 24 }, revision: 0, selectionEpoch: '' };
       await page.exposeFunction('dashboardFixture', ({ action, customerId }) => {
         requests.push([action, customerId]);
         const identity = { staffId: staff.title, staffName: staff.staffName };
-        if (action === 'customers') return { ...identity, customers: [other, customer] };
-        if (action === 'dashboard') return { ...identity, summaries: [{ customerId: customer.customerId, awaiting: 37, risk: 15,
-          unverifiedRisk: 0, recent: 3, latestSelectionAt: Date.parse('2026-12-03T12:00:00Z') }] };
-        if (action === 'quotes') return { ...identity, customer: { ...(customerId === customer.customerId ? customer : other), rateToMyr: 4.5 },
+        if (action === 'customers') return { ...identity, customers: [other, aster] };
+        if (action === 'dashboard') return { ...identity, asOf: Date.parse('2026-12-03T03:00:00Z'),
+          summaries: [{ customerId: aster.customerId, awaiting: 40, risk: 7, unverifiedRisk: 0, newToday: 32,
+            latestSelectionAt: Date.parse('2026-12-03T02:12:00Z') },
+          { customerId: other.customerId, awaiting: 8, risk: 0, unverifiedRisk: 0, newToday: 0,
+            latestSelectionAt: Date.parse('2026-12-02T07:28:00Z') }] };
+        if (action === 'quotes') return { ...identity, customer: { ...(customerId === customer.customerId ? aster : other), rateToMyr: 4.5 },
           canEdit: true, canPublish: true, rows: customerId === customer.customerId ? [row] : [] };
         return { ...identity, rows: [], counts: [], items: [] };
       });
@@ -149,18 +155,27 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
           ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
       await page.goto(outer);
       const frame = page.frameLocator('iframe');
-      await frame.getByRole('heading', { name: 'Second customer', exact: true }).waitFor();
+      await frame.getByRole('heading', { name: 'Coral Distribution', exact: true }).waitFor();
       await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
-      await frame.getByRole('row', { name: /Example customer.*37.*15/ }).waitFor();
+      await frame.getByRole('heading', { name: 'Sales Dashboard', exact: true }).waitFor();
+      await frame.getByText('Today 10:12', { exact: true }).waitFor();
+      await frame.getByText('Yesterday 15:28', { exact: true }).waitFor();
+      assert.deepEqual(await frame.locator('#sales-dashboard-list th').allTextContents(),
+        ['Customer', 'Latest buyer selection', 'New today', 'Awaiting', 'High risk', 'Action']);
+      assert.deepEqual(await frame.locator('#sales-dashboard-summary strong').allTextContents(), ['32 SKUs', '48 SKUs', '7 quotes']);
+      assert.equal(await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).count(), 1);
       assert.equal(await frame.locator('#sales-dashboard').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
       if (process.env.SALES_DASHBOARD_SCREENSHOTS) {
-        await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-' + width + '.png') });
+        await page.screenshot({ path: join(process.env.SALES_DASHBOARD_SCREENSHOTS, 'sales-dashboard-original-layout-' + width + '.png') });
       }
-      await frame.getByRole('button', { name: '15', exact: true }).click();
-      await frame.getByRole('heading', { name: 'Example customer', exact: true }).waitFor();
+      await frame.getByRole('button', { name: '7 high risk for Aster Imports', exact: true }).click();
+      await frame.getByRole('heading', { name: 'Aster Imports', exact: true }).waitFor();
       await frame.locator('[data-quote-target="risk"]').waitFor();
+      await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
+      await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).click();
+      await frame.locator('[data-quote-target="awaiting"]').waitFor();
       assert.deepEqual(requests.filter(([action]) => action === 'dashboard' || action === 'quotes'),
-        [['quotes', other.customerId], ['dashboard', ''], ['quotes', customer.customerId]]);
+        [['quotes', other.customerId], ['dashboard', ''], ['quotes', customer.customerId], ['dashboard', ''], ['quotes', customer.customerId]]);
       await page.close();
     }
   } finally {

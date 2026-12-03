@@ -35,8 +35,9 @@ export function createMasterQuotationActions({ readIdentity, readCustomer, readQ
       const customers = (await readCustomers(record))
         .filter(customer => activeWebCustomer(customer) && canQuoteManagedCustomer(record, customer));
       const allowed = new Set(customers.map(customer => customer.customerId));
-      const summaries = customers.length ? await readDashboard(customers) : [];
-      return { staffId, summaries: summaries.filter(row => allowed.has(row.customerId)) };
+      const asOf = Date.now();
+      const summaries = customers.length ? await readDashboard(customers, asOf) : [];
+      return { staffId, asOf, summaries: summaries.filter(row => allowed.has(row.customerId)) };
     }
     if (directoryAction) {
       const customers = (await readCustomers(record))
