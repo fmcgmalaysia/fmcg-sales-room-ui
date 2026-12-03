@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="build" content="20261201-quotation-note-publisher-v1">
   <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
+  <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
   <style>
     .quote-buyer-link { display: none; }
     body.wix-quotation-workroom .quote-customer .currency {
@@ -2055,6 +2056,7 @@ content.addEventListener('keydown', event => {
 content.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!current?.canEdit || !button || button.disabled || busy) return;
+  if (button.id === 'quote-recover-drafts') { await recoverLocalPrices(); return; }
   const row = current.rows.find(item => item.id === button.closest('[data-row]')?.dataset.row);
   const action = button.dataset.action;
   if (action === 'unlock-ea' && row?.published?.enabled && eaLocked(row)) {
@@ -2492,7 +2494,7 @@ function renderQuotes(scrollPosition) {
   const jumpIcon = '<svg class="quote-jump-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.5"/><path d="M10 1.5v2.5m0 12v2.5M1.5 10H4m12 0h2.5"/></svg>';
   content.innerHTML = `<div class="toolbar quote-summary"><div>
     <div class="quote-customer"><h2>${customerName}</h2><span class="currency">${currency}</span>${current.canViewBuyerRoom === true ? `<a class="quote-buyer-link" href="https://www.fmcgmalaysia.com/buyer-room?assist=${encodeURIComponent(current.customer.customerId)}" target="_blank" rel="noopener noreferrer" aria-label="View Buyer Room (opens in a new tab)">View Buyer Room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7 9M13.5 9.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5h3.5"/></svg></a>` : ''}</div>
-    <div class="toolbar-meta"><span class="muted">Current FX &nbsp; 1 ${currency} = MYR ${format(current.customer.rateToMyr)}</span><span class="muted" data-cost-refresh>Last Cost Refresh &nbsp; ${quoteDate(latestCost, true) || '—'}</span><button class="primary" id="catch-cost" ${busy || !current.canEdit || !current.rows.length ? 'disabled' : ''}>${busy ? 'Working…' : 'Catch Cost'}</button></div>
+    <div class="toolbar-meta"><span class="muted">Current FX &nbsp; 1 ${currency} = MYR ${format(current.customer.rateToMyr)}</span><span class="muted" data-cost-refresh>Last Cost Refresh &nbsp; ${quoteDate(latestCost, true) || '—'}</span><button class="primary" id="catch-cost" ${busy || !current.canEdit || !current.rows.length ? 'disabled' : ''}>${busy ? 'Working…' : 'Catch Cost'}</button><button type="button" id="quote-recover-drafts" hidden>Save Local Drafts</button></div>
     </div><dl class="quote-counts"><div><dt>Selected</dt><dd>${current.rows.length}</dd></div><div><dt>Quoted</dt><dd id="quoted-count">${quoted}</dd></div>
       <div class="quote-stat-awaiting"><dt><button type="button" data-quote-jump="awaiting" aria-label="Awaiting Quote" aria-describedby="awaiting-quote-count"${awaiting ? '' : ' disabled'}>Awaiting${jumpIcon}</button></dt><dd id="awaiting-quote-count">${awaiting}</dd></div>
       <div class="quote-stat-risk"><dt><button type="button" data-quote-jump="risk" aria-label="High-Risk Quotes" aria-describedby="quote-risk-count"${risk ? '' : ' disabled'}>High Risk${jumpIcon}</button></dt><dd id="quote-risk-count" class="${risk ? 'gp-risk' : ''}">${risk}</dd></div></dl>
@@ -2508,6 +2510,74 @@ function renderQuotes(scrollPosition) {
     <tbody>${initialQuoteRows(rows)}</tbody></table></div>` :
     `<div class="empty">${current.rows.length ? 'No matching products.' : 'Products selected in Catalogue appear here.'}</div>`);
   mountQuoteRows(rows, scrollPosition);
+  updateLocalPriceRecovery();
+}
+function recoverablePrices() {
+  // Older browser drafts carry no base revision. Only recover onto untouched rows.
+  return current?.rows.filter(row => row.revision === 0 && !row.pending &&
+    !row.published && !row.draft && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
+}
+function updateLocalPriceRecovery() {
+  const button = $('#quote-recover-drafts');
+  if (!button) return;
+  const count = current?.canEdit ? recoverablePrices().length : 0;
+  button.hidden = count === 0;
+  button.textContent = `Save Local Drafts (${count})`;
+}
+async function recoverLocalPrices() {
+  const context = customerId();
+  const workspace = current;
+  const rows = recoverablePrices();
+  if (!rows.length || publishingRows.size || costAttempts.has(context)) return;
+  const local = new Map(rows.map(row => [row.id, { key: entryKey(row), input: drafts[entryKey(row)] }]));
+  const scroller = quoteWindow?.scroller;
+  const search = $('#quote-find').value;
+  let confirmed = 0;
+  let sent = 0;
+  let readError = '';
+  busy = true;
+  $('#customer').disabled = true;
+  content.inert = true;
+  message(`Saving ${rows.length} local prices as staff drafts…`);
+  const saveNext = async () => {
+    while (sent < rows.length && current === workspace) {
+      const row = rows[sent++];
+      try { await saveDraft(row, context, true); }
+      catch { /* Keep the browser copy. The shared read confirms any save with a missing receipt. */ }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(rows.length, 3) }, saveNext));
+    const response = await api('quotes', { deferCosts: true }, context);
+    if (current !== workspace || response?.staffId !== staffId || response.customer?.customerId !== context ||
+        !Array.isArray(response.rows)) throw Error('The saved drafts could not be verified.');
+    const latest = new Map(response.rows.map(row => [row.id, row]));
+    for (const row of rows) {
+      const saved = latest.get(row.id);
+      if (!saved || saved.selectionEpoch !== row.selectionEpoch) continue;
+      const { key, input } = local.get(row.id);
+      if (saved.revision > 0 && !saved.pending && !saved.published &&
+          saved.draft?.mode === input.mode && saved.draft.value === input.value) {
+        if (drafts[key] === input) delete drafts[key];
+        confirmed++;
+      }
+      Object.assign(row, { revision: saved.revision, draft: saved.draft, pending: saved.pending, published: saved.published });
+    }
+    remember();
+  } catch (error) { readError = error.message; }
+  finally {
+    busy = false;
+    content.inert = false;
+    $('#customer').disabled = publishingRows.size > 0;
+    if (current === workspace) {
+      renderQuotes(scroller ? { left: scroller.scrollLeft, top: scroller.scrollTop } : null);
+      const field = $('#quote-find');
+      field.value = search;
+      $('#quote-find-clear').hidden = !search;
+      message(readError || `${confirmed} of ${rows.length} staff drafts confirmed.${confirmed < rows.length ? ' Unconfirmed prices are still on this device.' : ''}`,
+        Boolean(readError) || confirmed < rows.length);
+    }
+  }
 }
 async function saveDraft(row, context, keepLocal = false) {
   const draftKey = entryKey(row);
@@ -2532,6 +2602,7 @@ function editPrice(row, tr, next, updateEa = false) {
   tr.querySelector('[data-profit]').innerHTML = profit(price);
   updateQuoteRiskCount();
   tr.classList.toggle('row-dirty', dirty(row));
+  updateLocalPriceRecovery();
   tr.querySelector('[data-action=draft]').disabled = !dirty(row) || !price;
   tr.querySelector('[data-action=toggle]').disabled = current.canPublish === false || !row.published?.enabled && !Number.isFinite(price?.gp);
   const update = tr.querySelector('[data-action=publish]');
