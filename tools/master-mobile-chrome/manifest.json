@@ -1,5 +1,5 @@
 {
-  "version": "20261204-dept-live-refresh-v1",
+  "version": "20261204-finance-supplier-accounts-refresh-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -13,9 +13,9 @@
     "account-room/customer-debtors.js": "e78e3df339f5a19048416f3e0e42c35106f48292c91d37bd875ac51032e4d25c",
     "account-room/finance-overview.css": "07ba5702ed0e17ae335d7a40bb08f92e755bfa401c9b46928baa71d2f23c90f5",
     "account-room/finance-overview.js": "db99800152ac316a2ca0395424e031603004f87164c547bdd3bb74c900826e1a",
-    "account-room/index.html": "5dd3a29d2123e71814a48baf3e6a5f544e544d17e6654a877590f55acce9afec",
+    "account-room/index.html": "ba172f4d5ca1762f848c0b045366cc2b50a52b3c470f3756eaf6c5c30ac7b3e5",
     "account-room/inventory-outlook.css": "807a1bc091a755c23c44cf03b3dc9f03e48180660e96f48a9f88be2a3f1af915",
-    "account-room/inventory-outlook.js": "1ec25d5a3e68ab780702c5b830b6fd76e52e3c761b85aa026467c03f4dc4cc2c",
+    "account-room/inventory-outlook.js": "48255869ff180b6c5dc9838d5cde3b1f0c0eb8ef08d29695ba3c376bfc3c1d86",
     "account-room/opening-stock-20261128.js": "22a0a34fd93255da1e465e8766fbe77ad42b41cbd37217b159b07711d9de905b",
     "account-room/payment-layout.css": "82006111952e1af5ca05c8cd31d7e8847f9fe27e99136aae46eca6c4f4c52914",
     "account-room/payment-layout.js": "481f1b04ac0648c39c7c88f3e420031e011a39c0dbb981ab5631b3269d2c8fb4",
@@ -162,16 +162,16 @@
     "support-room/draft.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/index.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
-    "support-room/workroom-20261125-sourcing-handoff.js": "9352c0a8d734212ee8e20262b53a74d00a2c6faa4fb1c8bc62b37f7fd361f49f",
+    "support-room/workroom-20261125-sourcing-handoff.js": "90eabf4aa48283fd1c0af673e88fb469a386947d5b19631cecaeab45d68b37d7",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
     "support-room/workroom.css": "4a79fa824c8c55f752580cbd0351c44f90a8f04970ed82851f23bbcdc46a7205",
-    "support-room/workroom.html": "405cd54026c7bdf599ed2a258b2b81fc72366d01e9544b5e3a1f16d669dba767",
+    "support-room/workroom.html": "cf8d8ff0d9904c020072a847afb39055191f23e080e0702fbc0b40d6895bf5b0",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
-    "warehouse-room/app.js": "2caa21e3e401729e4fed52e65afecd65b103020f978485c34664216793530319",
+    "warehouse-room/app.js": "1bf3720d9dc2aff65563f5b909a6ec7805a1dbe6889018ee0e6013e4cf9d4d5b",
     "warehouse-room/dispatch.js": "a8a5eab45d224e44d46b421a77328614ab0de5fb88a0867e7e1fdf1cd2cd3804",
     "warehouse-room/image-hover.js": "a6a38de427feffc6d3ce1806b368f6d37ce4c0e2bf65c04d1aba780fb20d5193",
-    "warehouse-room/index.html": "f61af093da0159df4ac28fed70a2e4e605d6ab206900588b146a8139e075ba73",
+    "warehouse-room/index.html": "74333865276c1d9e6ca5de79702b51d85af9f18cb6b11d8949ab404aec3e7c22",
     "warehouse-room/mobile-incoming.css": "de13a5317b90ff2adea8ac54ec0ff967424b0d74acda7f24d9d61cede5f223aa",
     "warehouse-room/stock-control-app.js": "5a2035667f5b30d3079b80d694756e4e698fb8e1a7b935e01af893044158ad12",
     "warehouse-room/stock-control-embedded.css": "b41684c07669aaf5bf872c20314e3442d757564199cc495032ce315ef911ae4c",
@@ -187,11 +187,7 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "warehouse-room/index.html": "74333865276c1d9e6ca5de79702b51d85af9f18cb6b11d8949ab404aec3e7c22",
-    "warehouse-room/app.js": "1bf3720d9dc2aff65563f5b909a6ec7805a1dbe6889018ee0e6013e4cf9d4d5b",
-    "support-room/workroom.html": "cf8d8ff0d9904c020072a847afb39055191f23e080e0702fbc0b40d6895bf5b0",
-    "support-room/workroom-20261125-sourcing-handoff.js": "90eabf4aa48283fd1c0af673e88fb469a386947d5b19631cecaeab45d68b37d7",
-    "account-room/index.html": "ba172f4d5ca1762f848c0b045366cc2b50a52b3c470f3756eaf6c5c30ac7b3e5",
-    "account-room/inventory-outlook.js": "48255869ff180b6c5dc9838d5cde3b1f0c0eb8ef08d29695ba3c376bfc3c1d86"
+    "account-room/index.html": "52ecbf96b39e6164497f499ebd44cb3776063fd36ce3736000571286fcb4010b",
+    "account-room/purchase-payments.js": "0d509d9fbe8ce878df9ff380f9c26011e0de202709cfc1dbc766ca3ffa4e4bd3"
   }
 }
