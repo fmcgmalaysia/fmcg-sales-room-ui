@@ -1,5 +1,5 @@
 {
-  "version": "20261204-dept-stock-list-refresh-v1",
+  "version": "20261204-purchase-active-continuity-split-po-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -22,7 +22,7 @@
     "account-room/purchase-payments.js": "0d509d9fbe8ce878df9ff380f9c26011e0de202709cfc1dbc766ca3ffa4e4bd3",
     "account-room/settlement.js": "8e675923764ed2c73d90beb7f7a539e20ed98091e1239a7e40f62cc0c5828775",
     "account-room/stock-list-link.js": "592d87d7c85a2ebe34012bdd69f81bebb45bbdd79b5ae47205e1bf51d5be4aac",
-    "account-room/stock-list.html": "0a3bd418369258204c41465f8022c5fad6eaad997f2bf55b8f96bf5397ff75cd",
+    "account-room/stock-list.html": "3a3c08051be9e399f2b37d63edece0b32da7d5b96d2df6527f230428bf4ae385",
     "account-room/style.css": "05dd0dd5aa77feb93045c29fed243d35444f3f5693ed047059440b47c075c8f9",
     "assets/banner-global-shipping.webp": "e9f04efd09b09a2b0e7d4af10d58a5930d078461185e310185212a2a1a1ed368",
     "assets/banner-mixed-container.webp": "6f10bf0bb159c89d1d51038e07124b729e228ea9ce563a12aa2997af617d9d46",
@@ -173,12 +173,12 @@
     "warehouse-room/image-hover.js": "a6a38de427feffc6d3ce1806b368f6d37ce4c0e2bf65c04d1aba780fb20d5193",
     "warehouse-room/index.html": "74333865276c1d9e6ca5de79702b51d85af9f18cb6b11d8949ab404aec3e7c22",
     "warehouse-room/mobile-incoming.css": "de13a5317b90ff2adea8ac54ec0ff967424b0d74acda7f24d9d61cede5f223aa",
-    "warehouse-room/stock-control-app.js": "5a2035667f5b30d3079b80d694756e4e698fb8e1a7b935e01af893044158ad12",
+    "warehouse-room/stock-control-app.js": "ac2e33a2d615c1d4960a616ccec151739100839706bb8444ddcad4d3be6f1928",
     "warehouse-room/stock-control-embedded.css": "b41684c07669aaf5bf872c20314e3442d757564199cc495032ce315ef911ae4c",
     "warehouse-room/stock-control-link.js": "9a657a6ee2d7bba016d08346d0d0392c77d9fec94d3315c999b2e2efb23a5565",
     "warehouse-room/stock-control-preview.html": "558d0e2f2b1a7ea37b02deb8b57a683137f643eef8e8d7130885c9e4cee4be07",
     "warehouse-room/stock-control.css": "33869086d49e2c48b4ccb023a8fb06696d3344d708fa63147e1ff1a78f68518d",
-    "warehouse-room/stock-control.html": "a2137f7a7b4474aad2ca4d2f71edc7997c8baf7e0957e616df72c166ea40f257",
+    "warehouse-room/stock-control.html": "c5cb7d8126475ae86d197a97e3957dd73f023ec10cf9745d8daed6a86f864048",
     "warehouse-room/stock-tab-preview.html": "292f4ba89dc40fb5459906a88cdb66e064ed02981c5001283d27cb53be91ec7f",
     "warehouse-room/style.css": "0542496f3b870e6a61a1dab9c2dab11c569e062299cdaf4e8e1bd30e99666935",
     "warehouse-room/warehouse-dialogs.css": "dedfd8e4460abb901c05518d056eefee2053b291641ff53f013c401c2b905988",
@@ -187,8 +187,9 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "warehouse-room/stock-control-app.js": "ac2e33a2d615c1d4960a616ccec151739100839706bb8444ddcad4d3be6f1928",
-    "warehouse-room/stock-control.html": "c5cb7d8126475ae86d197a97e3957dd73f023ec10cf9745d8daed6a86f864048",
-    "account-room/stock-list.html": "3a3c08051be9e399f2b37d63edece0b32da7d5b96d2df6527f230428bf4ae385"
+    "purchase-live/app-20261125-dashboard-handle.js": "2e2efcb442bd68264074f78b12c29b1a94d68f0adfef51f2100ceb236dc17b4f",
+    "purchase-live/task-grid.js": "bd142723ec3422ca4d82713e81bc334a1c5371a75bd3c2d02442a32a0070b3eb",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "27d1df2be69ff077b7dd12ef0985e1b1a1b2a04d087a950c4a5e7d65d293244b",
+    "purchase-live/index-20261124-split-surplus.html": "80fdea437a7b4cb0e3e7b1af7632750199932d507511990c1ad6d560b9812a37"
   }
 }
