@@ -74,7 +74,7 @@ export function projectMasterSalesReport({ company, year, activity, scope, trans
     .filter(row => row.company === company && ['INVOICED', 'DISPATCHED'].includes(row.status)).map(row => [row.id, row]));
   const yearPrefix = year + '-';
   const rows = [];
-  let attributionPending = 0;
+  const attributionReview = [];
   for (const invoice of account.invoicePayments.invoices) {
     if (invoice.kind !== 'GOODS') continue;
     const shipment = shipments.get(invoice.id);
@@ -87,7 +87,11 @@ export function projectMasterSalesReport({ company, year, activity, scope, trans
     const owners = new Set(orders.map(orderId => transactionOwners.get(JSON.stringify([company, invoice.customerId, orderId]))));
     const staffId = !orderIdentityPending && owners.size === 1 ? [...owners][0] : null;
     const relevant = invoice.date.startsWith(yearPrefix) || invoice.adjustments.some(doc => doc.date.startsWith(yearPrefix));
-    if (!staffId && relevant && scope.type === 'company') attributionPending++;
+    if (!staffId && relevant && scope.type === 'company') {
+      attributionReview.push({ customerId: invoice.customerId, invoiceNumber: invoice.number, invoiceDate: invoice.date,
+        orderIds: orders, reason: orderIdentityPending ? 'Missing order reference' :
+          owners.size > 1 ? 'Review order ownership' : 'Salesperson unconfirmed' });
+    }
     if (scope.type === 'personal' && staffId !== scope.staffId) continue;
     if (invoice.date.startsWith(yearPrefix)) {
       const salesCents = toMyr(invoice.amountCents, invoice.currency, shipment.invoice.rateToMyr);
@@ -118,6 +122,7 @@ export function projectMasterSalesReport({ company, year, activity, scope, trans
     quarter: index + 1,
     ...periodSummary(rows.filter(row => Math.ceil(Number(row.date.slice(5, 7)) / 3) === index + 1))
   }));
-  return { company, year, ...(scope.type === 'company' ? { attributionPending } : {}),
+  attributionReview.sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.invoiceNumber.localeCompare(b.invoiceNumber));
+  return { company, year, ...(scope.type === 'company' ? { attributionPending: attributionReview.length, attributionReview } : {}),
     annual: periodSummary(rows), months, quarters };
 }

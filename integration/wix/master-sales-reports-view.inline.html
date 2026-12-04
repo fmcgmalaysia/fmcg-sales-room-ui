@@ -10,6 +10,10 @@
     </div>
     <div class="report-kpis" id="report-kpis"></div>
     <p id="report-status" role="status" hidden></p>
+    <details class="report-panel" id="report-attribution" hidden>
+      <summary id="report-attribution-label"></summary>
+      <table aria-label="Invoices awaiting sales attribution"><thead><tr><th scope="col">Customer</th><th scope="col">Invoice</th><th scope="col">Order</th><th scope="col">Review reason</th></tr></thead><tbody id="report-attribution-rows"></tbody></table>
+    </details>
     <div class="report-layout" id="report-layout" data-layout="monthly">
       <section class="report-panel" id="report-trend">
         <header><h2 id="report-chart-title">Monthly sales and gross profit</h2><small>MYR · thousands</small></header>
@@ -37,6 +41,8 @@
   #master-sales-reports button:focus-visible { outline: 2px solid var(--report-blue); outline-offset: 1px; }
   #master-sales-reports .report-mast { display: flex; align-items: center; gap: 15px; padding: 12px 20px; background: #12324d; color: #fff; }
   #master-sales-reports .report-body { padding: 15px 20px 24px; }
+  #master-sales-reports #report-attribution { margin-bottom: 12px; overflow-wrap: anywhere; }
+  #master-sales-reports #report-attribution summary { padding: 9px 12px; cursor: pointer; color: var(--report-blue); }
   #master-sales-reports .report-top { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   #master-sales-reports h1, #master-sales-reports h2, #master-sales-reports p { margin: 0; }
   #master-sales-reports h1 { font-size: 32px; line-height: 1.15; letter-spacing: -.03em; }

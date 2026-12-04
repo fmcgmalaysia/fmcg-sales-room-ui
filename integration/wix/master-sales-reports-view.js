@@ -75,7 +75,12 @@ export function mountMasterSalesReports(root, report, { scopeLabel, customerName
       <strong>${summary.orders ?? '—'}</strong><small>${summary.orderIdentityPending ? 'Order references awaiting verification' : 'Distinct orders'}</small></div>`;
     const notices = [];
     if (summary.salesPending || summary.profitPending) notices.push('Some amounts are awaiting Finance verification.');
-    if (report.attributionPending) notices.push(report.attributionPending + ' invoices have unconfirmed sales attribution in this year.');
+    const review = report.attributionReview || [];
+    find('report-attribution').hidden = !review.length;
+    find('report-attribution-label').textContent = 'Sales attribution to review · ' + review.length + ' · ' + report.year;
+    find('report-attribution-rows').innerHTML = review.map(row => `<tr>
+      <td>${escapeHtml(customerName(row.customerId))}</td><td>${escapeHtml(row.invoiceNumber)}<br>${escapeHtml(row.invoiceDate)}</td>
+      <td>${row.orderIds.map(escapeHtml).join('<br>') || '—'}</td><td>${escapeHtml(row.reason)}</td></tr>`).join('');
     const status = find('report-status');
     status.textContent = notices.join(' ');
     status.hidden = !notices.length;
@@ -95,7 +100,8 @@ export function mountMasterSalesReports(root, report, { scopeLabel, customerName
     find('report-customer-rows').innerHTML = shown.length ? shown.map(row => `<tr>
       <td>${escapeHtml(customerName(row.customerId))}</td><td>${row.orders ?? '—'}</td><td>${money(row.netSalesCents)}</td>
       <td class="report-gp">${money(row.grossProfitCents)}</td><td>${row.margin === null ? '—' : (100 * row.margin).toFixed(1) + '%'}</td></tr>`).join('')
-      : '<tr><td colspan="5">No invoiced sales in this period.</td></tr>';
+      : '<tr><td colspan="5">' + (report.attributionReview ? 'No invoiced sales in this period.' :
+        'No invoiced sales attributed to you in this period.') + '</td></tr>';
   }
 
   function switchView(event) {

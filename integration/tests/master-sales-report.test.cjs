@@ -112,6 +112,66 @@ test('Reports rejects quotation-only access, another company and client-supplied
   assert.equal(company.report.annual.customers.length, 2);
 });
 
+test('two sellers retain their own orders after an AVATA handover and reconcile to Finance including unattributed sales', async () => {
+  const handover = invoice({ id: 'AV-3', customerId: 'AVATA', orderId: 'ORDER-NEW', date: '2026-12-07',
+    cartons: 2, value: 20000, unitCost: 60 });
+  const unassigned = invoice({ id: 'OLD-1', customerId: 'LEGACY', orderId: 'ORDER-OLD', date: '2026-12-07',
+    cartons: 1, value: 10000, unitCost: 40 });
+  const activity = [...nov, ...dec, ...other, ...handover, ...unassigned];
+  const historical = new Map([...ownerMap, [makeKey('ALAMAK', 'ORDER-ALAMAK'), 'SECOND-SELLER'],
+    [makeKey('AVATA', 'ORDER-NEW'), 'SECOND-SELLER']]);
+  const request = { company: 'NCT', year: 2026 };
+  const readAs = (staffId, role, customerAccess) => createMasterSalesReportReader({
+    readIdentity: async () => ({ record: { title: staffId, staffStatus: 'ACTIVE', role,
+      staffAccess: { performanceAccess: 'VIEW', companyIds: ['NCT'], customerAccess } } }),
+    readLedger: async () => activity,
+    readTransactionOwners: async () => historical
+  })(request);
+  const [first, second, boss] = await Promise.all([readAs('FIRST-SELLER', 'EMPLOYEE', {}),
+    readAs('SECOND-SELLER', 'EMPLOYEE', { AVATA: 'EDIT' }), readAs('BOSS', 'SUPER ADMIN', {})]);
+  function check(summary, sales, profit, orders) {
+    assert.equal(summary.netSalesCents, sales);
+    assert.equal(summary.grossProfitCents, profit);
+    assert.equal(summary.orders, orders);
+    assert.equal(summary.margin, sales ? profit / sales : null);
+  }
+  check(first.report.annual, 100000, 48500, 1);
+  check(first.report.months[10], 70000, 35000, 1);
+  check(first.report.months[11], 30000, 13500, 1);
+  check(first.report.quarters[3], 100000, 48500, 1);
+  check(second.report.annual, 68000, 31000, 2);
+  check(boss.report.annual, 178000, 85500, 4);
+  check(boss.report.quarters[3], 178000, 85500, 4);
+  assert.equal(boss.report.attributionPending, 1);
+  const [pending] = boss.report.attributionReview;
+  assert.equal(pending.invoiceNumber, 'OLD-1');
+  assert.equal(pending.orderIds[0], 'ORDER-OLD');
+  assert.equal(pending.reason, 'Salesperson unconfirmed');
+  const detail = data => Object.fromEntries(data.report.annual.customers.map(row =>
+    [row.customerId, [row.netSalesCents, row.grossProfitCents, row.orders]]));
+  assert.deepEqual(detail(first), { AVATA: [100000, 48500, 1] });
+  assert.deepEqual(detail(second), { AVATA: [20000, 8000, 1], ALAMAK: [48000, 23000, 1] });
+  assert.deepEqual(detail(boss), { AVATA: [120000, 56500, 2], ALAMAK: [48000, 23000, 1], LEGACY: [10000, 6000, 1] });
+  for (const personal of [first, second]) {
+    assert.equal(personal.scope, 'personal');
+    assert.doesNotMatch(JSON.stringify(personal), /LEGACY|OLD-1|ORDER-OLD|attributionPending|attributionReview/);
+  }
+  assert.doesNotMatch(JSON.stringify(first), /ALAMAK/);
+  assert.equal(boss.scope, 'company');
+  if (process.env.REPORT_QA_PREVIEW_DIR) {
+    const template = fs.readFileSync(path.join(__dirname, '../wix/master-sales-reports-view.inline.html'), 'utf8');
+    const render = fs.readFileSync(path.join(__dirname, '../wix/master-sales-reports-view.js'), 'utf8').replace(/^export /gm, '');
+    for (const [name, response] of [['Company', boss], ['Seller-A', first], ['Seller-B', second]]) {
+      const payload = JSON.stringify(response.report).replace(/</g, '\\u003c');
+      fs.writeFileSync(path.join(process.env.REPORT_QA_PREVIEW_DIR, 'reports-qa-' + name + '.html'),
+        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Reports QA · ' +
+        name + '</title>' + template + '<script>' + render +
+        '\nmountMasterSalesReports(document.querySelector("#master-sales-reports"),' + payload +
+        ',{scopeLabel:"Test data · ' + name + '"});</script>');
+    }
+  }
+});
+
 test('Reports layout reads the ledger projection and keeps pending or negative results visible', async () => {
   const { chromium } = require(path.join(require('node:os').homedir(),
     '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
@@ -139,7 +199,14 @@ test('Reports layout reads the ledger projection and keeps pending or negative r
       await page.getByRole('button', { name: 'By customer', exact: true }).click();
       assert.match(await page.locator('#report-customer-rows').innerText(), /AVATA <Example>/);
       assert.equal(await page.getByText('ALAMAK', { exact: true }).count(), 0);
+      assert.equal(await page.locator('#report-attribution').isVisible(), false);
       assert.equal(await page.locator('#master-sales-reports').evaluate(root => root.scrollWidth > root.clientWidth + 1), false);
+      const manager = projectMasterSalesReport({ ...baseline, scope: { type: 'company' }, activity: [...nov, ...other] });
+      await page.setContent('<meta name="viewport" content="width=device-width">' + template);
+      await page.evaluate(data => mountMasterSalesReports(document.getElementById('master-sales-reports'), data,
+        { scopeLabel: 'Company performance' }), manager);
+      await page.locator('#report-attribution-label').click();
+      assert.match(await page.locator('#report-attribution-rows').innerText(), /ALAMAK[\s\S]*AL-1[\s\S]*ORDER-ALAMAK[\s\S]*Salesperson unconfirmed/);
       await page.close();
     }
   } finally { await browser.close(); }
