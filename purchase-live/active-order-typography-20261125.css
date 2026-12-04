@@ -18,3 +18,68 @@
 #app .active-order-table.draft-column-layout #taskRows .received-age :is(.task-received-date, .task-received-actor) {
   color: #536b84;
 }
+
+#app .panel:has(> .purchase-po-actions) {
+  overflow: clip;
+  --purchase-top: calc(var(--master-header-height,0px) + var(--master-nav-height,0px));
+}
+#app .selection.purchase-po-actions {
+  position: sticky;
+  top: var(--purchase-top);
+  z-index: 5;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  background: #eaf2f7;
+}
+.purchase-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.purchase-find input {
+  box-sizing: border-box;
+  width: clamp(135px,20vw,270px);
+  height: 30px;
+  border: 1px solid #bacbd9;
+  border-radius: 5px;
+  padding: 0 8px;
+  font: inherit;
+  color: #203047;
+  background: white;
+}
+.purchase-find output { color: #415b70; font-size: 11px; white-space: nowrap; }
+.purchase-find output:not(:empty) { margin-inline: 3px; }
+.purchase-find button {
+  height: 30px; width: 30px; padding: 0; border: 1px solid #bacbd9;
+  border-radius: 4px; background: white; color: #214e75; font-size: 16px; cursor: pointer;
+}
+.purchase-find button:disabled { color: #8596a4; cursor: default; }
+#app .selection.purchase-po-actions .actions { margin-inline-start: 0; }
+#app .active-task-scroll .active-order-table.draft-column-layout #taskRows tr.purchase-find-hit > td {background: #ffe9ed !important;}
+.customer-shipment .purchase-etd-line {display:block;}
+#app .active-order-table.draft-column-layout #taskRows .customer-shipment :is(.etd-later, .etd-soon) {font-weight: 800 !important;}
+#app .active-order-table .customer-shipment .etd-later {color:#008532;}
+#app .active-order-table .customer-shipment .etd-soon {color:#e51b2b;}
+@media (min-width:1400px) {
+  #app .active-task-scroll .active-order-table thead th {
+    top: calc(var(--purchase-top) + var(--purchase-bar-height,0px));
+  }
+}
+@media (width < 1400px) {
+  #app .active-task-scroll .active-order-table thead th {
+    transform: translateY(var(--purchase-head-shift,0px));
+  }
+}
+@media (max-width:650px) {
+  #app .selection.purchase-po-actions { gap: 6px; }
+  #app .selection.purchase-po-actions .actions {margin-inline-start:auto;}
+  .purchase-find { order: 1; flex-basis: 100%; }
+  .purchase-find input { flex: 1; min-width: 0; }
+}
+@media (max-width:1023px) {
+  body.master-mobile-chrome #app .panel:has(> .purchase-po-actions) {
+    --purchase-top: var(--master-header-height,0px);
+  }
+}

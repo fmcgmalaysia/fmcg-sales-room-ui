@@ -1,5 +1,5 @@
 {
-  "version": "20261204-master-department-logo-v1",
+  "version": "20261204-purchase-desk-etd-search-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -111,7 +111,7 @@
     "master-shared/task-signals.js": "bc95ab18acd49933daebf883c23ccf21275ccbebd20aea31818bc39a23bd3dfe",
     "master-shared/task-tables.css": "70205ef5fa5610b1154134fc0f0784a6404e8fa58ad5d040e47558877cbe5a29",
     "master-shared/workroom-app-header.css": "603f62c6606fae4d7d8eb25589963d582742c66cb5e141bd96391afad4d2ddd1",
-    "master-shared/workroom-app-header.js": "211feeedddd06ccad1226123c87c45bdd04dd3571a058dd4080c3f64db38dc80",
+    "master-shared/workroom-app-header.js": "453715112d32dfb0016b4033d431f752b97b4ae5915de3f66a28b07f43dd4c04",
     "master-shared/workroom-masthead.css": "5fbf6d90e52ade6fb070e0aa7f37da3829758513e9f9bc7fc6d51b7c60d8e107",
     "master-shared/workroom-theme.css": "464469ce223474d0cad8a0ef979739b96320286d0ea5ee8f3706f2dae9959961",
     "master-staff/index.html": "d7590ca3a84159482621805acd0572b48e4aec147a7837c91748572e2f82697a",
@@ -187,6 +187,8 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "master-shared/workroom-app-header.js": "453715112d32dfb0016b4033d431f752b97b4ae5915de3f66a28b07f43dd4c04"
+    "purchase-live/index-20261124-split-surplus.html": "9130295843a75a03c7584cb5c2c10cd8a6a863f07c3dcaeb5705e06fba16fee9",
+    "purchase-live/app-20261125-dashboard-handle.js": "d4ecee953dce9c9457e29bf3ba7c8ad65c7d0118be5a3d2341cbec8ef5cbe8cb",
+    "purchase-live/active-order-typography-20261125.css": "c681178a66618099d2b297f8f6f1c1a44ecacc82a5daf71e606618b9e4926f4b"
   }
 }

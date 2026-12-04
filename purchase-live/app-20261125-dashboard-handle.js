@@ -830,7 +830,7 @@ const stages=[
     const rowMarkup=window.purchaseTaskGrid.render({rows:shown,tasks:data.tasks,deskDeliveries:data.deskDeliveries||[],allocations:data.allocations||[],allocationContext:data.allocationContext,allocationOrigins:data.allocationOrigins,shipmentPlans:data.shipmentPlans||[],purchaseDisplayOrder:data.purchaseDisplayOrder||{},displayDraft:displaySequenceDraft?{customerId:sequenceCustomerId,rows:displaySequenceDraft}:null,selectedDisplayRows,customers:data.customers,suppliers:data.suppliers,selected,selectedSources,selectionIssue:poSelectionIssue,canOpenPo:row=>hasSavedPoSource(row)&&!allocationUi()?.sourceDirty(row.id),expanded:expandedTasks,active:view==='active',canMove:!savePending&&!inquiry,inquiry,orders:poData?.orders||[],age:receivedAge,shipmentDate:window.purchaseDashboard.formatShipmentDate,quantityCells:sourceQuantityCells,drafts,riskDeal,supplierIcon:dashboardIcon('customers')});
     if(inquiry)for(const id of inquiry.selected)if(!inquiry.rows.has(id))inquiry.selected.delete(id);
 
-    return `${view==='active'?compactTaskHeading():`<section class="${view==='active'?'roomhead active-order-heading':'roomhead'}"><div class="heading"><div><h1>${view==='active'?'<span>Active Orders</span> <small class="ao-title-zh">所有客户采购任务</small>':esc(customer?.shortName||customer?.name||'')}</h1>${view==='active'?'<p class="purchase-company-caption">'+esc(company==='NCT'?'North Cape Trading Sdn. Bhd.':companyName())+'</p>':''}<span class="muted"><span class="room-company">${company} · Purchase Room</span><span class="room-counts">Tasks <b>${rows.filter(row=>!row.procurementSource).length}</b>　Suppliers <b>${suppliers.length}</b></span>${shipmentSummary(rows)}</span></div></div>${view==='active'?`<div class="ao-priorities">${[['pending','Pending P.O.','待开采购单'],['incoming','Incoming Alert','收货异常']].map(([key,en,zh])=>`<button class="ao-priority ${key} ${notices[key].length?'has-work':''}" data-active-notice="${key}"><span>${en}<small>${zh}</small></span><b>${notices[key].length}</b></button>`).join('')}</div>`:track}</section>`}<div class="tools${view==='active'&&allocationFilter?' ao-allocation-tools':''}">${view==='active'?'':`<select id="allocationFilter" aria-label="Work source" ${view==='active'?'hidden':''}><option value="orders" ${allocationFilter?'':'selected'}>Customer Orders</option><option value="allocation" ${allocationFilter?'selected':''}>Stock Actions</option></select><select id="supplierFilter" aria-label="Supplier"><option value="">${view==='active'?'All Suppliers 全部供应商':'All Supplier'}</option>${suppliers.map(id=>`<option value="${esc(id)}" ${supplierFilter===id?'selected':''}>${esc(supplierName(id))}</option>`).join('')}</select><select id="stageFilter" ${view==='active'?'hidden':''}><option value="">${view==='active'?'All stages':'Waiting List'}</option>${stages.map((s,i)=>i===4?'':`<option value="${i}" ${stageFilter===String(i)?'selected':''}>${s[0]}</option>`).join('')}</select>`}${view==='active'&&sequenceDraft?'<button class="btn" data-active-cancel="true">Cancel move</button>':''}<div class="save-group" ${drafts.size||sequenceDraft||savePending?'':'hidden'}><div id="saveNotice" class="save-notice" role="status" ${drafts.size||sequenceDraft?'':'hidden'}><span class="warning-icon" aria-hidden="true">▲<b>!</b></span><span>${view==='active'?'Unsaved changes':'有未保存修改 Unsaved changes'}</span></div>${drafts.size?'<button class="btn" id="reviewPriceDraft">'+(view==='active'?'Review edits':'Review edits 核对修改')+'</button>':''}${draftConflict?'<button class="btn" id="reviewDraft">Review changes</button>':''}<button class="btn primary unified-save" id="saveEdits" ${drafts.size||sequenceDraft||savePending?'':'hidden'} ${drafts.size||sequenceDraft||savePending?'':'disabled'}>Save</button></div><span class="count" id="visibleCount">${shown.length} / ${rows.length} rows${view==='active'?' · Select a quantity badge to highlight its rows':' · 点击胶囊高亮3秒'}</span></div>${allocationFilter?expectedStock(true):`<section class="panel"><div class="panelhead"><h2>Purchase Tasks · ${rows.length}</h2><span class="muted">MYR</span></div><div class="selection${view==='active'?' purchase-po-actions':''}"><span>${inquiry?'Select tasks to copy.':selected.size+(view==='active'?' selected':' selected 已选')}</span><div class="actions">${view==='active'?inquiryActions():''}${!inquiry&&(view==='active'||selected.size&&!selectedDisplayRows.size)?button('Merge Order','id="createSelectedPo" type="button" '+(selected.size&&!selectedDisplayRows.size?'':'disabled')):''}${[['savePrices','Save price edits'],['cancelPrices','Cancel edits']].map(([id,label])=>button(label,`id="${id}"`)).join('')}</div></div><div class="tablewrap"><table class="purchase-tasks ${view==='active'?'active-order-table':''}"><colgroup>${(view==='active'?[56,40,90,128,null,96,128,92,104,96,132]:[3.5,2.5,5,29,8,6,12,6,7,8,4,9]).map(w=>w===null?'<col>':`<col style="width:${w}${view==='active'?'px':'%'}">`).join('')}</colgroup><thead><tr>${['<button class="btn" id="clearSelection">Clear</button>','Row','Since',...(view==='active'?['Customer']:[]),'Description',...(view==='active'?['Order Qty','Supplier','Net Cost','Rcv Qty','Line Cost','Our P.O.']:['Order Qty','Rcv Qty','Supplier','Net Cost','Line Cost','Our P.O.','GP','Progress'])].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody id="taskRows">${rowMarkup||'<tr><td colspan="'+(view==='active'?11:18)+'" class="empty">'+(view==='active'?'No matching tasks':'No matching tasks 没有匹配的任务')+'</td></tr>'}</tbody></table></div><div class="foot"><span>${view==='active'?'Task IDs are fixed':'任务ID固定'}</span><span>Master CMS · ${company}</span></div></section>`}`;
+    return `${view==='active'?compactTaskHeading():`<section class="${view==='active'?'roomhead active-order-heading':'roomhead'}"><div class="heading"><div><h1>${view==='active'?'<span>Active Orders</span> <small class="ao-title-zh">所有客户采购任务</small>':esc(customer?.shortName||customer?.name||'')}</h1>${view==='active'?'<p class="purchase-company-caption">'+esc(company==='NCT'?'North Cape Trading Sdn. Bhd.':companyName())+'</p>':''}<span class="muted"><span class="room-company">${company} · Purchase Room</span><span class="room-counts">Tasks <b>${rows.filter(row=>!row.procurementSource).length}</b>　Suppliers <b>${suppliers.length}</b></span>${shipmentSummary(rows)}</span></div></div>${view==='active'?`<div class="ao-priorities">${[['pending','Pending P.O.','待开采购单'],['incoming','Incoming Alert','收货异常']].map(([key,en,zh])=>`<button class="ao-priority ${key} ${notices[key].length?'has-work':''}" data-active-notice="${key}"><span>${en}<small>${zh}</small></span><b>${notices[key].length}</b></button>`).join('')}</div>`:track}</section>`}<div class="tools${view==='active'&&allocationFilter?' ao-allocation-tools':''}">${view==='active'?'':`<select id="allocationFilter" aria-label="Work source" ${view==='active'?'hidden':''}><option value="orders" ${allocationFilter?'':'selected'}>Customer Orders</option><option value="allocation" ${allocationFilter?'selected':''}>Stock Actions</option></select><select id="supplierFilter" aria-label="Supplier"><option value="">${view==='active'?'All Suppliers 全部供应商':'All Supplier'}</option>${suppliers.map(id=>`<option value="${esc(id)}" ${supplierFilter===id?'selected':''}>${esc(supplierName(id))}</option>`).join('')}</select><select id="stageFilter" ${view==='active'?'hidden':''}><option value="">${view==='active'?'All stages':'Waiting List'}</option>${stages.map((s,i)=>i===4?'':`<option value="${i}" ${stageFilter===String(i)?'selected':''}>${s[0]}</option>`).join('')}</select>`}${view==='active'&&sequenceDraft?'<button class="btn" data-active-cancel="true">Cancel move</button>':''}<div class="save-group" ${drafts.size||sequenceDraft||savePending?'':'hidden'}><div id="saveNotice" class="save-notice" role="status" ${drafts.size||sequenceDraft?'':'hidden'}><span class="warning-icon" aria-hidden="true">▲<b>!</b></span><span>${view==='active'?'Unsaved changes':'有未保存修改 Unsaved changes'}</span></div>${drafts.size?'<button class="btn" id="reviewPriceDraft">'+(view==='active'?'Review edits':'Review edits 核对修改')+'</button>':''}${draftConflict?'<button class="btn" id="reviewDraft">Review changes</button>':''}<button class="btn primary unified-save" id="saveEdits" ${drafts.size||sequenceDraft||savePending?'':'hidden'} ${drafts.size||sequenceDraft||savePending?'':'disabled'}>Save</button></div><span class="count" id="visibleCount">${shown.length} / ${rows.length} rows${view==='active'?' · Select a quantity badge to highlight its rows':' · 点击胶囊高亮3秒'}</span></div>${allocationFilter?expectedStock(true):`<section class="panel"><div class="panelhead"><h2>Purchase Tasks · ${rows.length}</h2><span class="muted">MYR</span></div><div class="selection${view==='active'?' purchase-po-actions':''}"><span>${inquiry?'Select tasks to copy.':selected.size+(view==='active'?' selected':' selected 已选')}</span>${view==='active'?taskFindBar():''}<div class="actions">${view==='active'?inquiryActions():''}${!inquiry&&(view==='active'||selected.size&&!selectedDisplayRows.size)?button('Merge Order','id="createSelectedPo" type="button" '+(selected.size&&!selectedDisplayRows.size?'':'disabled')):''}${[['savePrices','Save price edits'],['cancelPrices','Cancel edits']].map(([id,label])=>button(label,`id="${id}"`)).join('')}</div></div><div class="tablewrap"><table class="purchase-tasks ${view==='active'?'active-order-table':''}"><colgroup>${(view==='active'?[56,40,90,128,null,96,128,92,104,96,132]:[3.5,2.5,5,29,8,6,12,6,7,8,4,9]).map(w=>w===null?'<col>':`<col style="width:${w}${view==='active'?'px':'%'}">`).join('')}</colgroup><thead><tr>${['<button class="btn" id="clearSelection">Clear</button>','Row','Since',...(view==='active'?['Customer']:[]),'Description',...(view==='active'?['Order Qty','Supplier','Net Cost','Rcv Qty','Line Cost','Our P.O.']:['Order Qty','Rcv Qty','Supplier','Net Cost','Line Cost','Our P.O.','GP','Progress'])].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody id="taskRows">${rowMarkup||'<tr><td colspan="'+(view==='active'?11:18)+'" class="empty">'+(view==='active'?'No matching tasks':'No matching tasks 没有匹配的任务')+'</td></tr>'}</tbody></table></div><div class="foot"><span>${view==='active'?'Task IDs are fixed':'任务ID固定'}</span><span>Master CMS · ${company}</span></div></section>`}`;
   }
   function activityRecords(){
     const events=new Map();
@@ -920,12 +920,138 @@ const stages=[
       if(drafts.size||sequenceDraft){showStatus(drafts.size?'Your cost edits are still unsaved. 成本修改尚未保存。':'Your row order is still unsaved. 行顺序尚未保存。',true);return;}
       if(entry.action==='payment-proof'){paymentProofs(entry.id);return;}const task=data.tasks.find(row=>row.id===entry.id);if(!task)return;if(entry.action==='allocate'){activeCustomer=task.customerId;customerId='';view='active';query='';supplierFilter='';stageFilter='';allocationFilter=false;render();showStatus('请从对应客户任务的 ALLOC 继续分配。');return;}customerId=task.customerId;view='room';render();if(entry.action.startsWith('quantity-case:'))quantityCaseEditor(entry.action.slice(14));else if(entry.action==='shortage'){const item=task.quantityCases?.find(item=>item.status!=='RESOLVED');if(item)quantityCaseEditor(item.id);else shortageEditor(task.id);}else taskEditor(task.id);});
   }
+  const findState = { scope: '', text: '', rowKey: '' };
+  let stopTaskTools = null;
+  const klCalendar = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit'
+  });
+  function utcDay(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const stamp = Date.parse(value+'T00:00:00Z');
+    return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10)===value ? stamp : null;
+  }
+  function taskFindBar() {
+    return '<div class="purchase-find"><input type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" autocomplete="off"><output aria-live="polite"></output>'+
+      '<button type="button" data-step="-1" aria-label="Previous match" title="Previous match (Shift+Enter)">↑</button>'+
+      '<button type="button" data-step="1" aria-label="Next match" title="Next match (Enter)">↓</button></div>';
+  }
+  function bindTaskTools(scope, restoreFocus) {
+    const bar = app.querySelector('.purchase-po-actions');
+    const table = app.querySelector('.active-order-table');
+    const finder = bar?.querySelector('.purchase-find');
+    if (!finder || !table) return;
+    const input = finder.querySelector('input');
+    const output = finder.querySelector('output');
+    const steps = finder.querySelectorAll('button');
+    const byId = new Map(data.tasks.map(task=>[task.id,task]));
+    const rows = [...table.tBodies[0].querySelectorAll('tr[data-id],tr[data-split-parent]')].map(row=>{
+      const id = row.dataset.id || row.dataset.splitParent;
+      const task = byId.get(id);
+      return {row, key: JSON.stringify([id,row.dataset.splitBatch||'']), task,
+        search: [task?.name,task?.barcode].join(' ').toLowerCase()};
+    });
+    function updateDates() {
+      const today = utcDay(klCalendar.format(new Date()));
+      for (const {row,task} of rows) {
+        const cell = row.querySelector('.customer-shipment');
+        if (!cell) continue;
+        const desks = task?.purchaseDeskDates;
+        cell.replaceChildren();
+        cell.setAttribute('aria-label','Support Desk ETD');
+        if (!desks?.length) {
+          cell.textContent = 'ETD: —';
+          cell.title = Array.isArray(desks) ? 'No current Desk assignment' : 'Desk ETD unavailable';
+          continue;
+        }
+        const labels = [];
+        for (const {desk,date} of desks) {
+          const line = document.createElement('span');
+          line.className = 'purchase-etd-line';
+          const label = desk ? 'Desk '+desk : 'Unassigned';
+          line.append(desks.length>1 ? label+' · ETD: ' : 'ETD: ');
+          const stamp = utcDay(date);
+          if (stamp===null || today===null) line.append('—');
+          else {
+            const days = (stamp-today)/86400000;
+            const count = document.createElement('strong');
+            count.className = days<=10 ? 'etd-soon' : 'etd-later';
+            count.textContent = String(Math.abs(days));
+            line.append(count,(Math.abs(days)===1?' Day':' Days')+(days<0?' overdue':' left'));
+          }
+          labels.push(label+' · '+(date||'No ETD'));
+          cell.append(line);
+        }
+        cell.title = labels.join(' | ');
+      }
+    }
+    updateDates();
+    // Recompute at the next Malaysian midnight if the workstation stays open.
+    const msDay = 86400000;
+    let dateTimer;
+    function scheduleMidnight() {
+      dateTimer = setTimeout(()=>{updateDates();scheduleMidnight();}, msDay-(Date.now()+8*3600000)%msDay+100);
+    }
+    scheduleMidnight();
+    if (findState.scope!==scope) Object.assign(findState,{scope,text:'',rowKey:''});
+    input.value = findState.text;
+    let highlighted;
+    function find(step, jump) {
+      const query = input.value.trim().toLowerCase();
+      const matches = query ? rows.filter(entry=>entry.search.includes(query)) : [];
+      let index = matches.findIndex(entry=>entry.key===findState.rowKey);
+      if (index<0) index = step<0 ? matches.length-1 : 0;
+      else index = (index+step+matches.length)%matches.length;
+      const match = matches[index];
+      highlighted?.classList.remove('purchase-find-hit');
+      highlighted = match?.row;
+      highlighted?.classList.add('purchase-find-hit');
+      findState.rowKey = match?.key || '';
+      output.textContent = !query ? '' : match ? (index+1)+' / '+matches.length : 'No match';
+      for (const button of steps) button.disabled = matches.length<2;
+      if (jump && highlighted) highlighted.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    }
+    input.oninput = ()=>{findState.text=input.value;findState.rowKey='';find(0,true);};
+    input.onkeydown = event=>{
+      if (event.isComposing || !['Enter','ArrowUp','ArrowDown','Escape'].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key==='Escape') {input.value='';input.oninput();return;}
+      find(event.key==='ArrowUp'||(event.key==='Enter'&&event.shiftKey)?-1:1,true);
+    };
+    for (const button of steps) button.onclick = ()=>find(Number(button.dataset.step),true);
+    find(0,false);
+    if (restoreFocus) input.focus({preventScroll:true});
+    const panel = bar.parentElement;
+    const wrapper = table.parentElement;
+    function sizes() {
+      panel.style.setProperty('--purchase-bar-height',bar.offsetHeight+'px');
+      syncHeader();
+    }
+    function syncHeader() {
+      // Narrow screens retain the original horizontal scroll container. Its
+      // header travels with horizontal scroll but stays below the action bar.
+      if (window.innerWidth>=1400) return;
+      const top = bar.getBoundingClientRect().bottom-table.tHead.getBoundingClientRect().top;
+      const limit = table.offsetHeight-table.tHead.offsetHeight;
+      const shift = Math.max(0,Math.min(limit,top));
+      table.style.setProperty('--purchase-head-shift',shift+'px');
+    }
+    sizes();
+    const observer = new ResizeObserver(sizes);
+    observer.observe(bar);
+    observer.observe(wrapper);
+    window.addEventListener('scroll',syncHeader,{passive:true});
+    stopTaskTools = ()=>{
+      observer.disconnect();window.removeEventListener('scroll',syncHeader);clearTimeout(dateTimer);
+    };
+  }
   function render() {
     if(inquiry&&(view!=='active'||inquiry.company!==company||inquiry.customer!==activeCustomer))inquiry=null;
     const viewportKey=company+'|'+activeCustomer,oldViewport=app.querySelector('.active-task-scroll');
     const viewport=view==='active'&&oldViewport?.dataset.taskViewport===viewportKey?{top:oldViewport.scrollTop,left:oldViewport.scrollLeft}:null;
     const taskPicker=document.querySelector('.task-customer-picker[open]'),pickerFocus=taskPicker?.contains(document.activeElement)?{customer:document.activeElement.dataset?.customer}:null;
     if (!data) return;
+    const restoreFindFocus = document.activeElement?.matches?.('.purchase-find input') && findState.scope===viewportKey;
+    if (stopTaskTools) {stopTaskTools();stopTaskTools=null;}
     // Old task links and saved drafts use the current Active Orders layout too.
     if(view==='room'){activeCustomer=customerId;view='active';}
     if(view==='active'){allocationFilter=false;supplierFilter='';}
@@ -942,6 +1068,7 @@ const stages=[
     const nextViewport=app.querySelector('.active-order-table')?.closest('.tablewrap');
     if(view==='active'&&nextViewport){nextViewport.dataset.taskViewport=viewportKey;if(viewport)queueMicrotask(()=>{if(nextViewport.isConnected&&nextViewport.dataset.taskViewport===viewportKey){nextViewport.scrollTop=viewport.top;nextViewport.scrollLeft=viewport.left;}});}
     paintSaveTracker();if(view==='dashboard')window.purchaseDashboard.bilingualDirectories(app);
+    if (view==='active') bindTaskTools(viewportKey,restoreFindFocus);
   }
   function purchaseDueLabel(date){
     if(!date)return '到期日待确认';
