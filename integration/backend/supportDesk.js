@@ -5,7 +5,7 @@ import { adjustableDeliveryLine, deskTaskPortions, readShortloadResolutions, rea
 import { readPhysicalOutflows, deskLoadedInvoiceQuantity } from 'backend/physicalOutflow.js';
 import { customerShortfallRoute } from 'backend/purchaseQuantityCases.js';
 const ACTION='SUPPORT_DESK_SAVED';
-export const SUPPORT_DESK_ASSIGN_LIMIT=12;
+export const SUPPORT_DESK_ASSIGN_LIMIT=24;
 const deskValid=value=>Number.isSafeInteger(value)&&value>=1&&value<=3;
 const textValid=value=>typeof value==='string'&&value.length>0&&value.length<=100;
 const dateValid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>='1900-01-01'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;

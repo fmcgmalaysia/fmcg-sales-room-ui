@@ -51,9 +51,10 @@ function request(requestId,revision,changes) {
 
 const entry = (i,desk=1) => ({taskId:'TASK-'+i,desk});
 
-test('91 dropdown selections use nine saved revisions and 18 full context reads',async()=>{
-  const f=fixture();
-  const selections=Array.from({length:91},(_,i)=>entry(i,i%3+1));
+test('200 dropdown selections use ten saved revisions and 20 full context reads',async()=>{
+  const f=fixture(200);
+  assert.equal(SUPPORT_DESK_ASSIGN_LIMIT,24);
+  const selections=Array.from({length:200},(_,i)=>entry(i,i%3+1));
   let revision=(await f.save(request(id(0),'',selections.slice(0,1)))).deskState.revision;
   for(let i=1;i<selections.length;i+=SUPPORT_DESK_ASSIGN_LIMIT){
     const chunk=selections.slice(i,i+SUPPORT_DESK_ASSIGN_LIMIT);
@@ -63,8 +64,8 @@ test('91 dropdown selections use nine saved revisions and 18 full context reads'
   assert.equal(persisted.revision,revision);
   assert.deepEqual(Object.fromEntries(persisted.assignments.map(row=>[row.taskId,row.desk])),
     Object.fromEntries(selections.map(row=>[row.taskId,row.desk])));
-  assert.deepEqual(f.counters,{contextReads:18,receipts:9});
-  assert.equal([...f.events.values()].filter(e=>e.action==='SUPPORT_DESK_SAVED').length,9);
+  assert.deepEqual(f.counters,{contextReads:20,receipts:10});
+  assert.equal([...f.events.values()].filter(e=>e.action==='SUPPORT_DESK_SAVED').length,10);
 });
 
 test('lost result is recovered under the same request and cannot apply the group twice',async()=>{
@@ -91,17 +92,21 @@ test('one invalid row rejects the group and identifies the precise row',async()=
     error=>error.failedDeskTaskId==='FOREIGN-TASK');
   assert.equal(f.state(),undefined);
   await assert.rejects(f.save(request(id(3),'',[entry(0),entry(0,2)])),/distinct/);
+  await assert.rejects(f.save(request(id(4),'',Array.from({length:25},(_,i)=>entry(i)))),/distinct/);
+  assert.equal(f.state(),undefined);
 });
 
 test('competing revisions cannot overwrite the first confirmation',async()=>{
   const f=fixture();
-  const first=request(id(1),'',[entry(0),entry(1)]);
-  const second={...request(id(2),'',[entry(0,2),entry(1,2)]),staff:{...staff,memberId:'member-2'}};
+  const moves=desk=>Array.from({length:24},(_,i)=>entry(i,desk));
+  const first=request(id(1),'',moves(1));
+  const second={...request(id(2),'',moves(2)),staff:{...staff,memberId:'member-2'}};
   const requests=[first,second],outcomes=await Promise.allSettled(requests.map(r=>f.save(r)));
   assert.equal(outcomes.filter(o=>o.status==='fulfilled').length,1);
-  const expected=f.state().assignments[0].desk;
+  const expected=outcomes.findIndex(o=>o.status==='fulfilled')+1;
   await assert.rejects(f.save(requests[outcomes.findIndex(o=>o.status==='rejected')]),/Desk details changed/);
-  assert.equal(f.state().assignments[0].desk,expected);
+  assert.deepEqual(Object.fromEntries(f.state().assignments.map(row=>[row.taskId,row.desk])),
+    Object.fromEntries(moves(expected).map(row=>[row.taskId,row.desk])));
 });
 
 test('existing split and pending procurement protections still prevent whole-row moves',async()=>{

@@ -406,7 +406,8 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     const queue=deskAssignmentQueue, error=queue?.error;
     status.textContent=error
       ? 'Desk assignment for '+(queue.current?.name||'this customer')+' needs attention. '+error
-      : queue?.changes.size ? 'Saving Desk assignments… '+queue.changes.size+' pending' : queue ? 'Refreshing Desk tasks…' : '';
+      : queue?.changes.size ? 'Saving Desk assignments… '+queue.changes.size+' pending'
+      : queue?.saved ? 'Saved · Refreshing Desk' : queue ? 'Refreshing Desk tasks…' : '';
     $('desk-assignment-controls').hidden=!queue;
     $('desk-assignment-retry').hidden=!error;
     $('desk-assignment-skip').hidden=!error||!queue?.current||Boolean(deskPending());
@@ -440,7 +441,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
           const sourceDesk=taskDesk(change.taskId);
           if(sourceDesk===change.desk)queue.changes.delete(change.taskId);
           else queue.inFlight.push({change,sourceDesk});
-          if(queue.inFlight.length>=(Number.isSafeInteger(limit)&&limit>1?Math.min(limit,12):1))break;
+          if(queue.inFlight.length>=(Number.isSafeInteger(limit)&&limit>1?Math.min(limit,24):1))break;
         }
         if(!queue.inFlight.length)break;
       }
