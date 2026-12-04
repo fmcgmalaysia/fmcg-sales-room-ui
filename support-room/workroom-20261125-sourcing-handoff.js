@@ -1135,7 +1135,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     load(undefined,true,true);
     return true;
   }
-  async function load(parts,quiet=false,fromResume=false,forceProjection=false){
+  async function load(parts,quiet=false,fromResume=false,forceProjection=false,fromDashboard=false){
     resumeNeeded=false;
     const sequence=++readSequence,epoch=deskReceiptEpoch,cache=readCache?.company===company&&data?readCache:null;busy=true;$('refresh').disabled=true;
     if(!quiet){$('login').hidden=true;$('notice').textContent='Loading customer orders…';render();}
@@ -1154,6 +1154,11 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       });
     }));
     activeReadSets.delete(sequence);if(sequence!==readSequence)return;
+    if(fromDashboard&&(view!=='dashboard'||document.hidden||resumeWouldInterruptWork()
+      ||[0,1,2,3].some(index=>results[index].status==='rejected'))){
+      busy=false;$('refresh').disabled=false;
+      return false;
+    }
     if(fromResume&&resumeWouldInterruptWork()){
       resumeNeeded=true;
       busy=false;$('refresh').disabled=false;
@@ -1201,12 +1206,19 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     lastWarehouseRefresh=Date.now();
     load([1,2],true);
   }
-  setInterval(refreshWarehouseWhenIdle,30000);
+  let lastDashboardRefresh=0;
+  function refreshDashboardWhenIdle(){
+    if(view!=='dashboard'||document.hidden||navigator.onLine===false||!data||busy
+      ||resumeWouldInterruptWork()||Date.now()-lastDashboardRefresh<30000)return;
+    lastDashboardRefresh=Date.now();
+    void load([0,1,2,3],true,false,false,true);
+  }
+  setInterval(()=>{refreshWarehouseWhenIdle();refreshDashboardWhenIdle();},30000);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){hiddenAt=Date.now();return;}
     if(data&&!busy&&hiddenAt!==null&&Date.now()-hiddenAt>=60000)resumeNeeded=true;
     hiddenAt=null;
-    if(!resumeSupportRead()&&!resumeNeeded)refreshWarehouseWhenIdle();
+    if(!resumeSupportRead()&&!resumeNeeded){refreshWarehouseWhenIdle();refreshDashboardWhenIdle();}
   });
   window.addEventListener('offline',()=>{if(data)resumeNeeded=true;});
   window.addEventListener('online',resumeSupportRead);

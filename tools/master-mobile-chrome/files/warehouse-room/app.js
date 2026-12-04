@@ -8,6 +8,7 @@ const month=value=>{if(!value)return '';const parts=new Intl.DateTimeFormat('en-
 function timestamp(value,relative=false){if(!value)return '—';const date=new Date(value);if(!Number.isFinite(date.getTime()))return '—';const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(part=>[part.type,part.value]));const days=Math.floor((Date.now()+28800000)/86400000)-Math.floor((date.getTime()+28800000)/86400000);return relative&&days>=0&&days<2?(days?'Yesterday':'Today'):relative&&days>=2?`${days} Days ago`:`${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}`;}
 function notice(message,error=false){$('notice').hidden=!message;$('notice').textContent=message;$('notice').classList.toggle('error',error);}
 let staffConfirmed=false;
+let automaticReceivingRead=false, lastReceivingRead=0, receivingSnapshot='';
 const receivingReadMessages = {
  SIGN_IN_REQUIRED: ['Sign in required 请登录', 'Sign in with your LTPOS work account to read incoming orders. 请使用 LTPOS 工作账号登入后读取收货订单。'],
  STAFF_UNVERIFIED: ['Staff identity not verified 员工身份未确认', 'Use your verified work email or ask your administrator to confirm your staff record. 请使用已验证的工作邮箱，或联系管理员核对员工资料。'],
@@ -34,17 +35,19 @@ function showReceivingReadError(message){
  if (!staffConfirmed) $('staff').textContent = staffLabel;
  notice(explanation, true);
 }
-function request(quiet=false){
+function request(quiet=false,automaticIncoming=false){
  if(view==='issues'){window.masterStockExceptions?.open();return;}
  if(view==='customers'&&window.warehousePackingTab){window.warehousePackingTab.refresh();if(quiet===true)return;}
  if(view==='stock'){window.warehouseStockTab?.refresh();return;}if(view==='dispatch'){window.warehouseDispatch.refresh();return;}if(saving||$('entry').open)return;
+ automaticReceivingRead=automaticIncoming;
+ if(view==='receiving')lastReceivingRead=Date.now();
  readRequest=crypto.randomUUID();const packet={type:'WAREHOUSE_ORDERS_REQUEST',company,requestId:readRequest};let attempts=0;
  if(quiet!==true)notice('Loading receiving orders 正在读取收货订单…');
  function send(){
   attempts++;$('refresh').disabled=true;$('refresh').hidden=true;parent.postMessage(packet,'*');clearTimeout(readTimer);
   readTimer=setTimeout(()=>{
    if(readRequest!==packet.requestId||company!==packet.company||!$('refresh').disabled)return;
-   const safe=view==='receiving'&&!document.hidden&&!saving&&!pending&&!$('entry').open&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches?.('input,select,textarea');
+   const safe=!automaticIncoming&&canRefreshIncoming();
    if(attempts<3&&safe){notice('Reconnecting… 正在恢复连接…');send();return;}
    $('refresh').disabled=false;if(!staffConfirmed)$('staff').textContent='Data unavailable 资料待连接';
    $('refresh').hidden=false;notice('Read timed out. Existing records are retained. 读取超时，现有记录保留。',true);
@@ -301,7 +304,16 @@ function save(){if(entryReadOnly||saving||receiptPhotoReading||selected.lines.ev
  setTimeout(()=>{if(saving&&pending===original)recoverReceipt(original);},30000);
  parent.postMessage(original,'*');}
 window.addEventListener('message',event=>{if(event.source!==parent)return;const message=event.data||{};if(message.type==='WAREHOUSE_LOGIN_RESULT'){if(message.ok)request();return;}if(message.company!==company)return;
- if(message.type==='WAREHOUSE_ORDERS_RESULT'&&message.requestId===readRequest){clearTimeout(readTimer);$('refresh').disabled=false;if(!message.ok){showReceivingReadError(message);return;}const result=message.result;if(result?.company!==company||!Array.isArray(result.orders)){$('refresh').hidden=false;notice('收货数据不完整，请重试。',true);return;}rows=result.orders;deliveryTasks=Array.isArray(result.deliveryTasks)?result.deliveryTasks:[];customerLines=Array.isArray(result.customerLines)?result.customerLines:[];const selectedCustomer=$('customer').value,customers=new Map(customerLines.map(row=>[row.customerId,row.customerName]));$('customer').innerHTML='<option value="">All Customers 全部客户</option>'+[...customers].sort(([aId, aName], [bId, bName]) => compareCustomerText(aName, bName) || compareCustomerText(aId, bId)).map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');$('customer').value=customers.has(selectedCustomer)?selectedCustomer:'';staffConfirmed=Boolean(result.staff?.staffName);$('staff').textContent=result.staff?.staffName||'';$('readAt').textContent='Master CMS · '+timestamp(result.readAt);const chosen=$('supplier').value;
+ if(message.type==='WAREHOUSE_ORDERS_RESULT'&&message.requestId===readRequest){clearTimeout(readTimer);$('refresh').disabled=false;
+ if(automaticReceivingRead&&!canRefreshIncoming())return;
+ if(!message.ok){showReceivingReadError(message);return;}
+ const result=message.result;
+ if(result?.company!==company||!Array.isArray(result.orders)){$('refresh').hidden=false;notice('收货数据不完整，请重试。',true);return;}
+ const snapshot=JSON.stringify([company,result.staff?.staffName,result.orders,result.receiptHistoryReview||[]]);
+ $('readAt').textContent='Master CMS · '+timestamp(result.readAt);
+ if(automaticReceivingRead&&snapshot===receivingSnapshot&&!$('notice').classList.contains('error'))return;
+ receivingSnapshot=snapshot;
+ rows=result.orders;deliveryTasks=Array.isArray(result.deliveryTasks)?result.deliveryTasks:[];customerLines=Array.isArray(result.customerLines)?result.customerLines:[];const selectedCustomer=$('customer').value,customers=new Map(customerLines.map(row=>[row.customerId,row.customerName]));$('customer').innerHTML='<option value="">All Customers 全部客户</option>'+[...customers].sort(([aId, aName], [bId, bName]) => compareCustomerText(aName, bName) || compareCustomerText(aId, bId)).map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');$('customer').value=customers.has(selectedCustomer)?selectedCustomer:'';staffConfirmed=Boolean(result.staff?.staffName);$('staff').textContent=result.staff?.staffName||'';const chosen=$('supplier').value;
  const suppliers=new Map(rows.map(row=>[supplierKey(row.supplierId),String(row.supplierName||row.supplierShortName||'').trim()]).filter(([id,name])=>id&&name));
  $('supplier').innerHTML='<option value="">All Suppliers</option>'+[...suppliers].sort(([aId,aName],[bId,bName])=>compareCustomerText(aName,bName)||compareCustomerText(aId,bId)).map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');
  $('supplier').value=suppliers.has(chosen)?chosen:'';$('login').hidden=Boolean(result.staff?.staffName);const review=Array.isArray(result.receiptHistoryReview)?result.receiptHistoryReview:[];notice(review.length?'Receipt history needs review for '+review.join(', ')+'. These orders are locked for receiving. 收货记录待核对，相关采购单暂不可收货。':'',review.length>0);render();}
@@ -453,12 +465,19 @@ function switchWarehouseView(button,deliveryHistory=false){
  }else if(view==='issues'){
   if(!mobileIncoming?.matches||!stockIssues?.hasDraft())request();
  }else if(leavingStock&&view!=='stock')request();
+ else if(view==='receiving')refreshIncoming();
  return true;
 }
 document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>switchWarehouseView(button));
 render();request();
-function refreshSplitTasks(refreshReceiving=false){if((view==='customers'||refreshReceiving&&view==='receiving')&&!document.hidden&&!saving&&!pending&&!$('refresh').disabled&&$('staff').textContent&&!document.querySelector('dialog[open]')&&!window.warehousePackingTab?.isBusy()&&!window.warehouseDispatch?.isBusy()&&!window.warehouseWorkroom?.isBusy())request(true);}
-setInterval(refreshSplitTasks,10000);window.addEventListener('focus',()=>refreshSplitTasks(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSplitTasks(true);});
+function canRefreshIncoming(){return view==='receiving'&&!document.hidden&&navigator.onLine!==false&&!saving&&!pending&&!$('entry').open&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches?.('input,select,textarea,[contenteditable]');}
+function refreshIncoming(){if(canRefreshIncoming()&&staffConfirmed&&!$('refresh').disabled&&Date.now()-lastReceivingRead>=20000)request(true,true);}
+function refreshSplitTasks(){if(view==='customers'&&!document.hidden&&!saving&&!pending&&!$('refresh').disabled&&$('staff').textContent&&!document.querySelector('dialog[open]')&&!window.warehousePackingTab?.isBusy()&&!window.warehouseDispatch?.isBusy()&&!window.warehouseWorkroom?.isBusy())request(true);}
+setInterval(refreshSplitTasks,10000);
+setInterval(refreshIncoming,20000);
+function refreshVisibleWarehouse(){refreshSplitTasks();refreshIncoming();}
+window.addEventListener('focus',refreshVisibleWarehouse);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleWarehouse();});
 window.addEventListener('customer-shipment-plan-changed',event=>{if(event.detail.company===company)refreshSplitTasks();});
 const historyMenu=document.querySelector('.wh-history-menu');
 document.querySelector('[data-delivery-history]').onclick=()=>{if(switchWarehouseView(document.querySelector('nav [data-view="customers"]'),true))historyMenu.open=false;};
