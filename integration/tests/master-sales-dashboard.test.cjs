@@ -147,7 +147,13 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
     for (const width of [1440, 768, 550, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.setDefaultTimeout(8000);
+      if (width === 1440) await page.clock.install();
       const requests = [];
+      let sawRiskRefresh;
+      const riskRefresh = new Promise(resolve => { sawRiskRefresh = resolve; });
+      let awaiting = 40;
+      let failActivity = false;
+      let denyActivity = false;
       let finishRisk;
       const riskGate = new Promise(resolve => { finishRisk = resolve; });
       const aster = { ...customer, name: 'Aster Imports' };
@@ -158,14 +164,19 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
         requests.push([action, customerId]);
         const identity = { staffId: staff.title, staffName: staff.staffName };
         if (action === 'customers') return { ...identity, customers: [other, aster] };
+        if (action === 'dashboard' && denyActivity) return { accessDenied: true };
+        if (action === 'dashboard' && failActivity) return { failed: true };
         if (action === 'dashboard') return { ...identity, asOf: Date.parse('2026-12-03T03:00:00Z'),
-          summaries: [{ customerId: aster.customerId, awaiting: 40, riskPending: 7, newToday: 32,
+          summaries: [{ customerId: aster.customerId, awaiting, riskPending: 7, newToday: 32,
             latestSelectionAt: Date.parse('2026-12-03T02:12:00Z') },
           { customerId: other.customerId, awaiting: 8, riskPending: 2, newToday: 0,
             latestSelectionAt: Date.parse('2026-12-02T07:28:00Z') }] };
-        if (action === 'dashboard-risk') return riskGate.then(() => customerId === other.customerId
-          ? { staffId: identity.staffId, invalid: true }
-          : { ...identity, customerId, risk: 7, unverifiedRisk: 0 });
+        if (action === 'dashboard-risk') {
+          if (requests.filter(([type, id]) => type === 'dashboard-risk' && id === aster.customerId).length > 1) sawRiskRefresh();
+          return riskGate.then(() => customerId === other.customerId
+            ? { staffId: identity.staffId, invalid: true }
+            : { ...identity, customerId, risk: 7, unverifiedRisk: 0 });
+        }
         if (action === 'quotes') return { ...identity, customer: { ...(customerId === customer.customerId ? aster : other), rateToMyr: 4.5 },
           canEdit: true, canPublish: true, rows: customerId === customer.customerId ? [row] : [] };
         return { ...identity, rows: [], counts: [], items: [] };
@@ -182,7 +193,8 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
           }
           if(data.type!=='MASTER_QUOTATION_REQUEST')return;
           const result=await dashboardFixture(data);
-          source.postMessage({...data,type:'MASTER_QUOTATION_RESULT',ok:true,result},origin);
+          source.postMessage({...data,type:'MASTER_QUOTATION_RESULT',ok:!result.accessDenied&&!result.failed,
+            accessDenied:result.accessDenied,result},origin);
         };
       </script>`;
       await page.route('**/*', route => route.request().url() === outer
@@ -219,14 +231,48 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 1);
       await frame.getByRole('button', { name: /Awaiting quote 48/ }).click();
       assert.equal(await frame.locator('#sales-dashboard-list tbody tr:visible').count(), 2);
+      if (width === 1440) {
+        await frame.locator('#sales-dashboard-list').evaluate(el => { el.style.minHeight = '130vh'; });
+        await frame.locator('main').evaluate(el => { el.scrollTop = 250; });
+        assert.equal(await frame.locator('main').evaluate(el => el.scrollTop), 250);
+        await frame.getByRole('button', { name: 'Quotations', exact: true }).click();
+        await frame.getByRole('button', { name: 'Open Sales Dashboard', exact: true }).click();
+        assert.equal(await frame.locator('main').evaluate(el => el.scrollTop), 250);
+        assert.equal(await frame.locator('#sales-dashboard-queue-heading').textContent(), 'Awaiting quote');
+        assert.equal(requests.filter(([action]) => action === 'dashboard').length, 1);
+      }
       await frame.getByRole('button', { name: 'Review quotes', exact: true }).click();
       await frame.getByRole('heading', { name: 'Aster Imports', exact: true }).waitFor();
       await frame.locator('[data-quote-target="risk"]').waitFor();
       await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
+      assert.equal(await frame.locator('#sales-dashboard-queue-heading').textContent(), 'Awaiting quote');
+      assert.equal(await frame.getByRole('region', { name: 'High-risk quotes' }).locator('strong').textContent(), '7 quotes');
+      assert.equal(requests.filter(([action]) => action === 'dashboard-risk').length, 2);
       await frame.getByRole('button', { name: 'Open Quotation for Aster Imports' }).click();
       await frame.locator('[data-quote-target="awaiting"]').waitFor();
       assert.deepEqual(requests.filter(([action]) => action === 'dashboard' || action === 'quotes'),
-        [['quotes', other.customerId], ['dashboard', ''], ['quotes', customer.customerId], ['dashboard', ''], ['quotes', customer.customerId]]);
+        [['quotes', other.customerId], ['dashboard', ''], ['quotes', customer.customerId], ['quotes', customer.customerId]]);
+      if (width === 1440) {
+        await frame.getByRole('button', { name: 'Dashboard', exact: true }).click();
+        awaiting = 42;
+        await page.clock.fastForward(61_000);
+        await frame.getByRole('button', { name: /Awaiting quote 50/ }).waitFor();
+        assert.equal(requests.filter(([action]) => action === 'dashboard').length, 2);
+        assert.equal(requests.filter(([action, id]) => action === 'dashboard-risk' && id === aster.customerId).length, 1);
+        failActivity = true;
+        await frame.getByRole('button', { name: 'Refresh', exact: true }).click();
+        await frame.getByText(/Update unavailable/).waitFor();
+        assert.equal(await frame.getByRole('button', { name: /Awaiting quote 50/ }).isVisible(), true);
+        failActivity = false;
+        await page.clock.fastForward(301_000);
+        await frame.getByText(/Update unavailable/).waitFor({ state: 'hidden' });
+        await riskRefresh;
+        assert.equal(await frame.getByRole('button', { name: /Awaiting quote 50/ }).isVisible(), true);
+        denyActivity = true;
+        await frame.getByRole('button', { name: 'Refresh', exact: true }).click();
+        await frame.getByText('Dashboard access could not be confirmed.', { exact: true }).waitFor();
+        assert.equal(await frame.locator('#sales-dashboard-list tbody tr').count(), 0);
+      }
       await page.close();
     }
   } finally {
