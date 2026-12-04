@@ -1,5 +1,5 @@
 import { PROCUREMENT_SAVE_PENDING } from 'backend/purchasePlan.js';
-import { createSupportDeskOperations, readSupportDesks, readSupportDeskLocks, currentSupportDeskState, supportDeskBatchId } from 'backend/supportDesk.js';
+import { createSupportDeskOperations, readSupportDesks, readSupportDeskLocks, currentSupportDeskState, supportDeskBatchId, SUPPORT_DESK_ASSIGN_LIMIT } from 'backend/supportDesk.js';
 import { operationId } from 'backend/purchaseOperationJournal.js';
 import { requestSupportCustomers, readSupportCustomerPaymentTerm } from 'backend/supportCustomerClient.js';
 import { webMethod, Permissions } from 'wix-web-module';
@@ -36,7 +36,7 @@ function projectSupportBookings(company,staff,activity,access){
       if(invoiceInputs.get(title)===null) invoiceInputs.set(title,row);
     }
   }
-  const invoiceDesks=preparedInvoices.flatMap(({row,readyId})=>{const ready=invoiceInputs.get(readyId);return ready?[{invoiceId:ready.description,desk:{...row.details.desk,batchId:row.details.desk.batchId||supportDeskBatchId({company,customerId:row.image},row.details.desk.number)}}]:[];});return {company,bookings:visible(access,readSupportBookings(activity,company)),desks:visible(access,readSupportDesks(activity,company)).map(state=>{const current=currentSupportDeskState({company,activity},state,deskLocks);return {...current,batches:[1,2,3].map(desk=>({desk,id:supportDeskBatchId(current,desk),initialId:supportDeskBatchId({company,customerId:current.customerId},desk)}))};}),deskLocks,pendingDeskInvoices:deskLocks.filter(row=>row.status==='PENDING'&&row.memberId===staff.memberId&&row.input).map(row=>({customerId:row.customerId,desk:row.desk,requestId:row.requestId,input:row.input})),deskMetadataVersion:2,invoiceDesks};
+  const invoiceDesks=preparedInvoices.flatMap(({row,readyId})=>{const ready=invoiceInputs.get(readyId);return ready?[{invoiceId:ready.description,desk:{...row.details.desk,batchId:row.details.desk.batchId||supportDeskBatchId({company,customerId:row.image},row.details.desk.number)}}]:[];});return {company,bookings:visible(access,readSupportBookings(activity,company)),desks:visible(access,readSupportDesks(activity,company)).map(state=>{const current=currentSupportDeskState({company,activity},state,deskLocks);return {...current,batches:[1,2,3].map(desk=>({desk,id:supportDeskBatchId(current,desk),initialId:supportDeskBatchId({company,customerId:current.customerId},desk)}))};}),deskLocks,pendingDeskInvoices:deskLocks.filter(row=>row.status==='PENDING'&&row.memberId===staff.memberId&&row.input).map(row=>({customerId:row.customerId,desk:row.desk,requestId:row.requestId,input:row.input})),deskMetadataVersion:2,deskAssignmentBatchLimit:SUPPORT_DESK_ASSIGN_LIMIT,invoiceDesks};
 }
 export const getSupportBookings=webMethod(Permissions.SiteMember,async company=>{
   const access=await supportAccess(company),staff=access.staff;
@@ -54,7 +54,17 @@ export const getSupportDeskRefresh=webMethod(Permissions.SiteMember,async compan
   const response=outcome=>outcome.status==='fulfilled'?{ok:true,value:outcome.value}:{ok:false};
   return {packing:response(packing),bookings:response(bookings)};
 });
-export const saveSupportBooking=webMethod(Permissions.SiteMember,async(company,requestId,input)=>{const staff=await supportStaff(company,input?.customerId);try{return await (['DESK_ASSIGN','DESK_SPLIT','DESK_SHIPMENT','DESK_REFERENCES','DESK_ARCHIVE','DESK_ORDER'].includes(input?.action)?saveDesk:save)({company,staff,requestId,input});}catch(error){if(error?.message===PROCUREMENT_SAVE_PENDING)return {ok:false,requestId,retryable:true,error:PROCUREMENT_SAVE_PENDING};throw error;}});
+export const saveSupportBooking=webMethod(Permissions.SiteMember,async(company,requestId,input)=>{
+ const staff=await supportStaff(company,input?.customerId);
+ try{
+  return await (['DESK_ASSIGN','DESK_ASSIGN_BATCH','DESK_SPLIT','DESK_SHIPMENT','DESK_REFERENCES','DESK_ARCHIVE','DESK_ORDER'].includes(input?.action)?saveDesk:save)({company,staff,requestId,input});
+ }catch(error){
+  if(error?.message===PROCUREMENT_SAVE_PENDING)return {ok:false,requestId,retryable:true,error:PROCUREMENT_SAVE_PENDING};
+  if(input?.action==='DESK_ASSIGN_BATCH'&&error?.failedDeskTaskId)
+   return {ok:false,requestId,retryable:false,error:error.message,failedTaskId:error.failedDeskTaskId};
+  throw error;
+ }
+});
 
 const invoiceDependencies={store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext:readFulfilmentContext,saveFulfilment:saveCustomerFulfilment,readRates:readCurrentAdminFx,readPaymentTerm:readSupportCustomerPaymentTerm};
 const saveInvoice=createSupportInvoiceOperations(invoiceDependencies),cancelInvoice=createSupportInvoiceCancellation(invoiceDependencies);
@@ -83,9 +93,9 @@ export const saveSupportCustomer=webMethod(Permissions.SiteMember,async(company,
 
 export const getSupportDeskStatus=webMethod(Permissions.SiteMember,async(company,_lookupId,input)=>{
  const {saveRequestId:requestId,customerId,revision,action}=input||{},names=PURCHASE_COLLECTIONS[company];
- const memberChange=['DESK_ASSIGN','DESK_SPLIT'].includes(action);
+ const memberChange=['DESK_ASSIGN','DESK_ASSIGN_BATCH','DESK_SPLIT'].includes(action);
  if(!names||!/^[a-f0-9-]{36}$/i.test(requestId||'')||typeof customerId!=='string'||!customerId||customerId.length>160||
-    typeof revision!=='string'||revision.length>100||!['DESK_ASSIGN','DESK_SPLIT','DESK_SHIPMENT','DESK_REFERENCES','DESK_ARCHIVE','DESK_ORDER'].includes(action))throw Error('Invalid Desk save identity.');
+    typeof revision!=='string'||revision.length>100||!['DESK_ASSIGN','DESK_ASSIGN_BATCH','DESK_SPLIT','DESK_SHIPMENT','DESK_REFERENCES','DESK_ARCHIVE','DESK_ORDER'].includes(action))throw Error('Invalid Desk save identity.');
  const access=await supportAccess(company),staff=access.staff;access.require('VIEW',customerId);
  if(!staff.memberId||!staff.staffId)throw Error('Verified Support employee is required.');
  const missing={ok:false,pending:true,company,requestId};

@@ -5,6 +5,7 @@ import { adjustableDeliveryLine, deskTaskPortions, readShortloadResolutions, rea
 import { readPhysicalOutflows, deskLoadedInvoiceQuantity } from 'backend/physicalOutflow.js';
 import { customerShortfallRoute } from 'backend/purchaseQuantityCases.js';
 const ACTION='SUPPORT_DESK_SAVED';
+export const SUPPORT_DESK_ASSIGN_LIMIT=12;
 const deskValid=value=>Number.isSafeInteger(value)&&value>=1&&value<=3;
 const textValid=value=>typeof value==='string'&&value.length>0&&value.length<=100;
 const dateValid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>='1900-01-01'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -79,6 +80,7 @@ export function createSupportDeskOperations({store,names,readContext,now=()=>new
  const journal=createOperationJournal({store,now});
  return async request=>{
   const {company,staff,requestId,input}=request;
+  if(input?.action==='DESK_ASSIGN_BATCH')return saveAssignmentBatch(request);
   if(!['DESK_ASSIGN','DESK_SPLIT'].includes(input?.action))return save(request);
   if(!['NCT','GHR'].includes(company)||!names[company]||staff?.packingDepartment!=='SUPPORT')throw Error('Support access is required.');
   return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{deskMembership:input},
@@ -94,7 +96,48 @@ export function createSupportDeskOperations({store,names,readContext,now=()=>new
     return persist(plan.event,request,plan.state,plan.digest);
    }});
  };
- async function save({company,staff,requestId,input},prepareOnly=false){
+ async function saveAssignmentBatch(request){
+  const {company,staff,requestId,input}=request;
+  if(!['NCT','GHR'].includes(company)||!names[company]||staff?.packingDepartment!=='SUPPORT')throw Error('Support access is required.');
+  const {customerId,revision,changes}=input;
+  if(!textValid(customerId)||typeof revision!=='string'||revision.length>100||!Array.isArray(changes)||
+    changes.length<2||changes.length>SUPPORT_DESK_ASSIGN_LIMIT||
+    changes.some(row=>!textValid(row?.taskId)||row.desk!==0&&!deskValid(row.desk))||
+    new Set(changes.map(row=>row.taskId)).size!==changes.length)throw Error('Select distinct active customer tasks and valid Desks.');
+  const normalized={action:input.action,customerId,revision,changes:changes.map(({taskId,desk})=>({taskId,desk}))};
+  const collection=names[company].activity,digest=operationId(normalized);
+  async function prepare(){
+   const context=await readContext(company,staff);
+   if(context.company!==company)throw Error('Company changed. Refresh before saving.');
+   const allLocks=readSupportDeskLocks(context);
+   const locks=activeDeskLocks(allLocks).filter(row=>row.customerId===customerId);
+   let before=currentSupportDeskState(context,readSupportDesks(context.activity,company).find(row=>row.customerId===customerId)||empty(company,customerId),allLocks);
+   if(before.revision!==revision)throw Error('Desk details changed. Refresh before editing.');
+   let plan;
+   for(const change of normalized.changes){
+    try{
+     plan=await save({...request,input:{action:'DESK_ASSIGN',customerId,revision,...change}},true,{context,before,locks});
+    }catch(error){
+     error.failedDeskTaskId=change.taskId;
+     throw error;
+    }
+    before={...plan.state,revision};
+   }
+   const event={...plan.event,message:'Support assigned Desks for '+changes.length+' tasks',
+    details:{...plan.event.details,digest,deskAssignments:normalized.changes}};
+   return {event,state:plan.state,digest};
+  }
+  return journal({collection,scope:company+'/PURCHASE',requestId,staff,input:{deskMembership:normalized},
+   prepare,apply:async plan=>{
+    if(!await store.read(collection,plan.event._id)){
+     const checked=await prepare();
+     if(operationId(receiptState(checked.state))!==operationId(receiptState(plan.state)))
+      throw Error('Desk details changed. Refresh before editing.');
+    }
+    return persist(plan.event,request,plan.state,digest);
+   }});
+ }
+ async function save({company,staff,requestId,input},prepareOnly=false,batch){
   if(!['NCT','GHR'].includes(company)||!names[company]||staff?.packingDepartment!=='SUPPORT'||!staff.memberId||!staff.staffId||!staff.staffName)throw Error('Support access is required.');
   if(!/^[a-f0-9-]{36}$/i.test(requestId||'')||!input||!textValid(input.customerId)||!(deskValid(input.desk)||['DESK_ASSIGN','DESK_SPLIT'].includes(input.action)&&input.desk===0)||typeof input.revision!=='string'||input.revision.length>100||!['DESK_ASSIGN','DESK_SPLIT','DESK_SHIPMENT','DESK_REFERENCES','DESK_ARCHIVE','DESK_ORDER'].includes(input.action))throw Error('Select a customer and Desk 1, 2 or 3.');
   let normalized;
@@ -112,7 +155,7 @@ export function createSupportDeskOperations({store,names,readContext,now=()=>new
    normalized={action:input.action,customerId:input.customerId,desk:input.desk,revision:input.revision,invoiceId:input.invoiceId,batchId:input.batchId};
   }
   else{if(['soNo','poNo'].some(k=>typeof input[k]!=='string'||input[k].length>100||/[\x00-\x1f]/.test(input[k])))throw Error('Enter valid SO and customer PO references.');normalized={action:input.action,customerId:input.customerId,desk:input.desk,revision:input.revision,soNo:input.soNo.trim(),poNo:input.poNo.trim()};}
-  const context=await readContext(company,staff);if(context.company!==company)throw Error('Company changed. Refresh before saving.');
+  const context=batch?.context??await readContext(company,staff);if(context.company!==company)throw Error('Company changed. Refresh before saving.');
   const digest=operationId(normalized),prior=context.activity.filter(row=>row.action===ACTION&&row.result==='SAVED'&&row.details?.memberId===staff.memberId&&row.details?.requestId===requestId);
   if(prior.length>1)throw Error('Desk save receipt requires review.');
   if(prior.length){if(prior[0].details.digest!==digest)throw Error('This save was already used for different Desk details.');const receipt={ok:true,company,requestId,deskState:{...copy(prior[0].details.state),revision:prior[0].title},...(normalized.action==='DESK_ARCHIVE'?{archivedInvoiceId:normalized.invoiceId}:{})};return prepareOnly?{receipt}:receipt;}
@@ -131,8 +174,8 @@ export function createSupportDeskOperations({store,names,readContext,now=()=>new
   if(['DESK_ASSIGN','DESK_SPLIT'].includes(input.action))requireConfirmedProcurement(context,[input.taskId]);
   const tasks=context.tasks.filter(row=>row.customerId===input.customerId&&!row.archived&&!row.procurementSource&&!row.specialPurchase);
   if(!tasks.length||['DESK_ASSIGN','DESK_SPLIT'].includes(input.action)&&!tasks.some(row=>row.id===input.taskId))throw Error('Select an active customer task.');
-  const before=currentSupportDeskState(context,readSupportDesks(context.activity,company).find(row=>row.customerId===input.customerId)||empty(company,input.customerId));
-  const locks=currentSupportDeskLocks(context).filter(row=>row.customerId===input.customerId),affected=[input.desk,...(['DESK_ASSIGN','DESK_SPLIT'].includes(input.action)?[supportDeskForTask(before,input.taskId),...(normalized.parts||[]).map(part=>part.desk)]:[])];
+  const before=batch?.before??currentSupportDeskState(context,readSupportDesks(context.activity,company).find(row=>row.customerId===input.customerId)||empty(company,input.customerId));
+  const locks=batch?.locks??currentSupportDeskLocks(context).filter(row=>row.customerId===input.customerId),affected=[input.desk,...(['DESK_ASSIGN','DESK_SPLIT'].includes(input.action)?[supportDeskForTask(before,input.taskId),...(normalized.parts||[]).map(part=>part.desk)]:[])];
   if(input.action!=='DESK_SPLIT'&&locks.some(row=>affected.includes(row.desk)||input.action==='DESK_ASSIGN'&&row.taskIds.includes(input.taskId)))throw Error('This Desk is locked by its Sales Invoice.');
   if(before.revision!==input.revision)throw Error('Desk details changed. Refresh before editing.');
   if(normalized.action==='DESK_ORDER'){
@@ -205,7 +248,7 @@ export function createSupportDeskOperations({store,names,readContext,now=()=>new
   else state.references=(state.references||[]).filter(row=>row.desk!==input.desk).concat({...state.references?.find(row=>row.desk===input.desk),desk:input.desk,soNo:normalized.soNo,poNo:normalized.poNo}).sort((a,b)=>a.desk-b.desk);
   const entityId=identity(company,input.customerId),id=operationId(entityId,input.revision,'NEXT');
   const event={_id:id,title:id,description:entityId,image:input.customerId,action:ACTION,result:'SAVED',actorType:'STAFF',activityTime:now(),initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,message:input.action==='DESK_ASSIGN'?'Support moved a task to Desk '+input.desk:'Support updated Desk '+input.desk+' shipment',details:{beforeRevision:input.revision,memberId:staff.memberId,requestId,digest,state}};
-  if(prepareOnly)return {event,state,digest,baseline:membershipBaseline(context,normalized.taskId,input.customerId)};
+  if(prepareOnly)return {event,state,digest,...(!batch?{baseline:membershipBaseline(context,normalized.taskId,input.customerId)}:{})};
   return persist(event,{company,staff,requestId,input},state,digest);
  }
  async function persist(event,{company,staff,requestId},state,digest){
@@ -262,7 +305,8 @@ export function readSupportDeskLocks(context,readShipments=readCustomerShipments
 }
 // Existing invoices retain automatic release. New issued batches stay on the
 // Desk until Support records the archive action against the issued invoice.
-export function currentSupportDeskLocks(context){return readSupportDeskLocks(context).filter(row=>row.status!=='ISSUED'||row.archiveRequired===true);}
+const activeDeskLocks=locks=>locks.filter(row=>row.status!=='ISSUED'||row.archiveRequired===true);
+export function currentSupportDeskLocks(context){return activeDeskLocks(readSupportDeskLocks(context));}
 // Derive the next use for legacy issued invoices without a read-time write.
 // The explicit archive path also uses this same transition.
 export function currentSupportDeskState(context,state,locks=readSupportDeskLocks(context)){

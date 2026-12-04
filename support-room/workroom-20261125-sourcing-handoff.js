@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.documentElement.dataset.supportBuild='20261203-support-dashboard-v1';
+  document.documentElement.dataset.supportBuild='20261204-support-dashboard-v2';
   const $=id=>document.getElementById(id),esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=(value,places=0)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('en-GB',{minimumFractionDigits:places,maximumFractionDigits:places}):'—';
   const supportDayFormat=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'});
@@ -8,8 +8,6 @@
   const expiryDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(2,4):'—', planningToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const guides=[['SO','Sales Order','销售订单'],['BL','Bill of Lading','海运提单'],['BC','Booking Confirmation','订舱确认'],['SI','Sales Invoice','销售发票'],['DO','Delivery Order','送货单'],['CN','Credit Note','贷项通知单'],['DN','Debit Note','借项通知单'],['PL','Packing List','装箱单'],['INS','Insurance','保险'],['CF','Customs Form','报关单'],['$','Payment Slip','客户付款凭证']];
   let company=new URLSearchParams(location.search).get('company')==='GHR'?'GHR':'NCT',view='dashboard',tab='invoices',data=null,selectedCustomer='',selectedOrder='',busy=false,readSequence=0,readCache=null,deskReceiptEpoch=0;
-  const boardPeers=[['SALES','Sales'],['WAREHOUSE','Warehouse']];
-  let boardChat=null,boardChatUnavailable=false,boardThreads=[];
   let activeDesk=0,deskBusy=false,deskAssignmentQueue=null;const deskAttempts=new Map();
   const deliveryAttempts=new Map();let delivering=false;
   const detailsDrafts=new Map();let detailsContext=null,detailOpener=null;
@@ -26,20 +24,9 @@
     if(event.source!==parent||event.origin!==parentOrigin)return;
     const message=event.data||{},request=pending.get(message.requestId);
     if(message.type==='FULFILMENT_LOGIN_RESULT'&&message.ok){load();return;}
-    if(message.type==='TASK_CHAT_LIST_RESULT'&&message.department==='SUPPORT'&&message.company===company){
-      const next=message.result;
-      if(message.ok===true&&next?.department==='SUPPORT'&&next.company===company&&next.staff?.staffId&&Array.isArray(next.threads)
-        &&(!boardChat?.readAt||!next.readAt||next.readAt>=boardChat.readAt)){
-        boardChat=next;
-        boardChatUnavailable=false;
-      }
-      if(message.ok!==true)boardChatUnavailable=true;
-      if(view==='dashboard')renderBoardMessages();
-      return;
-    }
     if(!request||message.company!==request.company||message.type!==request.resultType)return;
     clearTimeout(request.timer);pending.delete(message.requestId);
-    if(message.ok!==true||message.result?.ok===false){const error=Error(message.error||message.result?.error||'Could not load current orders.');error.retryable=message.result?.retryable;if(message.type==='FULFILMENT_READ_RESULT')error.readStatus=message.readStatus;request.reject(error);}
+    if(message.ok!==true||message.result?.ok===false){const error=Error(message.error||message.result?.error||'Could not load current orders.');error.retryable=message.result?.retryable;error.failedTaskId=message.result?.failedTaskId;if(message.type==='FULFILMENT_READ_RESULT')error.readStatus=message.readStatus;request.reject(error);}
     else request.resolve(message.result);
   });
   let productCbm=null,holdProductOrder=false;
@@ -269,7 +256,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     const desk=Number(input.value);
     if(![0,1,2,3].includes(desk)||desk===displayedDesk(taskId))return;
     const first=!deskAssignmentQueue;
-    if(first)deskAssignmentQueue={changes:new Map(),current:null,running:false,error:'',refreshNeeded:false,saved:false,affectedDesks:new Set()};
+    if(first)deskAssignmentQueue={changes:new Map(),current:null,inFlight:null,running:false,error:'',refreshNeeded:false,saved:false,affectedDesks:new Set()};
     deskAssignmentQueue.changes.set(taskId,{taskId,desk,name:line.name||taskId});
     input.classList.toggle('unassigned',desk===0);
     if(first){
@@ -432,8 +419,9 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       queue.error='';
       updateDeskAssignmentStatus();
       if(!deskPending()){
-        if(skip&&queue.current)queue.changes.delete(queue.current.taskId);
+        if(skip&&queue.current&&queue.changes.get(queue.current.taskId)===queue.current)queue.changes.delete(queue.current.taskId);
         queue.current=null;
+        queue.inFlight=null;
         if(!await load([1,2],true,false,true)){
           queue.error='Could not refresh the current tasks. Retry when connected.';
           queue.running=false;
@@ -444,23 +432,40 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       }
     }
     while(queue.changes.size&&!queue.error){
-      const change=deskPending()&&queue.current||queue.changes.values().next().value;
-      const sourceDesk=taskDesk(change.taskId);
-      queue.current=change;
-      if(deskPending()||sourceDesk!==change.desk){
-        const original=deskPending()?.input;
-        queue.refreshNeeded=true;
-        const saved=await saveDeskChange(original||{action:'DESK_ASSIGN',customerId:selectedCustomer,taskId:change.taskId,desk:change.desk,revision:deskState().revision},'desk-assignment-status',true);
-        if(!saved){
-          queue.error=$('desk-assignment-status')?.textContent||'Save could not be confirmed.';
-          break;
+      const original=deskPending()?.input;
+      if(!original){
+        const limit=readCache?.results[2]?.value?.deskAssignmentBatchLimit;
+        queue.inFlight=[];
+        for(const change of queue.changes.values()){
+          const sourceDesk=taskDesk(change.taskId);
+          if(sourceDesk===change.desk)queue.changes.delete(change.taskId);
+          else queue.inFlight.push({change,sourceDesk});
+          if(queue.inFlight.length>=(Number.isSafeInteger(limit)&&limit>1?Math.min(limit,12):1))break;
         }
-        queue.saved=true;
+        if(!queue.inFlight.length)break;
+      }
+      const pending=queue.inFlight;
+      queue.current=pending[0].change;
+      queue.failedTaskId='';
+      const membership={customerId:selectedCustomer,revision:deskState().revision};
+      const input=original||(pending.length>1
+        ? {action:'DESK_ASSIGN_BATCH',...membership,changes:pending.map(({change:{taskId,desk}})=>({taskId,desk}))}
+        : {action:'DESK_ASSIGN',...membership,taskId:queue.current.taskId,desk:queue.current.desk});
+      queue.refreshNeeded=true;
+      if(!await saveDeskChange(input,'desk-assignment-status',true)){
+        if(input.action==='DESK_ASSIGN_BATCH'&&!deskPending())
+          queue.current=pending.find(({change})=>change.taskId===queue.failedTaskId)?.change??null;
+        queue.error=$('desk-assignment-status')?.textContent||'Save could not be confirmed.';
+        break;
+      }
+      queue.saved=true;
+      for(const {change,sourceDesk} of pending){
         queue.affectedDesks.add(sourceDesk);
         queue.affectedDesks.add(change.desk);
+        if(queue.changes.get(change.taskId)===change)queue.changes.delete(change.taskId);
       }
-      if(queue.changes.get(change.taskId)===change)queue.changes.delete(change.taskId);
       queue.current=null;
+      queue.inFlight=null;
       updateDeskAssignmentStatus();
     }
     for(const desk of queue.affectedDesks)window.DeskDelivery?.invalidate(company,selectedCustomer,desk);
@@ -602,6 +607,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       return true;
     }
     catch(error){
+      if(backgroundAssignment&&deskAssignmentQueue)deskAssignmentQueue.failedTaskId=error.failedTaskId;
       const rejected=/Desk details changed|Select an active customer task|Enter valid shipment|Enter valid Desk|New shipment dates|Select Last Gate In|Desk deposit currency|Select a customer|Desk is locked|valid SO|whole customer demand|split form|existing delivery remainder|Issued Desk batch changed|authorized to Warehouse|locked by its Sales Invoice|Confirmed, loaded or invoiced|authorization is still processing|Complete receiving for every line/.test(error.message)||error.retryable===false;
       if(rejected)deskAttempts.delete(key);
       else if(company===saveCompany){
@@ -922,37 +928,14 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   function boardRow(title,description,attributes){
     return '<button type="button" '+attributes+'><span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span><span class="support-board-arrow" aria-hidden="true">›</span></button>';
   }
-  function renderBoardMessages(){
-    const root=$('support-board-messages');
-    if(!root)return;
-    const expectedStaff=data?.staff?.staffId;
-    const current=boardChat?.company===company&&(!expectedStaff||boardChat.staff.staffId===expectedStaff);
-    if(!current){
-      boardThreads=[];
-      root.textContent=boardChatUnavailable?'Messages could not be verified.':'Checking messages…';
-      return;
-    }
-    boardThreads=[];
-    const html=boardPeers.map(([peer,title])=>{
-      const threads=boardChat.threads.filter(thread=>thread.peer===peer&&thread.taskId&&thread.kind&&(thread.unread>0||thread.lastIncoming))
-        .sort((a,b)=>(b.unread>0)-(a.unread>0)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
-      const unread=threads.reduce((count,thread)=>count+(Number.isSafeInteger(thread.unread)&&thread.unread>0?thread.unread:0),0);
-      const rows=threads.map(thread=>{
-        const index=boardThreads.push(thread)-1;
-        const message=thread.lastIncoming;
-        const preview=String(message?.body||message?.text||'').replace(/\s+/g,' ').trim();
-        const subject=thread.title||thread.number||'Task message';
-        return boardRow(subject,preview.length>100?preview.slice(0,97)+'…':preview||(thread.unread?'Unread update':'View conversation'),'data-dashboard-chat="'+index+'"');
-      });
-      return boardCard(title,unread?'waiting':'normal',unread?unread+' unread':'',rows,'No recent messages');
-    }).join('');
-    if(root.innerHTML!==html)root.innerHTML=html;
-  }
   function renderDashboard(){
     const active=data.customers.filter(customer=>customer.openTaskCount>0);
     const needsReview=[];
+    const needsDesk=[];
     const archives=[];
     const invoices=[];
+    const ordersByCustomer=new Map(active.map(customer=>[customer.id,customerOrders(customer.id)]));
+    const stateByCustomer=new Map(data.desks.map(state=>[state.customerId,state]));
     for(const order of data.orders){
       for(const line of order.lines){
         if(!(line.orderQty>line.invoicedQty)||!line.customerShortfall?.splitRequired)continue;
@@ -985,16 +968,36 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
         }
       }
     }
-    const progress=active.map(customer=>boardRow(customer.name,customer.openTaskCount+(customer.openTaskCount===1?' open product line':' open product lines'),
-      'data-customer-orders="'+esc(customer.id)+'" aria-label="Open orders for '+esc(customer.name)+'"'));
-    $('content').innerHTML='<div class="support-dashboard"><section class="support-board"><h2>Tasks and progress</h2><div class="support-board-grid">'
-      +boardCard('Purchase exceptions',needsReview.length?'urgent':'normal',data.delivery?needsReview.length:'—',needsReview,data.delivery?'No open exceptions':'Warehouse data unavailable')
-      +boardCard('Open orders','normal',progress.length,progress,'No open customer orders')
-      +boardCard('Invoicing and archive','normal',data.invoiceVersion?invoices.length+archives.length:'—',[...invoices,...archives],
-        data.deskAvailable&&data.invoiceVersion?'No Desks ready for review or archive':'Desk or invoice data unavailable')
-      +'</div></section><section class="support-board"><h2>Department messages</h2><div id="support-board-messages" class="support-board-grid support-board-messages"></div></section></div>';
+    const invoiceDataReady=Boolean(data.deskAvailable&&data.invoiceVersion&&data.delivery);
+    const progress=active.map(customer=>{
+      const orders=ordersByCustomer.get(customer.id);
+      const lines=orders.flatMap(order=>order.lines.filter(line=>line.orderQty>line.invoicedQty));
+      const state=stateByCustomer.get(customer.id);
+      const assignments=new Map((state?.assignments||[]).map(row=>[row.taskId,row]));
+      const unassigned=data.deskAvailable?lines.filter(line=>!line.customerShortfall?.splitRequired&&(
+        line.deskPortions.length?line.deskPortions.some(part=>part.desk===0&&part.quantity>(part.invoiced||0)):
+        !(assignments.get(line.taskId)?.desk>0))).length:null;
+      const link='data-customer-orders="'+esc(customer.id)+'"';
+      if(unassigned>0)needsDesk.push(boardRow(customer.name,number(unassigned)+(unassigned===1?' line needs a Desk':' lines need a Desk'),link));
+      const nextShipment=(state?.shipments||[]).filter(row=>row.date&&lines.some(line=>
+        line.deskPortions.some(part=>part.desk===row.desk&&part.quantity>(part.invoiced||0))||
+        assignments.get(line.taskId)?.desk===row.desk)).map(row=>row.date).sort()[0];
+      const outstanding=lines.reduce((sum,line)=>sum+line.orderQty-line.invoicedQty,0);
+      const loaded=data.delivery&&lines.every(line=>Number.isFinite(line.loadedQty))
+        ?lines.reduce((sum,line)=>sum+Math.max(0,line.loadedQty-line.invoicedQty),0):null;
+      return '<tr><th scope="row">'+esc(customer.name)+'</th><td data-label="Orders">'+number(orders.length)+'</td><td data-label="Open lines">'+number(lines.length)
+        +'</td><td data-label="Pending invoice · CTN">'+number(outstanding)+'</td><td data-label="Loaded · CTN">'+number(loaded)+'</td><td data-label="Next ETD">'+day(nextShipment)
+        +'</td><td><button type="button" '+link+' aria-label="Open orders for '+esc(customer.name)+'">Open orders <span aria-hidden="true">→</span></button></td></tr>';
+    });
+    $('content').innerHTML='<div class="support-dashboard"><section class="support-board" aria-label="Action queue"><h2>Action queue</h2><div class="support-board-grid">'
+      +boardCard('Resolve purchase exceptions',needsReview.length?'urgent':'normal',data.delivery?needsReview.length:'—',needsReview,data.delivery?'No open exceptions':'Shipment status unavailable')
+      +boardCard('Assign to Desk',needsDesk.length?'waiting':'normal',data.deskAvailable?needsDesk.length:'—',needsDesk,data.deskAvailable?'All open lines have a Desk':'Desk status unavailable')
+      +boardCard('Review sales invoices',invoices.length?'waiting':'normal',invoiceDataReady?invoices.length:'—',invoices,invoiceDataReady?'No Desks ready for invoicing':'Invoice readiness unavailable')
+      +boardCard('Archive issued invoices',archives.length?'waiting':'normal',data.deskAvailable?archives.length:'—',archives,data.deskAvailable?'No invoices awaiting archive':'Archive status unavailable')
+      +'</div></section><section class="support-order-progress"><h2>Order progress</h2>'
+      +(progress.length?'<div class="support-progress-table" role="region" aria-label="Customer order progress" tabindex="0"><table><thead><tr><th scope="col">Customer</th><th scope="col">Orders</th><th scope="col">Open lines</th><th scope="col">Pending invoice · CTN</th><th scope="col">Loaded · CTN</th><th scope="col">Next ETD</th><th scope="col"><span class="support-sr-only">Action</span></th></tr></thead><tbody>'
+        +progress.join('')+'</tbody></table></div>':'<p>No open customer orders.</p>')+'</section></div>';
     $('count').textContent='';
-    renderBoardMessages();
   }
   function render(){
     document.body.classList.toggle('support-dashboard-view',view==='dashboard');document.body.classList.toggle('support-orders-view',view==='orders');document.body.classList.toggle('support-customers-view',view==='customers');document.body.classList.toggle('support-invoices-view',view==='transactions');$('back').hidden=true;$('guide').hidden=true;$('summary').hidden=true;$('subnav').hidden=true;$('customer-filter').hidden=view!=='transactions';$('order-filter').hidden=true;$('invoice-period').hidden=view!=='invoiceRegister';
@@ -1222,11 +1225,6 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     }
     if(button.hasAttribute('data-archive-desk')){openDeskArchive();return;}if(button.dataset.deskSplit){openDeskSplit(button.dataset.deskSplit);return;}
     if(button.dataset.close){$(button.dataset.close).close();return;}
-    if(button.dataset.dashboardChat!==undefined){
-      const thread=boardThreads[Number(button.dataset.dashboardChat)];
-      if(thread)window.departmentMessages?.open(thread.taskId,thread.peer,thread.kind);
-      return;
-    }
     if(button.dataset.view){view=button.dataset.view;if(view==='customers'||view==='dashboard')selectedCustomer='';$('search').value='';$('customer-filter').value=view==='customers'||view==='dashboard'?'':selectedCustomer;render();}
     if(button.dataset.customerOrders||button.dataset.customerTransactions){
       chooseCustomer(button.dataset.customerOrders||button.dataset.customerTransactions);
@@ -1277,7 +1275,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   for(const button of $('invoice-period').querySelectorAll('button'))button.onclick=()=>{
     setInvoicePeriod(Number(yearLabel.textContent)+Number(button.dataset.yearStep),monthSelect.value);render();
   };$('customer-filter').onchange=()=>{if(deskAssignmentQueue){$('customer-filter').value=selectedCustomer;return;}chooseCustomer($('customer-filter').value);render();};$('order-filter').onchange=()=>{selectedOrder=$('order-filter').value;selectedLines.clear();render();};$('refresh').onclick=()=>{if(!deskAssignmentQueue)load();};
-  $('company').onchange=()=>{if(deskAssignmentQueue){$('company').value=company;$('notice').textContent='Confirm pending Desk assignments before changing company.';return;}if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();company=$('company').value;data=null;boardChat=null;boardChatUnavailable=false;boardThreads=[];view='dashboard';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
+  $('company').onchange=()=>{if(deskAssignmentQueue){$('company').value=company;$('notice').textContent='Confirm pending Desk assignments before changing company.';return;}if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();company=$('company').value;data=null;view='dashboard';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
   $('company').value=company;
   $('login').onclick=()=>{if(parentOrigin)parent.postMessage({type:'FULFILMENT_LOGIN_REQUEST'},parentOrigin);};load();
 })();
