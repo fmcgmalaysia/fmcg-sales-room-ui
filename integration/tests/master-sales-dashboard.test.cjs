@@ -146,6 +146,7 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
   try {
     for (const width of [1440, 768, 550, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
+      page.setDefaultTimeout(8000);
       const requests = [];
       let finishRisk;
       const riskGate = new Promise(resolve => { finishRisk = resolve; });
@@ -171,6 +172,14 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
       });
       const parent = `<meta name="viewport" content="width=device-width"><body style="margin:0"><iframe style="width:100%;height:100vh;border:0" src="${embedded}"></iframe><script>
         onmessage=async ({data,source,origin}) => {
+          if(data.type==='MASTER_REPORT_REQUEST'){
+            const empty={orders:0,netSalesCents:0,grossProfitCents:0,margin:null,customers:[]};
+            const company=data.input?.company;
+            const result=!data.input ? {companies:['NCT','GHR']} : {scope:'company',report:{company,year:data.input.year,
+              attributionReview:[],annual:empty,months:Array(12).fill(empty),quarters:Array(4).fill(empty)}};
+            source.postMessage({type:'MASTER_REPORT_RESULT',requestId:data.requestId,result},origin);
+            return;
+          }
           if(data.type!=='MASTER_QUOTATION_REQUEST')return;
           const result=await dashboardFixture(data);
           source.postMessage({...data,type:'MASTER_QUOTATION_RESULT',ok:true,result},origin);
@@ -181,6 +190,12 @@ test('browser dashboard opens the matching customer and jumps to the matching qu
           ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
       await page.goto(outer);
       const frame = page.frameLocator('iframe');
+      await frame.getByRole('heading', { name: 'Coral Distribution', exact: true }).waitFor();
+      await frame.getByRole('button', { name: 'Reports', exact: true }).click();
+      await frame.getByText('Company performance', { exact: true }).waitFor();
+      await frame.getByLabel('Company', { exact: true }).selectOption('GHR');
+      await frame.getByText('No invoiced sales in this period.', { exact: true }).waitFor();
+      await frame.getByRole('button', { name: 'Quotations', exact: true }).click();
       await frame.getByRole('heading', { name: 'Coral Distribution', exact: true }).waitFor();
       await frame.getByRole('button', { name: 'Open Sales Dashboard', exact: true }).click();
       await frame.getByRole('heading', { name: 'Sales Dashboard', exact: true }).waitFor();
