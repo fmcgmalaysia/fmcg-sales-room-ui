@@ -4,6 +4,9 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { projectMasterSalesReport } = require('./load-master-module.cjs')('masterSalesReportProjection.js');
 const { createMasterSalesReportReader } = require('./load-master-module.cjs')('masterSalesReportAccess.js');
+const { readMasterReportActivity } = require('./load-master-module.cjs')('masterSalesReportLedger.js', {
+  'purchaseProjection.js': { PURCHASE_COLLECTIONS: { NCT: { activity: 'NCTActivity' }, GHR: { activity: 'NCTActivity1' } } }
+});
 
 function invoice({ id, customerId, orderId, date, cartons, value, unitCost, company = 'NCT', currency = 'MYR', rate = 1 }) {
   const sources = [{ sourceTaskId: id + '-stock', quantity: cartons }];
@@ -37,6 +40,30 @@ const other = invoice({ id: 'AL-1', customerId: 'ALAMAK', orderId: 'ORDER-ALAMAK
 const adjustment = credit({ id: 'CR-1', customerId: 'AVATA', date: '2026-12-12', value: 5000, invoiceId: 'AV-1' });
 const ownerMap = new Map([[makeKey('AVATA', 'ORDER-AVATA'), 'FIRST-SELLER']]);
 const baseline = { company: 'NCT', year: 2026, transactionOwners: ownerMap };
+
+test('the MASTER ledger adapter scopes the collection and reads complete saved document chains over pages', async () => {
+  const pages = [
+    { items: [nov[0]], hasNext: () => true, next: async () => pages[1] },
+    { items: [nov[1]], hasNext: () => false }
+  ];
+  const collections = [], predicates = [];
+  const query = {
+    eq(key, value) { predicates.push([key, value]); return this; },
+    or() { return this; }, and() { return this; },
+    ascending(key) { assert.equal(key, '_id'); return this; },
+    limit(value) { assert.equal(value, 1000); return this; },
+    async find(options) { assert.ok(options.suppressAuth && options.consistentRead); return pages[0]; }
+  };
+  const wixData = { query(collection) { collections.push(collection); return query; } };
+  await assert.rejects(() => readMasterReportActivity(wixData, 'INVALID'));
+  assert.deepEqual(collections, []);
+  const activity = await readMasterReportActivity(wixData, 'GHR');
+  assert.deepEqual([...new Set(collections)], ['NCTActivity1']);
+  assert.deepEqual(predicates, [['result', 'SAVED'], ['action', 'CUSTOMER_SHIPMENT_CHANGED'],
+    ['action', 'CUSTOMER_ACCOUNT_DOCUMENT_SAVED'], ['action', 'CUSTOMER_ACCOUNT_ALLOCATION_SAVED'],
+    ['action', 'SUPPORT_DOCUMENT_UPLOADED']]);
+  assert.deepEqual(Array.from(activity, row => row.title), ['AV-1-request', 'AV-1-issued']);
+});
 
 test('Sales Reports use invoice date, split purchase sources and distinct order IDs across periods', () => {
   const report = projectMasterSalesReport({ ...baseline, scope: { type: 'company' }, activity: [...nov, ...dec, ...other] });
