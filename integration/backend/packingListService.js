@@ -4,7 +4,7 @@ import { createPackingListOperations, projectPackingWorkroom } from 'backend/pac
 import { projectPackingContext } from 'backend/packingListContext.js';
 import { packingAvailability } from 'backend/packingListModel.js';
 import { requestPurchaseDocument } from 'backend/purchaseDocumentClient.js';
-import { projectDeskDeliverySummaries, pendingDeskAuthorizations, deskLineReadiness } from 'backend/deskDelivery.js';
+import { projectDeskDeliverySummaries, pendingDeskAuthorizations, deskLineReadiness, deskOpeningLotPlan } from 'backend/deskDelivery.js';
 import { readSupportDesks, currentSupportDeskState, readSupportDeskLocks, supportDeskBatchId, deskReceiptsComplete } from 'backend/supportDesk.js';
 import { projectWarehouseDeliveryList, projectWarehouseDeliveryReceipt, currentDeskDeliveries } from 'backend/warehouseDeliveryView.js';
 import { createShortloadResolutionOperations, pendingShortloadResolutions } from 'backend/shortloadResolution.js';
@@ -43,7 +43,8 @@ export async function readPackingWorkroom(company,staff,{activityRead}={}){
     const confirmed=cbmEvidence.get(line.taskId)?.some(event=>event.details?.supportRefresh===true);
     const cbm=canFillCbm&&(!validCbm(line.cbm)||confirmed)?warehouseCbm(company,orderTask,cbmEvidence):null;
     const readiness=deskLineReadiness(context,list,line,stock);
-    return {...line,...(productImageUrl?{productImageUrl}:{}),...(validCbm(cbm)?{cbm}:{}),readiness,readyQuantity:stock&&!stock.review?Math.max(0,Math.min((line.resolution?.maximum??line.quantity)-line.loaded,stock.readyToArrange)):0};
+    const openingPick=readiness.ready?deskOpeningLotPlan(context,list,line):null;
+    return {...line,...(productImageUrl?{productImageUrl}:{}),...(validCbm(cbm)?{cbm}:{}),...openingPick,readiness,readyQuantity:stock&&!stock.review?Math.max(0,Math.min((line.resolution?.maximum??line.quantity)-line.loaded,stock.readyToArrange)):0};
    });
    const order=invoice?.snapshot.rowOrder??state?.rowOrders?.find(row=>row.desk===list.desk.number&&row.batchId===batchId)?.taskIds??[];
    return projectWarehouseDeliveryList(invoice?.snapshot.rowOrder?issuedDeliveryRows({...list,lines},invoice):orderDeliveryRows({...list,lines},order));

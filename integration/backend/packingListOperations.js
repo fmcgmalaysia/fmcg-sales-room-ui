@@ -4,7 +4,7 @@ import { changePackingList, packingAvailability } from 'backend/packingListModel
 import { Buffer } from 'buffer';
 import { validatePackingPhotos } from 'backend/packingListPhotos.js';
 import { loadingOutflowId, planLoadedSources, assertLoadedOutflows } from 'backend/physicalOutflow.js';
-import { planDeskDelivery, changeDeskDelivery } from 'backend/deskDelivery.js';
+import { planDeskDelivery, changeDeskDelivery, deskOpeningLotPlan } from 'backend/deskDelivery.js';
 import { reserveSupportDeskDelivery } from 'backend/supportDesk.js';
 import { shortloadStatus } from 'backend/shortloadResolutionModel.js';
 
@@ -37,12 +37,38 @@ export function createPackingListOperations({store,names,readContext,documentSer
   const verified=photoSave?validatePackingPhotos(input.photos):[];
   const safeInput=photoSave||deskLoad?{...input,photos:verified.map(({base64,...photo})=>photo)}:input;
   const collection=names[company].activity;
+  if(input.action==='DESK_EXPIRY'&&department==='WAREHOUSE'&&/^[a-f0-9-]{36}$/i.test(requestId||'')
+    &&staff.memberId&&staff.staffId&&staff.staffName&&typeof input.id==='string'&&typeof input.taskId==='string'
+    &&typeof input.expiryDate==='string'&&input.expiryDate){
+   const record=await store.read(collection,operationId(company,input.id,'PACKING_CURRENT'));
+   const stored=record?.details?.list;
+   if(stored?.revision===input.revision&&stored.lines?.some(line=>line.taskId===input.taskId&&line.expiryDate===input.expiryDate)){
+    const key=operationId(company+'/PURCHASE',requestId,staff.memberId);
+    const [prepared,receipt]=await Promise.all([store.read(collection,key),store.read(collection,operationId(key,'RESULT'))]);
+    if(!prepared&&!receipt){
+     const context=await readContext(company,staff);
+     if(context.company!==company)throw Error('Packing workroom changed. Refresh before saving.');
+     const list=context.lists.find(row=>row.id===input.id);
+     if(list?.revision===input.revision&&list.lines.some(line=>line.taskId===input.taskId&&line.expiryDate===input.expiryDate)){
+      requireConfirmedProcurement(context,list.lines.map(line=>line.taskId));
+      changeDeskDelivery({context,list,input,actor:department,id:list.id,revision:list.revision,at:now().toISOString()});
+      return {ok:true,company,requestId,id:list.id,revision:list.revision,status:list.status,
+       list:{...list,lines:list.lines.map(line=>({...line,resolution:shortloadStatus(context.physicalContext.activity,list,line)}))},deskState:null};
+     }
+    }
+   }
+  }
   return journal({collection,scope:company+'/PURCHASE',requestId,staff,input:{packing:safeInput},prepare:async()=>{
    const context=await readContext(company,staff);
    if(context.company!==company||!deskAction&&packingVersion(context)!==input.version)throw Error('Packing workroom changed. Refresh before saving.');
    const creating=input.action==='CREATE'||input.action==='DESK_SEND',id=creating?operationId(company,requestId,staff.memberId,'PACKING'):input.id;
    const current=context.lists.find(list=>list.id===id);
    if(!creating&&!current)throw Error('Packing list is unavailable.');
+   if(deskLoad){
+    const line=current?.lines.find(row=>row.taskId===input.taskId);
+    if(line&&(deskOpeningLotPlan(context,current,line)?.openingPickVersion||'')!==(input.openingPickVersion||''))
+     throw Error('Desk stock batches changed. Refresh the pick list before confirming.');
+   }
    const revision=operationId(company,requestId,staff.memberId,'PACKING_REVISION'),at=now().toISOString();
    requireConfirmedProcurement(context,[...(current?.lines||[]),...(input.lines||[])].map(line=>line.taskId));
    const uploads=[],photoStage=deskLoad||deskPhotos?'LOADING':input.photoStage,deskInput=deskPhotos?{...input,attachments:verified.map(photo=>({fileId:'VALIDATION_ONLY',sha256:photo.sha256,stage:photoStage}))}:input,deskNext=deskAction?(input.action==='DESK_SEND'?planDeskDelivery({context,input,actor:department,id,revision,at}):changeDeskDelivery({context,list:current,input:deskInput,actor:department,id,revision,at})):null;

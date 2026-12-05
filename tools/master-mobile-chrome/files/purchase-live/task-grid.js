@@ -152,10 +152,10 @@
       const remaining=buy?unplaced:gapOnly?supply.gap:0;
       if(!remaining)return '';
       const quote=active&&!row.archived&&physicalProducts.has(JSON.stringify([row.barcode,row.packing,row.ea]))&&window.purchaseCustomerAllocation?.borrowQuote(allocationContext,row.id);
-      const borrow=quote&&quote.shortage===remaining;
+      const borrow=quote&&quote.demand-quote.assigned===remaining;
       if(gapOnly&&!borrow)return '';
       const waitingLabel=active?(gapOnly?'Shortfall to replenish':'To arrange'):(gapOnly?'少收待补':'待安排需求');
-      if(borrow&&!quote.useFree)borrowOnly.add(row.id);
+      if(borrow&&!quote.useFree&&!quote.availableLots?.length)borrowOnly.add(row.id);
       return activeColumns('<tr class="source-row waiting-row" data-waiting-for="'+escape(row.id)+'"><td>'+ (inquiry&&buy?inquiryCheck(row):'')+'</td><td></td><td></td>'+(active?'<td class="customer-child">'+childMarker+'</td>':'')+'<td class="product-stack"><span class="source-label">'+waitingLabel+'</span></td><td class="order-quantity">'+quantity(remaining)+'</td><td class="received-quantity">—</td><td class="supplier-cell">'+(buy?'<button class="supplier-plan-link" data-plan-task="'+escape(row.id)+'" aria-label="Arrange remaining demand '+escape(row.barcode)+'" '+(row.archived?'disabled':'')+'>'+person('pending')+'</button>':'')+(borrow?'<button type="button" class="borrow-source-action" data-customer-borrow="'+escape(row.id)+'" title="Borrow stock 借货补足" aria-label="Borrow stock 借货补足"><span class="stock-source-icon" aria-hidden="true"></span></button>':'')+'</td><td></td><td></td><td></td><td></td><td></td></tr>');
     }
     function splitRows(row,index,plan){
@@ -200,9 +200,11 @@
       if(!handoff&&!borrowOnly.has(row.id)&&allocationContext&&window.customerAllocationPlan&&physicalProducts.has(JSON.stringify([row.barcode,row.packing,row.ea]))){try{
         const input={taskId:row.id,batchId:batchId||'WHOLE',version:allocationContext.version,fulfilNow:true};
         const quote=window.customerAllocationPlan.quoteCustomerAllocation(allocationContext,input);
-        if(quote.useFree>0)freeStock=quote.freeQuantity;
+        const firstLot=quote.demand>quote.assigned&&quote.availableLots?.[0];
+        if(quote.useFree>0||firstLot)freeStock=quote.freeQuantity+(quote.availableLots||[]).reduce((sum,lot)=>sum+lot.quantity,0);
         const donor=quote.shortage>0&&quote.donors.find(donor=>donor.quantity>=quote.shortage);
-        const candidate=quote.useFree>0?input:donor?{...input,borrow:true,donorTaskId:donor.taskId}:input;
+        const candidate=firstLot?{...input,stockLots:[{sourceId:firstLot.sourceId,quantity:1}]}:
+          quote.useFree>0?input:donor?{...input,borrow:true,donorTaskId:donor.taskId}:input;
         try{window.customerAllocationPlan.planCustomerAllocation(allocationContext,candidate);action='ready';}catch{action='none';}
       }catch{action='none';}}
 

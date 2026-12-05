@@ -1,5 +1,5 @@
 {
-  "version": "20261206-purchase-stock-visibility-v1",
+  "version": "20261206-opening-stock-lots-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -187,9 +187,17 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "purchase-live/active-layout.js": "d81cc8a9c5565d3c52282d995067850bb271b914b074b151fdc0cd4f67f8fc56",
-    "purchase-live/index-20261124-split-surplus.html": "07cca958e1481404fddec0375ef6c9c128904f6d0fa6d142b508f18aab1268d0",
-    "purchase-live/task-grid.js": "0a20ba2d3c618916e61fdde11f10704eacf27ecd541f83f599661cbf8f69ac47",
-    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "0ae256ed96072718060687bee83f61552c1de865936c26bd282c30ed77d75842"
+    "purchase-live/active-layout.js": "2492b5408ebe29dfa652acb6283f05dc59b22fd8686afae7b0ad2d71da32c35f",
+    "purchase-live/index-20261124-split-surplus.html": "c25cd3c6937d688a746a7099bedfbc5a6928fe78a50136bcb38bec5471ea473a",
+    "purchase-live/task-grid.js": "9a60ed956114aa2e3367f591e153366d7d25ca6f94f93dadbf692a34145cc2d6",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "6778999c2c8f9c9ce42f7dfaed6edfe8c05509730e56e52506b93624303464b7",
+    "purchase-live/customer-allocation-plan.js": "12afff4999d49d356a5f1e4d3a512a8de057126a0495ed10938e1f44ff1bed96",
+    "purchase-live/customer-allocation.js": "15399806f5d5cc2bf1763194a52b8872131f58536b91a1bd94f7fce6c1744c19",
+    "master-shared/desk-delivery.js": "1b449cd1a59e6bf3896129e680c3fa094b52762d9e15e06eddaf8bda13e34d89",
+    "warehouse-room/index.html": "59090ca0bc002806d2a745e1dbbbc5a983d6e40e15cc7e7bbb4183279bf2e73b",
+    "warehouse-room/stock-control-app.js": "74fce42bf866d345309be8cd5e38b2827347852add669729678ba050cc52ffce",
+    "warehouse-room/stock-control-link.js": "9b7a3d58e24586221aff2037c437db7889a796aa7d7ab796f8b08378cb03e5d9",
+    "warehouse-room/stock-control.html": "5f006c00dac255a0cd4a5f5f7da7d5b942e15842dc5e759ce0360799f3bfac7b",
+    "warehouse-room/opening-stock-lots.js": "a7db88c7a3dd5e5d27fe0e3c7d6dde050a4ac8941022e983210a8f7c366fd70c"
   }
 }

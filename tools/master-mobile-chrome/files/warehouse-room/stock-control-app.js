@@ -197,7 +197,7 @@
     $('source-product').textContent = row.barcode + ' · ' + row.packing;
     $('source-summary').innerHTML = [label('On Hand', '在仓') + ': ' + amount(row.onHand), label('Reserved', '已预留') + ': ' + amount(row.reservedUsable),
       label('Available', '可分配') + ': ' + amount(row.available), label('Isolated', '隔离') + ': ' + amount(row.isolated)].map(text => '<span>' + text + '</span>').join('');
-    $('sources').innerHTML = row.sources.map(source => '<tr><td><b>' + esc(source.po || source.sourceTaskId) + '</b><small>' + esc(source.sourceTaskId) + '</small></td><td class="num">'
+    $('sources').innerHTML = row.sources.map(source => '<tr><td><b>' + esc(source.openingLot?.number || source.po || source.sourceTaskId) + '</b><small>' + esc(source.openingLot?.expiryDate || source.sourceTaskId) + '</small></td><td class="num">'
       + amount(source.onHand) + '</td><td>' + source.reservations.map(entry => '<div>' + esc(entry.customerName || entry.taskId) + ': ' + amount(entry.outstandingQuantity) + '</div>').join('')
       + '</td><td class="num">' + amount(source.available) + '</td><td class="num">' + amount(source.isolated) + '</td>'
       + (finance ? '<td class="num">' + unitCost(source.valuation?.unitCost) + '</td><td class="num">' + money(source.valuation?.valueCents) + '</td>' : '') + '</tr>').join('')

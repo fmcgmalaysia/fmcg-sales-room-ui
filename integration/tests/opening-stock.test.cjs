@@ -9,6 +9,7 @@ const { projectStockValuationPage } = load('stockValuationService.js');
 const { createPlannerAllocationOperations } = load('plannerAllocation.js');
 const { operationId } = load('purchaseOperationJournal.js');
 const { planLoadedSources } = load('physicalOutflow.js');
+const { deskOpeningLotPlan } = load('deskDelivery.js');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const time = '2026-11-28T08:00:00.000Z';
@@ -120,6 +121,12 @@ test('Warehouse records 28 opening cartons as two lots and loading uses the exac
   assert.deepEqual([afterStock.onHand, afterStock.reservedUsable, afterStock.available], [28, 13, 15]);
   assert.deepEqual(planLoadedSources(after,{id:'QA-LOAD',taskId:'B',loaded:13}),[{sourceTaskId:lotA.id,quantity:13}]);
   assert.throws(()=>planLoadedSources(after,{id:'QA-LOAD',taskId:'B',loaded:14}),/exceeds confirmed physical/);
+  const deskLine = {taskId:'B',quantity:13,loaded:0,physicalSources:[]};
+  const lotPlan = deskOpeningLotPlan({physicalContext:after},{company:'NCT',id:'QA-DESK'},deskLine);
+  assert.deepEqual(copy(lotPlan.openingPickLots),[{number:'A',expiryDate:'2027-08-30',quantity:13}]);
+  const revisedLot = {...lotA,openingLot:{...lotA.openingLot,expiryDate:'2027-08-31'}};
+  const updated = {...after,tasks:after.tasks.map(row=>row.id===lotA.id?revisedLot:row)};
+  assert.notEqual(deskOpeningLotPlan({physicalContext:updated},{company:'NCT',id:'QA-DESK'},deskLine).openingPickVersion,lotPlan.openingPickVersion);
 });
 
 test('80 recorded and 100 counted posts only 20 once. Both departments agree and Purchase allocates those same 20.', async () => {

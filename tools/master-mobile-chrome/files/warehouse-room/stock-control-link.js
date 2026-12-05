@@ -1,16 +1,18 @@
-// Warehouse-owned pane. Only stock reads/login are relayed; business saves are not.
+// Warehouse-owned pane. The Wix page authenticates stock reads and lot saves.
 (() => {
   let frame = null, company = '', activeRequest = '', busy = false, loginFrame = null;
   const origin = location.origin;
   const targetOrigin = origin === 'null' ? '*' : origin; // Local file previews have opaque origins; source checks remain mandatory.
+  const openingLotRequests = new Map();
   window.warehouseStockTab = {
     render(container, selectedCompany) {
       if (!['NCT', 'GHR'].includes(selectedCompany)) return;
       if (frame?.isConnected && company === selectedCompany) return;
       company = selectedCompany; activeRequest = ''; busy = false;
+      openingLotRequests.clear();
       frame = document.createElement('iframe');
       frame.title = 'Warehouse Stock List 库存清单';
-      frame.src = 'stock-control.html?v=20261129-warehouse-dialogs-density-v5&embedded=warehouse&company=' + company;
+      frame.src = 'stock-control.html?v=20261206-opening-stock-lots&embedded=warehouse&company=' + company;
       frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
       container.replaceChildren(frame);
     },
@@ -23,6 +25,7 @@
     const message = event.data || {};
     if (frame?.isConnected && event.source === frame.contentWindow && event.origin === origin) {
       if (message.company !== company) return;
+      if (message.type === 'WAREHOUSE_OPENING_LOTS_REFRESH') { window.warehouseStockTab.refresh(); return; }
       if (message.type === 'STOCK_CONTROL_LAYOUT') {
         if (Number.isFinite(message.height)) frame.style.height = Math.max(560, Math.min(20000, Math.ceil(message.height))) + 'px';
         if (typeof message.busy === 'boolean') busy = message.busy;
@@ -32,10 +35,22 @@
         loginFrame = frame;
         parent.postMessage({ type: 'WAREHOUSE_LOGIN_REQUEST' }, '*'); return;
       }
+      if (['WAREHOUSE_OPENING_LOTS_PREVIEW_REQUEST','WAREHOUSE_OPENING_LOTS_SAVE_REQUEST'].includes(message.type)) {
+        if (!/^[-a-f0-9]{36}$/i.test(message.requestId||'') || JSON.stringify(message).length > 20000) return;
+        openingLotRequests.set(message.type.replace('_REQUEST','_RESULT'), message.requestId);
+        parent.postMessage(message, '*');
+        return;
+      }
       if (message.type !== 'STOCK_CONTROL_READ_REQUEST' || typeof message.requestId !== 'string'
         || !message.requestId || message.requestId.length > 100 || JSON.stringify(message).length > 2000) return;
       activeRequest = message.requestId;
       parent.postMessage({ type: message.type, company, requestId: activeRequest, input: message.input || {} }, '*');
+      return;
+    }
+    if (event.source === parent && frame?.isConnected && message.company === company &&
+      openingLotRequests.has(message.type) && openingLotRequests.get(message.type) === message.requestId) {
+      openingLotRequests.delete(message.type);
+      frame.contentWindow.postMessage(message, targetOrigin);
       return;
     }
     if (event.source === parent && message.type === 'WAREHOUSE_LOGIN_RESULT' && loginFrame) {

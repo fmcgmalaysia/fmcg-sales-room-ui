@@ -23,6 +23,10 @@
       .reduce((sum,row)=>sum+(Number(row.qty)||0),0);
     return Math.max(0,planned-(parent?.ord||0));
   }
+  function openingClaim(parent,workspace,batchId=''){
+    const entries=window.purchaseTaskGrid.stockCoverage(parent,workspace.tasks,workspace.allocations||[],batchId).entries;
+    return entries.reduce((sum,entry)=>sum+(workspace.tasks.some(row=>row.id===entry.sourceTaskId&&row.openingLot)?entry.quantity:0),0);
+  }
   function validate(state,workspace){
     const parent=workspace.tasks.find(row=>row.id===state.rootId);if(!parent)return 'This customer task is no longer available.';
     let total=0,chosen=0;
@@ -48,6 +52,10 @@
       }
       total+=qty;
     }
+    const confirmedOpening=openingClaim(parent,workspace,state.batchId);
+    const forCustomer=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
+    if(!state.batchId&&confirmedOpening&&forCustomer>parent.ord-confirmedOpening)
+      return 'The supplier draft exceeds demand after allocating opening stock. Check the carton quantities.';
     if(total>parent.ord&&state.rows.some(row=>!row.taskId&&row.supplierId&&!row.supplyPurpose)){
       if(state.batchId||parent.supplyAllocation?.gap>0)return 'Select Additional Stock or Replace Gap for the extra cartons before saving.';
       const extra=ordinarySurplus(state,parent);
@@ -77,12 +85,17 @@
       if(!context||!planner||root.archived)return '';
       try{
         const quote=planner.quoteCustomerAllocation(context,{taskId:root.id,batchId:state.batchId||'WHOLE'});
-        return quote.useFree>0?'<div class="supplier-stock-notice"><strong>Unallocated stock · '+quote.freeQuantity+' CTN</strong><span>Check shelf life against this customer’s requirement before allocating.</span></div>':'';
+        const quantity=quote.freeQuantity+(quote.availableLots||[]).reduce((sum,lot)=>sum+lot.quantity,0);
+        return quantity>0&&quote.demand>quote.assigned?'<div class="supplier-stock-notice"><strong>Unallocated stock · '+quantity+' CTN</strong>'+
+          '<button type="button" class="btn" data-customer-allocate="'+esc(root.id)+'" data-allocation-batch="'+esc(state.batchId||'WHOLE')+'">Review Stock</button></div>':'';
       }catch{return '';}
     }
     function remainingRow(){
       const root=rootTask();if(!root||state.running)return;
-      const filled=state.rows.filter(row=>row.supplierId||row.taskId),sum=filled.filter(row=>row.supplyPurpose!=='STOCK').reduce((n,row)=>n+(Number(row.qty)||0),0),remaining=state.batchId?Math.max(0,pendingBatch()-filled.filter(row=>!row.taskId).reduce((n,row)=>n+(Number(row.qty)||0),0)-filled.filter(row=>row.taskId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.totalCtn).reduce((n,row)=>n+(Number(row.qty)||0),0)):Math.max(0,root.ord-sum);
+      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
+      const untouched=state.rows.find(row=>row.taskId===root.id&&!row.supplierId&&!root.procurement?.revision);
+      if(!state.batchId&&confirmedOpening&&untouched&&!state.dirty){untouched.qty=String(Math.max(0,root.ord-confirmedOpening));untouched.paid=untouched.qty;}
+      const filled=state.rows.filter(row=>row.supplierId||row.taskId),sum=filled.filter(row=>row.supplyPurpose!=='STOCK').reduce((n,row)=>n+(Number(row.qty)||0),0),remaining=state.batchId?Math.max(0,pendingBatch()-filled.filter(row=>!row.taskId).reduce((n,row)=>n+(Number(row.qty)||0),0)-filled.filter(row=>row.taskId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.totalCtn).reduce((n,row)=>n+(Number(row.qty)||0),0)):Math.max(0,root.ord-confirmedOpening-sum);
       const pendingReplacement=filled.reduce((n,row)=>{const saved=workspace().tasks.find(task=>task.id===row.taskId);return n+(saved?.supplyPurpose==='REPLACE_GAP'&&!saved.po?Math.min(saved.procurement.totalCtn,saved.replacementLimit):!saved&&row.supplyPurpose!=='STOCK'?Number(row.qty)||0:0);},0);
       const availableGap=Math.max(0,(root.supplyAllocation?.gap||0)-pendingReplacement),left=Math.max(remaining,availableGap);
       let empty=state.rows.find(row=>!row.taskId&&!row.supplierId&&row.auto);
@@ -236,7 +249,8 @@
       const batch=batchTask(),batchAdded=state.batchId?state.rows.filter(row=>!row.taskId&&row.supplierId).reduce((sum,row)=>sum+(Number(row.qty)||0),0):0;
       const savedTotal=state.rows.reduce((sum,row)=>sum+(workspace().tasks.find(item=>item.id===row.taskId)?.procurement?.totalCtn||0),0);
       const customerAssigned=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
-      document.querySelector('#allocationSummary').innerHTML=(state.batchId?'<span>Batch draft · To purchase <b>'+pendingBatch()+' CTN</b> · New coverage <b>'+batchAdded+' CTN</b> · To arrange <b>'+Math.max(0,pendingBatch()-batchAdded)+' CTN</b></span>':'<span>Saved <b>'+savedTotal+' CTN</b>'+(assigned!==savedTotal?' · Planned <b>'+assigned+' CTN</b>':'')+' · To arrange <b>'+Math.max(0,rootTask().ord-customerAssigned)+' CTN</b></span>')+'<span class="allocation-summary-amount">'+(state.batchId?'All sources total':'Plan total')+' MYR <strong>'+esc(known?money(amount):'—')+'</strong></span>';
+      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
+      document.querySelector('#allocationSummary').innerHTML=(state.batchId?'<span>Batch draft · To purchase <b>'+pendingBatch()+' CTN</b> · New coverage <b>'+batchAdded+' CTN</b> · To arrange <b>'+Math.max(0,pendingBatch()-batchAdded)+' CTN</b></span>':'<span>Saved <b>'+savedTotal+' CTN</b>'+(assigned!==savedTotal?' · Planned <b>'+assigned+' CTN</b>':'')+(confirmedOpening?' · From stock <b>'+confirmedOpening+' CTN</b>':'')+' · To arrange <b>'+Math.max(0,root.ord-confirmedOpening-customerAssigned)+' CTN</b></span>')+'<span class="allocation-summary-amount">'+(state.batchId?'All sources total':'Plan total')+' MYR <strong>'+esc(known?money(amount):'—')+'</strong></span>';
     }
     function edit(event){
       if(!state||state.running&&!state.allowDraftInput||(state.current||api.savePending())&&!state.allowDraftInput||!api.modal().classList.contains('supplier-allocation-dialog'))return false;

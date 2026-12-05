@@ -31,6 +31,15 @@ function assignedToBatch(source,task,batchId){
 }
 function availableSources(context,task){return context.sources.filter(row=>row.received===true&&!row.blocked&&sum(row.targets)<=row.usableReceived&&matches(row,task));}
 function free(source){return Math.max(0,Math.min(source.availablePhysical,source.usableReceived-sum(source.targets)));}
+function availableStockLots(sources){
+ return sources.filter(source=>source.openingLot&&free(source)>0)
+  .map(source=>({sourceId:source.id,...source.openingLot,quantity:free(source)}));
+}
+export function repaymentLots(context,loanId){
+ checked(context);
+ const loan=context.loans.find(row=>row.id===loanId),lender=loan&&context.tasks.find(row=>row.id===loan.lenderTaskId);
+ return lender?availableStockLots(availableSources(context,lender)):[];
+}
 function selectedStock(contextSources, stockLots, shortage){
  if(!Array.isArray(stockLots)||!stockLots.length||new Set(stockLots.map(row=>row?.sourceId)).size!==stockLots.length)
   throw Error('Select one quantity per opening stock lot.');
@@ -44,7 +53,7 @@ function selectedStock(contextSources, stockLots, shortage){
  if(selected>shortage)throw Error('The selected cartons exceed the remaining order quantity.');
  return selected;
 }
-export function quoteCustomerAllocation(context,{taskId,batchId,fulfilNow=false,stockLots,borrow=false}){
+export function quoteCustomerAllocation(context,{taskId,batchId,fulfilNow=false,stockLots,borrow=false,borrowLot}){
  checked(context);const {task,batch}=targetFor(context,taskId,batchId),sources=availableSources(context,task);
  const physicalAssigned=context.sources.reduce((n,source)=>n+assignedToBatch(source,task,batchId),0),waiting=batch.waiting||0;
  if(physicalAssigned+waiting>batch.quantity)throw Error('Batch allocation exceeds demand.');
@@ -52,14 +61,19 @@ export function quoteCustomerAllocation(context,{taskId,batchId,fulfilNow=false,
  // it never changes the supplier receipt decision or creates physical stock.
  const assigned=physicalAssigned+(fulfilNow===true?0:waiting);
  const legacySources=sources.filter(source=>!source.openingLot);
- const availableLots=sources.filter(source=>source.openingLot&&free(source)>0)
-  .map(source=>({sourceId:source.id,...source.openingLot,quantity:free(source)}));
+ const availableLots=availableStockLots(sources);
  if(stockLots!==undefined&&borrow)throw Error('Use Stock and Borrow must be saved separately.');
  const freeQuantity=legacySources.reduce((n,source)=>n+free(source),0);
- const useFree=stockLots===undefined?Math.min(batch.quantity-assigned,freeQuantity):selectedStock(sources,stockLots,batch.quantity-assigned);
+ const useFree=borrowLot!==undefined?0:(stockLots===undefined?Math.min(batch.quantity-assigned,freeQuantity):selectedStock(sources,stockLots,batch.quantity-assigned));
  const shortage=batch.quantity-assigned-useFree;
- const donors=context.tasks.filter(row=>row.id!==taskId&&row.customerId!==task.customerId&&!row.archived&&!row.invoiceLocked&&!row.held&&!row.returnLocked&&matches(row,task)&&!context.loans.some(loan=>(loan.borrowerTaskId===row.id||loan.lenderTaskId===row.id)&&loan.outstanding>0)).map(donor=>({taskId:donor.id,customerId:donor.customerId,quantity:legacySources.reduce((n,source)=>n+Math.min(source.availablePhysical,source.targets.find(row=>row.taskId===donor.id)?.quantity||0),0)})).filter(row=>row.quantity>0);
+ const eligible=context.tasks.filter(row=>row.id!==taskId&&row.customerId!==task.customerId&&!row.archived&&!row.invoiceLocked&&!row.held&&!row.returnLocked&&matches(row,task)&&!context.loans.some(loan=>(loan.borrowerTaskId===row.id||loan.lenderTaskId===row.id)&&loan.outstanding>0));
+ const donors=eligible.map(donor=>({taskId:donor.id,customerId:donor.customerId,quantity:legacySources.reduce((n,source)=>n+Math.min(source.availablePhysical,source.targets.find(row=>row.taskId===donor.id)?.quantity||0),0)})).filter(row=>row.quantity>0);
+ const borrowSources=eligible.flatMap(donor=>sources.flatMap(source=>donor.batches.map(batch=>({
+  taskId:donor.id,sourceId:source.id,batchId:batch.id,quantity:Math.min(source.availablePhysical,assignedToBatch(source,donor,batch.id)),
+  ...(source.openingLot||{})
+ })).filter(row=>row.quantity>0)));
  return {version:context.version,taskId,batchId,demand:batch.quantity,assigned,physicalAssigned,waiting,freeQuantity,useFree,shortage,donors,
+  ...(borrowSources.length?{borrowSources}:{}),
   ...(availableLots.length?{availableLots}:{})};
 }
 function changeQuantity(source,task,batchId,delta){
@@ -78,6 +92,19 @@ export function planCustomerAllocation(context,input){
  const {task}=targetFor(context,input.taskId,input.batchId);
  if(context.sources.some(source=>sum(source.targets)>source.usableReceived&&source.targets.some(target=>target.taskId===task.id&&target.quantity>0)))throw Error('Review quarantined stock and reconcile this allocation before assigning more cartons.');
  if(context.loans.some(loan=>loan.lenderTaskId===task.id&&loan.outstanding>0))throw Error('Use Repay to link received stock to this customer outstanding borrowing responsibility.');
+ if(input.borrowLot!==undefined){
+  const loan=input.borrowLot,offer=quote.borrowSources?.find(row=>row.sourceId===loan?.sourceId&&
+   row.taskId===input.donorTaskId&&row.batchId===loan.batchId);
+  if(input.borrow!==true||!offer||!whole(loan.quantity)||!loan.quantity||loan.quantity>offer.quantity||loan.quantity>quote.shortage)
+   throw Error('Select a lender, a stock source and a valid quantity to borrow.');
+  const source=copy(context.sources.find(row=>row.id===offer.sourceId)),donor=context.tasks.find(row=>row.id===offer.taskId);
+  changeQuantity(source,donor,offer.batchId,-loan.quantity);
+  changeQuantity(source,task,input.batchId,loan.quantity);
+  return {changes:[{sourceTaskId:source.id,targets:source.targets}],assigned:quote.assigned+loan.quantity,
+   shortage:quote.shortage-loan.quantity,physicalDelta:0,
+   loan:{borrowerTaskId:task.id,borrowerBatchId:input.batchId,lenderTaskId:donor.id,quantity:loan.quantity,
+    outstanding:loan.quantity,sources:[{sourceTaskId:source.id,lenderBatchId:offer.batchId,quantity:loan.quantity}]}};
+ }
  // Adding received supply does not alter an already-authorized Desk quantity.
  // Donor holds and every existing physical/Loaded floor remain enforced below.
  const borrowed=input.borrow===true?quote.shortage:0;
@@ -118,7 +145,10 @@ export function planCustomerRepayment(context,input){
  const lender=context.tasks.find(row=>row.id===loan.lenderTaskId);
  if(!lender||lender.archived||lender.invoiceLocked)throw Error('Lender task must remain active and available for repayment.');
  const next=copy(context),changes=[];let remaining=input.quantity;
- for(const source of availableSources(next,lender).filter(row=>!row.openingLot)){
+ const sources=availableSources(next,lender);
+ if(input.stockLots!==undefined&&selectedStock(sources,input.stockLots,remaining)!==remaining)
+  throw Error('Selected lot quantities must match the repayment quantity.');
+ for(const source of input.stockLots===undefined?sources.filter(row=>!row.openingLot):[]){
   const earmarked=source.implicit?source.targets.find(target=>target.taskId===lender.id)?.quantity||0:0;
   // Do not materialize a whole earmark while clearing only part of its responsibility.
   const take=earmarked<=remaining&&earmarked<=source.availablePhysical?earmarked:0;
@@ -126,8 +156,10 @@ export function planCustomerRepayment(context,input){
   if(!remaining)break;
  }
  // Repayment uses physically free sources; a receipt alone never clears responsibility.
- for(const source of availableSources(next,lender).filter(row=>!row.openingLot)){
-  let available=free(source);if(!available)continue;
+ for(const source of sources){
+  let available=input.stockLots===undefined?(source.openingLot?0:free(source)):
+   input.stockLots.find(row=>row.sourceId===source.id)?.quantity||0;
+  if(!available)continue;
   for(const batch of lender.batches){
    const total=next.sources.reduce((n,row)=>n+assignedToBatch(row,lender,batch.id),0),take=Math.min(remaining,available,batch.quantity-total);
    if(take>0){changeQuantity(source,lender,batch.id,take);remaining-=take;available-=take;}

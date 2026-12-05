@@ -1,11 +1,33 @@
 const test=require('node:test'),assert=require('node:assert/strict'),load=require('./load-master-module.cjs');
-const {quoteCustomerAllocation:quote,planCustomerAllocation:plan,planCustomerRepayment:repay}=load('customerAllocationPlan.js');
+const {quoteCustomerAllocation:quote,planCustomerAllocation:plan,planCustomerRepayment:repay,planCustomerReturn:returnStock}=load('customerAllocationPlan.js');
 const copy=value=>JSON.parse(JSON.stringify(value));
 const product={company:'NCT',barcode:'SKU',packing:'72G x 48',ea:48};
 function fixture(){return {company:'NCT',version:'v1',loans:[],tasks:[{...product,id:'A',customerId:'CA',demand:250,batches:[{id:'A1',quantity:250}]},{...product,id:'B',customerId:'CB',demand:280,batches:[{id:'B1',quantity:280}]}],sources:[{...product,id:'SA',received:true,usableReceived:200,availablePhysical:200,targets:[{taskId:'A',quantity:200}]},{...product,id:'SB',received:true,usableReceived:280,availablePhysical:280,targets:[{taskId:'B',quantity:280}]},{...product,id:'SF',received:true,usableReceived:20,availablePhysical:20,targets:[]}]};}
 const input={version:'v1',taskId:'A',batchId:'A1',borrow:true,donorTaskId:'B'};
 function apply(context,result){const next=copy(context);for(const change of result.changes)next.sources.find(row=>row.id===change.sourceTaskId).targets=copy(change.targets);if(result.loan){const loan={id:'LOAN1',...result.loan},at=next.loans.findIndex(row=>row.id===loan.id);if(at<0)next.loans.push(loan);else next.loans[at]=loan;}return next;}
 function allocated(context,id){return context.sources.reduce((n,source)=>n+(source.targets.find(row=>row.taskId===id)?.quantity||0),0);}
+test('explicit lot borrowing, original return and selected replacement never touch other free stock',()=>{
+ const f=fixture();
+ f.sources[1].openingLot={number:'A-01',expiryDate:'2027-08-30'};
+ f.sources[2].openingLot={number:'SHORT',expiryDate:'2027-01-15'};
+ const borrow={...input,borrowLot:{sourceId:'SB',batchId:'B1',quantity:6}};
+ const first=plan(f,borrow),borrowed=apply(f,first);
+ assert.deepEqual(Array.from(first.changes,row=>row.sourceTaskId),['SB']);
+ assert.equal(allocated(borrowed,'A'),206);
+ assert.equal(allocated(borrowed,'B'),274);
+ assert.equal(borrowed.loans[0].outstanding,6);
+ const returned=apply(borrowed,returnStock(borrowed,{version:'v1',loanId:'LOAN1',quantity:2}));
+ assert.equal(allocated(returned,'A'),204);
+ assert.equal(allocated(returned,'B'),276);
+ returned.sources.push({...product,id:'NEW',received:true,usableReceived:4,availablePhysical:4,targets:[],
+  openingLot:{number:'NEW',expiryDate:'2027-10-01'}});
+ assert.throws(()=>repay(returned,{version:'v1',loanId:'LOAN1',quantity:4}),/Insufficient/);
+ const final=apply(returned,repay(returned,{version:'v1',loanId:'LOAN1',quantity:4,stockLots:[{sourceId:'NEW',quantity:4}]}));
+ assert.equal(allocated(final,'A'),204);
+ assert.equal(allocated(final,'B'),280);
+ assert.equal(final.loans[0].outstanding,0);
+ assert.deepEqual(final.sources.find(row=>row.id==='SF').targets,[]);
+});
 test('A250 from own200, free20 and borrowed30 preserves physical500, source identities and original input',()=>{
  const f=fixture(),before=JSON.stringify(f),q=quote(f,input);assert.equal(q.assigned,200);assert.equal(q.useFree,20);assert.equal(q.shortage,30);assert.equal(q.freeQuantity,20);assert.equal(q.donors[0].quantity,280);
  const result=plan(f,input),next=apply(f,result);assert.equal(allocated(next,'A'),250);assert.equal(allocated(next,'B'),250);assert.equal(result.loan.outstanding,30);assert.equal(result.loan.sources[0].sourceTaskId,'SB');assert.equal(result.physicalDelta,0);assert.equal(next.sources.reduce((n,row)=>n+row.availablePhysical,0),500);assert.equal(JSON.stringify(f),before);

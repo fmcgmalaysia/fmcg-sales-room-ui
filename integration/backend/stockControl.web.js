@@ -1,9 +1,10 @@
 import { webMethod, Permissions } from 'wix-web-module';
 import { getManagedDepartmentContext } from 'backend/staffManagementAccess.js';
-import { fulfilmentStore, readFulfilmentContext } from 'backend/customerFulfilmentService.js';
-import { PURCHASE_COLLECTIONS } from 'backend/purchaseProjection.js';
 import { createOpeningStockLotOperations } from 'backend/openingStockLotOperations.js';
-import { projectStockControlPage, validateStockListInput } from 'backend/stockControlService.js';
+import { PURCHASE_COLLECTIONS } from 'backend/purchaseProjection.js';
+import { fulfilmentStore, readFulfilmentContext } from 'backend/customerFulfilmentService.js';
+import { projectWarehouseStockPage, validateStockListInput } from 'backend/stockControlService.js';
+import { readWarehouseProductIndex } from 'backend/warehouseStockProductIndex.js';
 
 const openingLots = createOpeningStockLotOperations({
   store: fulfilmentStore, names: PURCHASE_COLLECTIONS, readContext: readFulfilmentContext
@@ -36,7 +37,7 @@ export const getWarehouseStockControl = webMethod(Permissions.SiteMember, async 
   validateStockListInput(input);
   const context = await readFulfilmentContext(company, staff);
   if (context.company !== company) throw Error('Stock company mismatch.');
-  return { ...projectStockControlPage(context, input, new Date().toISOString()), staff: { staffName: staff.staffName } };
+  return { ...await projectWarehouseStockPage(context, input, readWarehouseProductIndex, new Date().toISOString()), staff: { staffName: staff.staffName } };
 });
 
 // Dedicated Stock Control entry; Warehouse's existing embedded stock view is unchanged.
@@ -45,5 +46,5 @@ export const getStockControlWorkspace = webMethod(Permissions.SiteMember, async 
   validateStockListInput(input);
   const context = await readFulfilmentContext(company, staff);
   if (context.company !== company) throw Error('Stock company mismatch.');
-  return { ...projectStockControlPage(context, input, new Date().toISOString()), staff: { staffName: staff.staffName } };
+  return { ...await projectWarehouseStockPage(context, input, readWarehouseProductIndex, new Date().toISOString()), staff: { staffName: staff.staffName } };
 });

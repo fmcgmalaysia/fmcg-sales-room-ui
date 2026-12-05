@@ -75,7 +75,15 @@ export function projectOpenDeskDelivery(context,list){
  const reopened=list.status==='COMPLETED'&&lines.some(line=>line.requestedQuantity>line.loaded&&!line.loadedConfirmedAt);
  return {...list,desk:{...list.desk,taskScope:'ALL'},lines,retiredLines,...(reopened?{status:'PROCESSING',completedAt:null}:{})};
 }
-export function changeDeskDelivery({context,list,input,actor,id,revision,at}){
+function deskReadyStock(available,desk){
+ if(!available||available.review||!qty(available.readyToArrange))return null;
+ // Allocate the usable balance once, in the same order as the confirmed Desk portions.
+ const portions=(available.deskReady||[]).filter(portion=>portion.desk>0);
+ const index=portions.findIndex(portion=>portion.desk===desk);
+ const reservedEarlier=index>0?portions.slice(0,index).reduce((sum,portion)=>sum+portion.quantity,0):0;
+ return index>=0?Math.min(available.readyToArrange,Math.max(0,available.ready-reservedEarlier)):available.readyToArrange;
+}
+export function changeDeskDelivery({context,list,input,actor,id,revision,at,stock}){
  if(!list?.desk||list.company!==context.company||!Number.isSafeInteger(list.desk.number))throw Error('Desk-authorized delivery task is required.');
  if(input.revision!==list.revision)throw Error('Desk delivery task changed. Refresh before confirming.');
  if(currentSupportDeskLocks(context.physicalContext).some(lock=>lock.status==='ISSUED'&&lock.customerId===list.customerId&&lock.desk===list.desk.number))throw Error('This Desk is locked by its Sales Invoice.');
@@ -100,9 +108,12 @@ export function changeDeskDelivery({context,list,input,actor,id,revision,at}){
  if(!qty(input.loaded)||current?.quantity===0)throw Error('Desk wait for stock allocation before loading.');
  const disposition=current&&shortloadStatus(context.physicalContext.activity,list,current);
  if(disposition?.revision&&((input.resolutionRevision||'')!==disposition.revision||input.loaded>disposition.maximum))throw Error('Desk remainder was resolved by Support. Refresh the authorized quantity before loading.');
+ if(disposition.maximum<(current.requestedQuantity??current.quantity)-disposition.removed)throw Error('Desk is awaiting Support. Support must confirm the remaining cartons before loading.');
  if(!current||input.loaded>current.quantity||input.loaded<current.loaded)throw Error('Desk Loaded must stay within authorized cartons and cannot reduce a confirmed outflow.');
  if(!Array.isArray(codes)||codes.length>3||new Set(codes).size!==codes.length||codes.some(code=>!issues.includes(code))||note.length>1000)throw Error('Desk select valid reasons.');
  if(input.loaded!==(disposition?.maximum??current.quantity)&&!codes.length)throw Error('Desk select a reason for the undelivered cartons.');
+ const ready=deskReadyStock(stock??packingAvailability(context,list.id).find(row=>row.taskId===current.taskId),list.desk.number);
+ if(!qty(ready)||ready<disposition.remaining)throw Error('Desk is waiting for stock. All cartons for this batch must be received and usable before loading.');
  const reason=[...codes.map(code=>labels[code]),note].filter(Boolean).join(' · ');let next=copy(list);
  // Validate the remaining authorization through the existing packing rules,
  // then retain the original authorized quantity as historical evidence.
@@ -129,23 +140,32 @@ export function deskLineReadiness(context,list,line,stock){
  if(status.issue&&!status.pending)return of('REVIEW');
  if(status.maximum-line.loaded<remaining)return of('AWAITING_ALLOCATION');
  const available=stock??packingAvailability(context,list.id).find(row=>row.taskId===line.taskId);
- if(!available||available.review||!qty(available.readyToArrange))return of('REVIEW');
- // Allocate the usable balance once, in the same order as the confirmed Desk portions.
- const portions=(available.deskReady||[]).filter(portion=>portion.desk>0);
- const index=portions.findIndex(portion=>portion.desk===list.desk.number);
- const reservedEarlier=index>0?portions.slice(0,index).reduce((sum,portion)=>sum+portion.quantity,0):0;
- const ready=index>=0?Math.min(available.readyToArrange,Math.max(0,available.ready-reservedEarlier)):available.readyToArrange;
+ const ready=deskReadyStock(available,list.desk.number);
+ if(!qty(ready))return of('REVIEW');
  if(ready<remaining)return of('WAITING_STOCK');
  try{
   requireConfirmedProcurement(context,list.lines.map(row=>row.taskId));
   changeDeskDelivery({context,list,input:{action:'DESK_LOAD',revision:list.revision,taskId:line.taskId,
    membershipVersion:line.membershipVersion||'',loaded:required,resolutionRevision:status.revision||'',reasonCodes:[],note:''},
-   actor:'WAREHOUSE',id:list.id,revision:list.revision,at:list.updatedAt||list.sentAt});
+   actor:'WAREHOUSE',id:list.id,revision:list.revision,at:list.updatedAt||list.sentAt,stock:available});
   const id=loadingOutflowId(list.company,'PACKING',list.id,line.taskId);
   const sources=planLoadedSources(context.physicalContext,{id,taskId:line.taskId,loaded:required,previous:line.physicalSources||[]});
   assertLoadedOutflows(context.physicalContext,[{id,taskId:line.taskId,quantity:required,sources}]);
   return of('READY');
  }catch(_){return of('REVIEW');}
+}
+export function deskOpeningLotPlan(context,list,line){
+ const physical=context.physicalContext;
+ const claims=(physical.allocations||[]).filter(allocation=>allocation.targets.some(target=>target.taskId===line.taskId&&target.quantity>0));
+ const metadata=new Map(physical.tasks.filter(task=>task.openingLot).map(task=>[task.id,task.openingLot]));
+ if(!claims.some(claim=>metadata.has(claim.sourceTaskId)))return null;
+ const id=loadingOutflowId(list.company,'PACKING',list.id,line.taskId);
+ const previous=line.physicalSources||[];
+ const sources=planLoadedSources(physical,{id,taskId:line.taskId,loaded:line.resolution?.maximum??line.quantity,previous});
+ const lots=sources.filter(source=>metadata.has(source.sourceTaskId)).map(source=>({
+  ...metadata.get(source.sourceTaskId),quantity:source.quantity-(previous.find(row=>row.sourceTaskId===source.sourceTaskId)?.quantity||0)
+ })).filter(row=>row.quantity>0);
+ return {openingPickVersion:operationId(id,sources,previous,lots),openingPickLots:lots};
 }
 export function projectDeskDeliverySummaries(activity){
  const groups=new Map();
