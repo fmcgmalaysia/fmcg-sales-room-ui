@@ -196,10 +196,11 @@
       const allocated=(row.customerShortfall&&!batchId?supply?.received:supply?.planned)??(batchId?row.batchEntitlements?.find(batch=>escape(batch.id)===batchId)?.metrics?.received:row.inc);
       const intent=batchId?null:(row.requested??row.ord);
       const handoff=row.customerShortfall?.route==='SUPPORT_SPLIT';
-      let action='none';
+      let action='none',freeStock=0;
       if(!handoff&&!borrowOnly.has(row.id)&&allocationContext&&window.customerAllocationPlan&&physicalProducts.has(JSON.stringify([row.barcode,row.packing,row.ea]))){try{
         const input={taskId:row.id,batchId:batchId||'WHOLE',version:allocationContext.version,fulfilNow:true};
         const quote=window.customerAllocationPlan.quoteCustomerAllocation(allocationContext,input);
+        if(quote.useFree>0)freeStock=quote.freeQuantity;
         const donor=quote.shortage>0&&quote.donors.find(donor=>donor.quantity>=quote.shortage);
         const candidate=quote.useFree>0?input:donor?{...input,borrow:true,donorTaskId:donor.taskId}:input;
         try{window.customerAllocationPlan.planCustomerAllocation(allocationContext,candidate);action='ready';}catch{action='none';}
@@ -208,7 +209,8 @@
       const hasOpenLoan=allocationContext?.loans?.some(loan=>loan.outstanding>0&&(loan.lenderTaskId===row.id||loan.borrowerTaskId===row.id));
       return '<tr'+attrs+(hasOpenLoan&&!batchId?' data-open-stock-loan="true"':'')+(borrowOnly.has(row.id)&&!batchId?' data-layout-borrow-only="true"':'')+' data-layout-action="'+action+'"'+(Number.isSafeInteger(allocated)&&allocated>=0?' data-layout-allocation="'+allocated+'"':'')
         +(supply&&!handoff?' data-layout-gap="'+Math.max(0,supply.gap??(supply.planned-supply.received-supply.waiting))+'" data-layout-waiting="'+supply.waiting+'"':'')
-        +(Number.isSafeInteger(intent)&&intent>=0?' data-layout-intent="'+intent+'"':'')+'>';
+        +(Number.isSafeInteger(intent)&&intent>=0?' data-layout-intent="'+intent+'"':'')+
+        (action==='ready'&&freeStock>0?' data-free-stock="'+freeStock+'"':'')+'>';
     });
     return active&&window.purchaseDisplayRows?window.purchaseDisplayRows.decorate(markup,{tasks,shipmentPlans,purchaseDisplayOrder,draft:displayDraft,selected:selectedDisplayRows,canMove,inquiry:Boolean(inquiry)}):markup;
   }
