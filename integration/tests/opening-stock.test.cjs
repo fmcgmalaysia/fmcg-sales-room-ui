@@ -195,6 +195,35 @@ test('Permission, stale counts and duplicates are blocked. Missing cost can be c
   assert.equal(confirmed.sources.find(row => row.sourceType === 'OPENING_STOCK').valuation.valueCents, 67200);
 });
 
+test('Zero-cost opening stock is confirmed, including when Finance confirms the cost later', async () => {
+  for (const confirmLater of [false, true]) {
+    const f = fixture();
+    const save = input => f.opening.save({ company: 'NCT', staff: finance, requestId: nextId(), input });
+    const preview = await f.opening.preview('NCT', finance, barcode);
+    const before = projectStockValuationPage(await f.context('NCT')).items[0].valuation;
+    const posted = await save(inputFor(preview, 100, confirmLater ? null : 0));
+    assert.equal(posted.added, 20);
+    assert.equal(posted.costConfirmed, !confirmLater);
+    if (confirmLater) {
+      const existing = await f.opening.preview('NCT', finance, barcode);
+      assert.equal(existing.opening.costPending, true);
+      const result = await save({ mode: 'CONFIRM_COST', barcode, version: existing.version,
+        unitCostScaled: 0, reference: 'QA VERIFIED FOC' });
+      assert.equal(result.costConfirmed, true);
+    }
+    const context = await f.context('NCT');
+    const stock = projectStockValuationPage(context).items[0];
+    assert.equal(stock.onHand, 100);
+    assert.equal(stock.available, 20);
+    const source = stock.sources.find(row => row.sourceType === 'OPENING_STOCK');
+    assert.equal(source.valuation.status, 'CONFIRMED');
+    assert.equal(source.valuation.unitCost, 0);
+    assert.equal(source.valuation.valueCents, 0);
+    assert.equal(stock.valuation.valueCents, before.valueCents);
+    assert.equal(stock.valuation.knownValueCents, before.knownValueCents);
+  }
+});
+
 test('Finance Stock List button and nested message bridge post 20 cartons in Chrome', {
   skip: !process.env.OPENING_STOCK_QA_PAGES
 }, async () => {
@@ -253,13 +282,15 @@ test('Finance Stock List button and nested message bridge post 20 cartons in Chr
     const dialog = stock.getByRole('dialog', { name: 'Opening Stock' });
     await dialog.getByLabel('Unit barcode').fill(barcode);
     await dialog.getByRole('button', { name: 'Check stock' }).click();
-    await dialog.getByLabel('Counted cartons').fill('100');
+    await dialog.getByLabel('Total counted (CTN)').fill('100');
     await dialog.getByLabel('Counted at (MYT)').fill('2026-11-28T16:00');
-    await dialog.getByLabel('I have excluded unposted deliveries', { exact: false }).check();
+    assert.equal(await dialog.getByRole('button', { name: 'Post 20 CTN' }).isDisabled(), true);
+    await dialog.getByLabel('I confirm the cartons to add qualify as opening stock', { exact: false }).check();
     await dialog.getByLabel('Reference').fill('QA-OPENING-NOV-28');
     await dialog.getByLabel('Cost per CTN (MYR)').fill('33.60');
-    assert.match(await dialog.locator('[data-quantities]').textContent(), /On hand 80 CTN .*To add 20 CTN/);
-    await dialog.getByRole('button', { name: 'Post opening stock' }).click();
+    assert.equal(await dialog.locator('[data-on-hand]').textContent(), '80 CTN');
+    assert.equal(await dialog.locator('[data-to-add]').textContent(), '20 CTN');
+    await dialog.getByRole('button', { name: 'Post 20 CTN' }).click();
     await dialog.getByText('20 CTN added. Opening count 100 CTN.').waitFor();
     await dialog.getByRole('button', { name: 'Close' }).click();
     const row = stock.getByRole('row').filter({ hasText: 'QA OPENING STOCK' });

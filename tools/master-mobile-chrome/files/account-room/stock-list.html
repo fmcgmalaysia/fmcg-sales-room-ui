@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261031-stock-list-purchase-v1"><title>Stock List · Finance</title><link rel="stylesheet" href="../warehouse-room/stock-control.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../warehouse-room/stock-control-embedded.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/stock-list.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="opening-stock-build" content="20261128-finance-opening-stock-v1"><link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261031-stock-list-purchase-v1"><title>Stock List · Finance</title><link rel="stylesheet" href="../warehouse-room/stock-control.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../warehouse-room/stock-control-embedded.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/stock-list.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="opening-stock-build" content="20261206-finance-opening-stock-clarity-v1"><link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
 <link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
 <script defer src="../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1"></script>
 <script type="module">
@@ -7,6 +7,16 @@
     void import('../account-menu/workroom-account.js?v=20261129-master-unified-mobile-menu-v1');
   }
 </script>
+<style>
+#opening-stock-dialog .opening-count-result{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#opening-stock-dialog .opening-count-result[hidden]{display:none}
+#opening-stock-dialog .opening-count-result div{padding:8px 10px;background:#edf3f8;border-radius:5px}
+#opening-stock-dialog .opening-count-result strong{display:block;font-size:16px;color:#173a5a}
+#opening-stock-dialog .opening-confirmation{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px;margin:12px 0 0}
+#opening-stock-dialog .opening-confirmation[hidden],#opening-stock-dialog [data-cost-input][hidden]{display:none}
+#opening-stock-dialog .opening-confirmation input{margin:3px 0 0;width:auto;min-height:0}
+#opening-stock-dialog .opening-confirmation small{display:block;margin-top:2px;color:#506780}
+</style>
 </head>
 <body data-department="ACCOUNT"><header data-master-workroom-header><strong><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span>Finance Department</span><select id="company" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select><b id="staff"></b></header><nav><b>Stock List</b></nav>
 <main><div class="heading"><div><h1>Stock List</h1><span id="read-at"></span></div><div><button id="opening-stock" type="button" class="primary" hidden>Opening Stock</button><button id="login" hidden>Sign in</button></div></div>
@@ -19,7 +29,7 @@
 <script src="../warehouse-room/stock-control-app.js?v=20261204-dept-stock-list-refresh-v1"></script><script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script><dialog id="opening-stock-dialog" aria-labelledby="opening-stock-title">
   <form novalidate>
     <div class="dialog-heading">
-      <div><h2 id="opening-stock-title">Opening Stock</h2><p>Record the cutover count for this warehouse company.</p></div>
+      <div><h2 id="opening-stock-title">Opening Stock</h2><p>Record stock counted when this company starts using the system.</p></div>
       <button type="button" name="close" aria-label="Close">×</button>
     </div>
     <div class="dialog-body">
@@ -28,23 +38,27 @@
       <p data-product></p><p data-quantities></p>
       <fieldset data-count-fields hidden>
         <legend>Physical count</legend>
+        <div class="opening-count-result">
+          <div>Already on hand<strong data-on-hand></strong></div>
+          <div>To add<strong data-to-add>—</strong></div>
+        </div>
         <div class="tools">
-          <label>Counted cartons <input name="counted" type="number" min="0" max="999999" step="1" required></label>
+          <label>Total counted (CTN) <input name="counted" type="number" min="0" max="999999" step="1" required></label>
           <label>Counted at (MYT) <input name="countedAt" type="datetime-local" required></label>
         </div>
-        <label><input type="checkbox" name="countConfirmed" required> I have excluded unposted deliveries and confirmed that any cartons to add are sellable and uncommitted.</label>
       </fieldset>
       <fieldset data-cost-fields hidden>
-        <legend>Count and cost evidence</legend>
+        <legend>Reference and cost</legend>
         <div class="tools">
           <label>Reference <input name="reference" maxlength="120" required></label>
-          <label>Cost per CTN (MYR) <input name="unitCost" type="number" min="0.0001" max="999999.9999" step="0.0001"></label>
+          <label data-cost-input>Cost per CTN (MYR) <input name="unitCost" type="number" min="0" max="999999.9999" step="0.0001"></label>
         </div>
-        <p class="footnote">Leave cost blank if it still needs verification.</p>
+        <p class="footnote" data-cost-help>Enter 0 for verified free stock (FOC). Leave it blank if cost is pending.</p>
       </fieldset>
+      <label class="opening-confirmation" hidden><input type="checkbox" name="countConfirmed" required><span><strong data-confirm-label></strong><small data-confirm-help></small></span></label>
       <p data-feedback role="status" aria-live="polite"></p>
     </div>
     <footer><button type="button" name="retry" hidden>Retry same save</button><button type="submit" class="primary" name="save" hidden>Post opening stock</button></footer>
   </form>
 </dialog>
-<script src="opening-stock-20261128.js?v=20261128-finance-opening-stock-v1"></script></body></html>
+<script src="opening-stock-20261128.js?v=20261206-finance-opening-stock-clarity-v1"></script></body></html>

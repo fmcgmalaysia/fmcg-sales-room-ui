@@ -8,7 +8,7 @@ export const openingStockId = (company, barcode) => operationId('OPENING_STOCK',
 export const isOpeningBarcode = value => typeof value === 'string' && /^\d{6,24}$/.test(value);
 export const isOpeningQuantity = value => Number.isSafeInteger(value) && value >= 0 && value <= 999999;
 export const isOpeningAddition = value => isOpeningQuantity(value) && value <= 9999;
-export const isOpeningCost = value => Number.isSafeInteger(value) && value > 0 && value <= 9999999999;
+export const isOpeningCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 9999999999;
 
 export function validOpeningLots(lots, quantity) {
   return Array.isArray(lots) && lots.length > 0 && lots.length <= 100 &&
