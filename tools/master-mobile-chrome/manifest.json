@@ -187,10 +187,10 @@
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba"
   },
   "overlay": {
-    "purchase-live/active-layout.js": "2492b5408ebe29dfa652acb6283f05dc59b22fd8686afae7b0ad2d71da32c35f",
-    "purchase-live/index-20261124-split-surplus.html": "c25cd3c6937d688a746a7099bedfbc5a6928fe78a50136bcb38bec5471ea473a",
-    "purchase-live/task-grid.js": "9a60ed956114aa2e3367f591e153366d7d25ca6f94f93dadbf692a34145cc2d6",
-    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "6778999c2c8f9c9ce42f7dfaed6edfe8c05509730e56e52506b93624303464b7",
+    "purchase-live/active-layout.js": "d81cc8a9c5565d3c52282d995067850bb271b914b074b151fdc0cd4f67f8fc56",
+    "purchase-live/index-20261124-split-surplus.html": "df32d445051c3e2e0e4503315435053282b96e97326d246af4ada5bc70a08556",
+    "purchase-live/task-grid.js": "cbd50ea9b07a8a6987c34fee69595776acd7b689f258cb506afc6f0c4dca9a58",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "be80025d4883df79420c4628f6c65198f5540995ca433288e61380edee913e2e",
     "purchase-live/customer-allocation-plan.js": "12afff4999d49d356a5f1e4d3a512a8de057126a0495ed10938e1f44ff1bed96",
     "purchase-live/customer-allocation.js": "15399806f5d5cc2bf1763194a52b8872131f58536b91a1bd94f7fce6c1744c19",
     "master-shared/desk-delivery.js": "1b449cd1a59e6bf3896129e680c3fa094b52762d9e15e06eddaf8bda13e34d89",
