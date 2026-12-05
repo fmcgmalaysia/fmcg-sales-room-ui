@@ -59,18 +59,25 @@ const operate = createMasterQuotationActions({
     const ids = [...new Set(customers.map(customer => customer.customerId))];
     if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
     const selections = [];
+    let buyerSignIn = null;
     const currencies = [...new Set(customers.map(customer => customer.preferredCurrency))];
     const exchangeRates = checkRisk ? readCurrentAdminFx(currencies).catch(() => []) : [];
     for (let offset = 0; offset < ids.length; offset += 16) {
       const batches = [ids.slice(offset, offset + 8), ids.slice(offset + 8, offset + 16)].filter(batch => batch.length);
       const results = await Promise.all(batches.map(customerIds => read({ action: 'dashboard-selections', customerIds })));
-      for (const result of results) {
+      for (const [index, result] of results.entries()) {
         if (!Array.isArray(result.selections)) throw Error('Quotation selections could not be confirmed.');
         selections.push(...result.selections);
+        if (!checkRisk && batches[index].includes(result.buyerSignIn?.customerId)) buyerSignIn = result.buyerSignIn;
       }
     }
     const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
-    return quotation.dashboard(customers, selections, rates, asOf, { checkRisk });
+    const summaries = await quotation.dashboard(customers, selections, rates, asOf, { checkRisk });
+    if (!buyerSignIn) return summaries;
+    const { loginAt, timeZone, countryCode } = buyerSignIn;
+    return summaries.map(row => row.customerId === buyerSignIn.customerId
+      ? { ...row, buyerSignIn: { loginAt, timeZone, countryCode } }
+      : row);
   },
   readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation

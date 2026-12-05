@@ -10,6 +10,7 @@
   <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
   <meta name="master-sales-dashboard-build" content="20261204-sales-dashboard-v4">
   <meta name="master-sales-dashboard-continuity-build" content="20261205-sales-dashboard-continuity-v1">
+  <meta name="buyer-sign-in-time-build" content="20261205-buyer-sign-in-time-v1">
   <meta name="master-sales-reports-build" content="20261204-master-sales-reports-v1">
   <meta name="master-department-logo-build" content="20261204-sales-logo-v1">
   <style>
@@ -1400,6 +1401,9 @@
   .sales-dashboard-activity li[data-today]::before { background: #2563eb; }
   .sales-dashboard-activity li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 18px; bottom: -7px; width: 1px; background: var(--sales-line); }
   .sales-dashboard-activity :is(time, button, span) { display: block; }
+  #sales-dashboard-sign-in:empty { display: none; }
+  #sales-dashboard-sign-in { border-bottom: 1px solid var(--sales-line); margin-bottom: 8px; }
+  #sales-dashboard-sign-in a { display: block; color: inherit; }
   #sales-dashboard-status, .sales-dashboard-activity p { color: var(--sales-muted); font-size: 12px; margin: 0; padding: 2px 14px 12px; }
   #sales-dashboard-status:empty { display: none; }
   @media(max-width: 700px) {
@@ -1469,6 +1473,7 @@
         </section>
         <aside class="sales-dashboard-activity" aria-labelledby="sales-dashboard-activity-heading" hidden>
           <div class="sales-dashboard-toolbar"><h2 id="sales-dashboard-activity-heading">Buyer activity</h2></div>
+          <div id="sales-dashboard-sign-in"></div>
           <div id="sales-dashboard-activity-list"></div>
         </aside>
       </div>
@@ -2079,6 +2084,24 @@ function dashboardSelectionTime(timestamp, asOf) {
   return dashboardDate.format(timestamp);
 }
 
+function renderDashboardBuyerSignIn(summaries, permitted, asOf) {
+  const row = summaries.find(item => item.buyerSignIn && permitted.has(item.customerId));
+  if (!row) return '';
+  const { loginAt, timeZone, countryCode } = row.buyerSignIn;
+  const time = Date.parse(loginAt);
+  if (!Number.isFinite(time) || time > asOf || time < asOf - 30 * 86400000) return '';
+  const format = zone => new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: '2-digit',
+    month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(time);
+  let local = '';
+  try {
+    const region = new Intl.DisplayNames(['en'], { type: 'region' }).of(countryCode);
+    local = '<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" title="Estimated region · IP geolocation by DB-IP">' +
+      escapeHtml(format(timeZone) + ' · ' + region) + ' (est.)</a>';
+  } catch { /* Keep the confirmed MYT timestamp. */ }
+  return '<ol><li><strong>Buyer sign-in · ' + escapeHtml(permitted.get(row.customerId)) + '</strong><time datetime="' +
+    new Date(time).toISOString() + '">' + escapeHtml(format('Asia/Kuala_Lumpur') + ' MYT') + local + '</time></li></ol>';
+}
+
 function showSalesView(view) {
   if (view === 'dashboard' && document.body.dataset.salesView === view) return;
   if (document.body.dataset.salesView === 'dashboard') dashboardScroll = salesDashboardPosition();
@@ -2119,6 +2142,7 @@ function clearSalesDashboard(text) {
   $('#sales-dashboard-list').hidden = true;
   $('#sales-dashboard-list').replaceChildren();
   $('.sales-dashboard-activity').hidden = true;
+  $('#sales-dashboard-sign-in').replaceChildren();
   $('#sales-dashboard-activity-list').replaceChildren();
 }
 
@@ -2287,6 +2311,7 @@ function renderSalesDashboard(summaries, asOf, permitted, riskCheckedAt) {
       <div class="sales-dashboard-pulses">
         ${pulse('awaiting', 'Awaiting quote', total('awaiting'), 'SKUs across ' + awaitingCustomers + (awaitingCustomers === 1 ? ' customer' : ' customers'), '◷', 'wait')}
         ${pulse('today', 'New buyer selections', total('newToday'), 'SKUs today', '+', '')}</div>`;
+    $('#sales-dashboard-sign-in').innerHTML = renderDashboardBuyerSignIn(summaries, permitted, asOf);
     $('#sales-dashboard-activity-list').innerHTML = activity.length ? '<ol>' + activity.map(row => {
       const detail = row.newToday ? `${row.newToday} new ${row.newToday === 1 ? 'selection' : 'selections'} today` :
         row.awaiting ? `${row.awaiting} ${row.awaiting === 1 ? 'selection' : 'selections'} awaiting quote` : '';
