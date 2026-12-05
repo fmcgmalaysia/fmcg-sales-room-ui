@@ -1,7 +1,35 @@
 import { webMethod, Permissions } from 'wix-web-module';
 import { getManagedDepartmentContext } from 'backend/staffManagementAccess.js';
-import { readFulfilmentContext } from 'backend/customerFulfilmentService.js';
+import { fulfilmentStore, readFulfilmentContext } from 'backend/customerFulfilmentService.js';
+import { PURCHASE_COLLECTIONS } from 'backend/purchaseProjection.js';
+import { createOpeningStockLotOperations } from 'backend/openingStockLotOperations.js';
 import { projectStockControlPage, validateStockListInput } from 'backend/stockControlService.js';
+
+const openingLots = createOpeningStockLotOperations({
+  store: fulfilmentStore, names: PURCHASE_COLLECTIONS, readContext: readFulfilmentContext
+});
+
+async function warehouseOpeningLotsStaff(company) {
+  return { ...await getManagedDepartmentContext('WAREHOUSE', company, 'EDIT'), canRecordOpeningLots: true };
+}
+
+export const previewWarehouseOpeningLots = webMethod(Permissions.SiteMember, async (company, barcode) => {
+  const staff = await warehouseOpeningLotsStaff(company);
+  try { return { ok: true, ...await openingLots.preview(company, staff, barcode) }; }
+  catch (error) {
+    if (error?.code === 'OPENING_STOCK_LOTS_INPUT') return { ok: false, rejected: true, error: error.message };
+    throw error;
+  }
+});
+
+export const saveWarehouseOpeningLots = webMethod(Permissions.SiteMember, async (company, requestId, input) => {
+  const staff = await warehouseOpeningLotsStaff(company);
+  try { return await openingLots.save({ company, staff, requestId, input }); }
+  catch (error) {
+    if (error?.code === 'OPENING_STOCK_LOTS_INPUT') return { ok: false, rejected: true, error: error.message };
+    throw error;
+  }
+});
 
 export const getWarehouseStockControl = webMethod(Permissions.SiteMember, async (company, input = {}) => {
   const staff = await getManagedDepartmentContext('WAREHOUSE', company);

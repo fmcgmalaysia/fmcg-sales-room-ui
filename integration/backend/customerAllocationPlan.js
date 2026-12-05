@@ -31,16 +31,36 @@ function assignedToBatch(source,task,batchId){
 }
 function availableSources(context,task){return context.sources.filter(row=>row.received===true&&!row.blocked&&sum(row.targets)<=row.usableReceived&&matches(row,task));}
 function free(source){return Math.max(0,Math.min(source.availablePhysical,source.usableReceived-sum(source.targets)));}
-export function quoteCustomerAllocation(context,{taskId,batchId,fulfilNow=false}){
+function selectedStock(contextSources, stockLots, shortage){
+ if(!Array.isArray(stockLots)||!stockLots.length||new Set(stockLots.map(row=>row?.sourceId)).size!==stockLots.length)
+  throw Error('Select one quantity per opening stock lot.');
+ let selected=0;
+ for(const row of stockLots){
+  const source=contextSources.find(item=>item.id===row?.sourceId&&item.openingLot);
+  if(!source||!whole(row.quantity)||!row.quantity||row.quantity>free(source))
+   throw Error('A selected opening stock lot no longer has the required cartons.');
+  selected+=row.quantity;
+ }
+ if(selected>shortage)throw Error('The selected cartons exceed the remaining order quantity.');
+ return selected;
+}
+export function quoteCustomerAllocation(context,{taskId,batchId,fulfilNow=false,stockLots,borrow=false}){
  checked(context);const {task,batch}=targetFor(context,taskId,batchId),sources=availableSources(context,task);
  const physicalAssigned=context.sources.reduce((n,source)=>n+assignedToBatch(source,task,batchId),0),waiting=batch.waiting||0;
  if(physicalAssigned+waiting>batch.quantity)throw Error('Batch allocation exceeds demand.');
  // Explicit early fulfilment replaces incoming coverage with received stock;
  // it never changes the supplier receipt decision or creates physical stock.
  const assigned=physicalAssigned+(fulfilNow===true?0:waiting);
- const freeQuantity=sources.reduce((n,source)=>n+free(source),0),useFree=Math.min(batch.quantity-assigned,freeQuantity),shortage=batch.quantity-assigned-useFree;
- const donors=context.tasks.filter(row=>row.id!==taskId&&row.customerId!==task.customerId&&!row.archived&&!row.invoiceLocked&&!row.held&&!row.returnLocked&&matches(row,task)&&!context.loans.some(loan=>(loan.borrowerTaskId===row.id||loan.lenderTaskId===row.id)&&loan.outstanding>0)).map(donor=>({taskId:donor.id,customerId:donor.customerId,quantity:sources.reduce((n,source)=>n+Math.min(source.availablePhysical,source.targets.find(row=>row.taskId===donor.id)?.quantity||0),0)})).filter(row=>row.quantity>0);
- return {version:context.version,taskId,batchId,demand:batch.quantity,assigned,physicalAssigned,waiting,freeQuantity,useFree,shortage,donors};
+ const legacySources=sources.filter(source=>!source.openingLot);
+ const availableLots=sources.filter(source=>source.openingLot&&free(source)>0)
+  .map(source=>({sourceId:source.id,...source.openingLot,quantity:free(source)}));
+ if(stockLots!==undefined&&borrow)throw Error('Use Stock and Borrow must be saved separately.');
+ const freeQuantity=legacySources.reduce((n,source)=>n+free(source),0);
+ const useFree=stockLots===undefined?Math.min(batch.quantity-assigned,freeQuantity):selectedStock(sources,stockLots,batch.quantity-assigned);
+ const shortage=batch.quantity-assigned-useFree;
+ const donors=context.tasks.filter(row=>row.id!==taskId&&row.customerId!==task.customerId&&!row.archived&&!row.invoiceLocked&&!row.held&&!row.returnLocked&&matches(row,task)&&!context.loans.some(loan=>(loan.borrowerTaskId===row.id||loan.lenderTaskId===row.id)&&loan.outstanding>0)).map(donor=>({taskId:donor.id,customerId:donor.customerId,quantity:legacySources.reduce((n,source)=>n+Math.min(source.availablePhysical,source.targets.find(row=>row.taskId===donor.id)?.quantity||0),0)})).filter(row=>row.quantity>0);
+ return {version:context.version,taskId,batchId,demand:batch.quantity,assigned,physicalAssigned,waiting,freeQuantity,useFree,shortage,donors,
+  ...(availableLots.length?{availableLots}:{})};
 }
 function changeQuantity(source,task,batchId,delta){
  let target=source.targets.find(row=>row.taskId===task.id);
@@ -67,6 +87,15 @@ export function planCustomerAllocation(context,input){
  const next=copy(context),changes=[],loanSources=[];
  let remainingFree=quote.useFree,remainingBorrow=borrowed;
  for(const source of availableSources(next,task)){
+  if(source.openingLot||input.stockLots!==undefined){
+   const take=input.stockLots?.find(row=>row.sourceId===source.id)?.quantity||0;
+   if(take){
+    changeQuantity(source,task,input.batchId,take);
+    remainingFree-=take;
+    changes.push({sourceTaskId:source.id,targets:source.targets});
+   }
+   continue;
+  }
   let changed=false;const take=Math.min(remainingFree,free(source));let physicalBudget=source.availablePhysical-take;
   if(take){changeQuantity(source,task,input.batchId,take);remainingFree-=take;changed=true;}
   if(remainingBorrow){
@@ -89,7 +118,7 @@ export function planCustomerRepayment(context,input){
  const lender=context.tasks.find(row=>row.id===loan.lenderTaskId);
  if(!lender||lender.archived||lender.invoiceLocked)throw Error('Lender task must remain active and available for repayment.');
  const next=copy(context),changes=[];let remaining=input.quantity;
- for(const source of availableSources(next,lender)){
+ for(const source of availableSources(next,lender).filter(row=>!row.openingLot)){
   const earmarked=source.implicit?source.targets.find(target=>target.taskId===lender.id)?.quantity||0:0;
   // Do not materialize a whole earmark while clearing only part of its responsibility.
   const take=earmarked<=remaining&&earmarked<=source.availablePhysical?earmarked:0;
@@ -97,7 +126,7 @@ export function planCustomerRepayment(context,input){
   if(!remaining)break;
  }
  // Repayment uses physically free sources; a receipt alone never clears responsibility.
- for(const source of availableSources(next,lender)){
+ for(const source of availableSources(next,lender).filter(row=>!row.openingLot)){
   let available=free(source);if(!available)continue;
   for(const batch of lender.batches){
    const total=next.sources.reduce((n,row)=>n+assignedToBatch(row,lender,batch.id),0),take=Math.min(remaining,available,batch.quantity-total);

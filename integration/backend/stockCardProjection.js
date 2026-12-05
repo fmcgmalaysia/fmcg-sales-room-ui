@@ -97,6 +97,7 @@ export function projectStockCard(context) {
     const available = !issues.length ? unassigned : issues.every(code => code === 'RESERVED_STOCK_SHORTAGE') ? 0 : null;
     const row = { sourceTaskId: source.id, customerDemandTaskId: source.customerDemandTaskId || source.id,
       po: source.po || '', ...(source.openingStock === true ? { sourceType: 'OPENING_STOCK' } : {}),
+      ...(source.openingLot ? { openingLot: source.openingLot } : {}),
       received: stock.received, replacementReceived: stock.replacementReceived,
       dispatched: stock.shipped, excluded: stock.excluded, unresolvedHeld: stock.held,
       usableOnHand: stock.availablePhysical, reserved, unassigned, shortage, reservations,

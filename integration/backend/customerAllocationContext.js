@@ -72,7 +72,8 @@ export function customerAllocationContext(workspace,activity,allocations,version
    if(automaticDelta)unfilled.set(owner.id,(unfilled.get(owner.id)||0)-automaticDelta);
   }
   for(const target of targets)target.protectedQuantity=Math.max(physicalOutflowQuantity(activity,{sourceTaskId:row.id,taskId:target.taskId},outflows),shipments.flatMap(shipment=>shipment.lines).filter(line=>line.taskId===target.taskId).flatMap(line=>line.sources).filter(source=>source.sourceTaskId===row.id).reduce((n,source)=>n+source.quantity,0));
-  return {id:row.id,ownerTaskId:owner?.id||null,company:workspace.company,barcode:row.barcode,packing:row.packing,ea:row.ea,implicit:!saved,automaticDelta,receivedTotal:row.warehouse.accepted,usableReceived:stock.usableReceived,availablePhysical:stock.availablePhysical,excluded:stock.excluded,received:true,quarantined:stock.held>0,targets};
+  return {id:row.id,ownerTaskId:owner?.id||null,company:workspace.company,barcode:row.barcode,packing:row.packing,ea:row.ea,implicit:!saved,automaticDelta,receivedTotal:row.warehouse.accepted,usableReceived:stock.usableReceived,availablePhysical:stock.availablePhysical,excluded:stock.excluded,received:true,quarantined:stock.held>0,targets,
+   ...(row.openingLot?{openingLot:row.openingLot}:{})};
  });
  for(const task of tasks){
   const plan=plans.find(plan=>plan.batches.some(batch=>batch.lines.some(line=>line.taskId===task.id))),related=sources.filter(source=>source.targets.some(target=>target.taskId===task.id));

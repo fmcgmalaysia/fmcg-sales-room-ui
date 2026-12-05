@@ -2,11 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const load = require('./load-master-module.cjs');
 const { createOpeningStockOperations } = load('openingStockOperations.js');
+const { createOpeningStockLotOperations } = load('openingStockLotOperations.js');
 const { projectPurchaseWorkspace, PURCHASE_COLLECTIONS } = load('purchaseProjection.js');
 const { projectStockControlPage } = load('stockControlService.js');
 const { projectStockValuationPage } = load('stockValuationService.js');
 const { createPlannerAllocationOperations } = load('plannerAllocation.js');
 const { operationId } = load('purchaseOperationJournal.js');
+const { planLoadedSources } = load('physicalOutflow.js');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const time = '2026-11-28T08:00:00.000Z';
@@ -17,13 +19,13 @@ const buyer = { memberId: 'P', staffId: 'P1', staffName: 'QA Purchase' };
 const barcode = '2991128073817';
 const product = { barcode, name: 'QA OPENING STOCK', packing: '24 EA', ea: 24 };
 
-function fixture() {
+function fixture(demand = 20) {
   const records = new Map(Object.values(PURCHASE_COLLECTIONS).map(names => [names.activity, new Map()]));
   let accepted = 80;
   let dropResult = false;
   const orders = ['A', 'B'].map(id => ({ title: 'ORDER-' + id, sourceLineId: 'LINE-' + id, submissionId: 'SUB-' + id,
     customerId: 'CUS-' + id, customerCompanyName: 'QA ' + id, description: barcode, image: product.name,
-    imageAltText: product.packing, orderId: 24, orderQtyInCtn: id === 'A' ? 80 : 20, transactionCurrency: 'MYR' }));
+    imageAltText: product.packing, orderId: 24, orderQtyInCtn: id === 'A' ? 80 : demand, transactionCurrency: 'MYR' }));
   const tasks = orders.map((row, index) => ({ title: index === 0 ? 'A' : 'B', description: row.title, imageAltText: row.sourceLineId, purchaseQtyInCtn: row.orderQtyInCtn,
     ...(index === 0 ? { purchaseQtyInCtn: 80, ourPoNumber: 'QA-PO-OPENING-A', supplierId: 'QA-S',
       lpPc: 1, lpCtn: 24, disc1: 0, disc2: 0, disc3: 0 } : {}) }));
@@ -60,6 +62,7 @@ function fixture() {
   const opening = createOpeningStockOperations({ store, names: PURCHASE_COLLECTIONS, readContext: context,
     resolveProduct: async code => code === barcode ? product : null, now });
   return { context, opening,
+    openingLots: createOpeningStockLotOperations({ store, names: PURCHASE_COLLECTIONS, readContext: context, now }),
     allocate: createPlannerAllocationOperations({ store, names: PURCHASE_COLLECTIONS, readWorkspace: context, now }),
     setAccepted: value => { accepted = value; }, dropResult: () => { dropResult = true; } };
 }
@@ -67,6 +70,56 @@ function fixture() {
 const inputFor = (preview, counted, unitCostScaled = null) => ({
   mode: 'POST', barcode, version: preview.version, counted, countedAt: time, unitCostScaled,
   countConfirmed: true, reference: 'QA-OPENING-NOV-28'
+});
+
+test('Warehouse records 28 opening cartons as two lots and loading uses the exact 13 cartons allocated', async () => {
+  const f = fixture(60);
+  const warehouse = { memberId: 'W', staffId: 'W1', staffName: 'QA Warehouse', canRecordOpeningLots: true };
+  f.setAccepted(0);
+  const count = await f.opening.preview('NCT', finance, barcode);
+  const opening = await f.opening.save({ company: 'NCT', staff: finance, requestId: nextId(),
+    input: inputFor(count, 28, 336000) });
+  await assert.rejects(f.openingLots.preview('NCT', buyer, barcode), /Warehouse stock editing/);
+  const lots = [
+    { number: 'A', quantity: 13, expiryDate: '2027-08-30' },
+    { number: 'B', quantity: 15, expiryDate: '2027-01-15' }
+  ];
+  const lotPreview = await f.openingLots.preview('NCT', warehouse, barcode);
+  const saveLots = (input, requestId = nextId()) => f.openingLots.save({ company: 'NCT', staff: warehouse, requestId, input });
+  const input = { barcode, version: lotPreview.version, lots };
+  await assert.rejects(saveLots({ ...input, lots: lots.slice(0, 1) }), /match the opening stock total/);
+  await assert.rejects(saveLots({ ...input, lots: [lots[0], { ...lots[1], expiryDate: '2027-02-30' }] }), /valid expiry dates/);
+  const lotRequest = nextId();
+  f.dropResult();
+  await assert.rejects(saveLots(input, lotRequest), /interrupted response/);
+  assert.deepEqual((await saveLots(input, lotRequest)).lots, lots);
+  await assert.rejects(saveLots(input), /Opening stock changed/);
+  const context = await f.context('NCT');
+  assert.equal(context.tasks.some(row => row.id === opening.sourceId), false);
+  const [lotA, lotB] = context.tasks.filter(row => row.openingLot).sort((a,b) => a.openingLot.number.localeCompare(b.openingLot.number));
+  assert.notEqual(lotA.id, lotB.id);
+  assert.deepEqual([lotA.warehouse.accepted, lotB.warehouse.accepted], [13, 15]);
+  const stock = projectStockControlPage(context).items[0];
+  assert.equal(stock.onHand, 28);
+  assert.equal(stock.available, 28);
+  const financeStock = projectStockValuationPage(context).items[0];
+  assert.equal(financeStock.valuation.valueCents, 94080);
+  const allocate = (extra, requestId = nextId()) => f.allocate({company:'NCT',staff:buyer,requestId,
+    input:{ action:'ALLOCATE',planMode:'CUSTOMER',version:context.allocationVersion,taskId:'B',batchId:'WHOLE',...extra }});
+  await assert.rejects(allocate({}), /Allocation has not changed/);
+  await assert.rejects(allocate({stockLots:[{sourceId:lotA.id,quantity:14}]}), /no longer has the required cartons/);
+  const choice = {stockLots:[{sourceId:lotA.id,quantity:13}]};
+  await assert.rejects(allocate({...choice,borrow:true}), /must be saved separately/);
+  const allocationRequest = nextId();
+  assert.equal((await allocate(choice, allocationRequest)).ok,true);
+  assert.equal((await allocate(choice, allocationRequest)).ok,true);
+  await assert.rejects(allocate(choice),/Stock or allocations changed/);
+  const after = await f.context('NCT');
+  assert.equal(after.tasks.find(row => row.id === 'B').supplyAllocation.unplaced, 47);
+  const afterStock = projectStockControlPage(after).items[0];
+  assert.deepEqual([afterStock.onHand, afterStock.reservedUsable, afterStock.available], [28, 13, 15]);
+  assert.deepEqual(planLoadedSources(after,{id:'QA-LOAD',taskId:'B',loaded:13}),[{sourceTaskId:lotA.id,quantity:13}]);
+  assert.throws(()=>planLoadedSources(after,{id:'QA-LOAD',taskId:'B',loaded:14}),/exceeds confirmed physical/);
 });
 
 test('80 recorded and 100 counted posts only 20 once. Both departments agree and Purchase allocates those same 20.', async () => {
@@ -105,6 +158,12 @@ test('80 recorded and 100 counted posts only 20 once. Both departments agree and
   assert.equal(allocated.workspace.tasks.find(row => row.id === 'B').inc, 20);
   assert.equal(allocated.workspace.allocations.find(row => row.sourceTaskId === result.sourceId).targets[0].taskId, 'B');
   assert.equal((await f.opening.preview('GHR', finance, barcode)).onHand, 0);
+  const warehouse = { memberId: 'W', staffId: 'W1', staffName: 'QA Warehouse', canRecordOpeningLots: true };
+  const lots = await f.openingLots.preview('NCT', warehouse, barcode);
+  assert.equal(lots.canRecord, false);
+  await assert.rejects(f.openingLots.save({ company: 'NCT', staff: warehouse, requestId: nextId(),
+    input: { barcode, version: lots.version, lots: [{ number: 'A', expiryDate: '2027-08-30', quantity: 20 }] } }),
+  /has allocation, loading or isolation history/);
 });
 
 test('Permission, stale counts and duplicates are blocked. Missing cost can be confirmed without moving stock.', async () => {
