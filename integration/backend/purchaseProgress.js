@@ -6,6 +6,7 @@ import { physicalOutflowQuantity } from 'backend/physicalOutflow.js';
 export function applyPurchaseProgress(workspace, activity, purchaseOrders) {
  const shipments=readCustomerShipments(activity).filter(row=>row.company===workspace.company);
  for(const row of workspace.tasks){
+  if(row.openingStock===true)continue;
   const ownPo=purchaseOrders.find(po=>po.taskIds.includes(row.id));
   const sourceLines=shipments.filter(shipment=>['INVOICED','DISPATCHED'].includes(shipment.status)).map(shipment=>({shipment,quantity:shipment.lines.flatMap(line=>line.sources).filter(source=>source.sourceTaskId===row.id).reduce((sum,source)=>sum+source.quantity,0)}));
   const completion=customerCompletion(row.id,activity,purchaseOrders);

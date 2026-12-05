@@ -10,6 +10,7 @@ const { createPlannerAllocationOperations } = load('plannerAllocation.js');
 const { operationId } = load('purchaseOperationJournal.js');
 const { planLoadedSources } = load('physicalOutflow.js');
 const { deskOpeningLotPlan } = load('deskDelivery.js');
+const { applyPurchaseProgress } = load('purchaseProgress.js');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const time = '2026-11-28T08:00:00.000Z';
@@ -100,6 +101,10 @@ test('Warehouse records 28 opening cartons as two lots and loading uses the exac
   const [lotA, lotB] = context.tasks.filter(row => row.openingLot).sort((a,b) => a.openingLot.number.localeCompare(b.openingLot.number));
   assert.notEqual(lotA.id, lotB.id);
   assert.deepEqual([lotA.warehouse.accepted, lotB.warehouse.accepted], [13, 15]);
+  applyPurchaseProgress(context, context.activity, []);
+  const active = context.tasks.filter(row => !row.archived);
+  assert.deepEqual(Array.from(active, row => row.id), ['A', 'B']);
+  assert.equal(context.allocationContext.sources.filter(source => source.openingLot).length, 2);
   const stock = projectStockControlPage(context).items[0];
   assert.equal(stock.onHand, 28);
   assert.equal(stock.available, 28);
