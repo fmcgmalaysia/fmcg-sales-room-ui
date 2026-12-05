@@ -26,6 +26,25 @@ test('supplier sources remain attached once and personal rendering does not reor
  const markup='<tr data-id="A"><td></td></tr><tr data-source-id="SOURCE"><td>source</td></tr><tr data-id="B"><td></td></tr><tr data-id="C"><td></td></tr>',html=a.decorate(markup,d);
  assert.ok(html.indexOf('data-id="C"')<html.indexOf('data-id="A"'));assert.ok(html.indexOf('data-id="A"')<html.indexOf('data-source-id="SOURCE"'));assert.equal((html.match(/data-source-id=/g)||[]).length,1);assert.deepEqual(d,before);
 });
+test('intake order ignores saved moves and keeps supplier and inquiry selections',()=>{
+ const store=storage(),d=data(),a=ui(store);
+ a.configure(d,'NCT');
+ a.remember(d,'CUSTOMER',[key('C'),key('B'),key('A')]);
+ d.purchaseDisplayOrder={CUSTOMER:{rows:[key('B'),key('C'),key('A')]}};
+ d.shipmentPlans=[{id:'P',customerId:'CUSTOMER',orderId:'O',batches:[1,2].map(sequence=>({sequence,lines:[{taskId:'A',quantity:50}]}))}];
+ d.tasks.push({id:'SOURCE',customerId:'CUSTOMER',customerDemandTaskId:'A',procurementSource:true});
+ a.configure(d,'NCT',{sortIdOnly:true});
+ const expected=[key('A','P|1'),key('A','P|2'),key('B'),key('C')];
+ assert.deepEqual(copy(a.current(d,'CUSTOMER',[key('C'),key('A')])),expected);
+ assert.deepEqual(copy(a.taskSequence(d,'CUSTOMER',expected)),['A','SOURCE','B','C']);
+ const markup='<tr data-id="C"><td></td></tr><tr data-split-parent="A" data-split-batch="P|2"><td></td></tr><tr data-id="B"><td><input data-select="B"></td></tr><tr data-split-parent="A" data-split-batch="P|1"><td><input data-inquiry-select="A"></td></tr><tr data-source-id="SOURCE"><td><input data-select="SOURCE"></td></tr>';
+ const html=a.decorate(markup,d);
+ assert.doesNotMatch(html,/data-display-drag|data-select-batch/);
+ assert.ok(html.indexOf('P|1')<html.indexOf('P|2'));
+ assert.ok(html.indexOf('data-select="SOURCE"')<html.indexOf('data-select="B"'));
+ assert.match(a.decorate(markup,{...d,inquiry:true}),/data-inquiry-select="A"/);
+ assert.equal(store.writes,1);
+});
 test('unavailable or full storage keeps personal order in memory across workspace refreshes',()=>{
  for(const store of [undefined,{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}},{getItem:()=>JSON.stringify([['CUSTOMER',[key('A'),key('B'),key('C')]]]),setItem(){throw Error('quota');}}]){
   const a=ui(store),d=data();a.configure(d,'NCT');assert.equal(a.remember(d,'CUSTOMER',[key('C'),key('B'),key('A')]).persisted,false);a.configure(d,'NCT');assert.equal(a.current(d,'CUSTOMER')[0],key('C'));
