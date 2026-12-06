@@ -182,6 +182,7 @@ function chooseReceiptAction(event){
 let expandedReceiptLine=-1;
 let receiptReviewScroll=0;
 let fieldReceiptItem=0;
+let fieldReceiptListScroll=0;
 const fieldReceiptEnabled=()=>mobileIncoming?.matches&&$('entry').classList.contains('outdoor-receipt');
 function markFieldReceiptItem(){
  $('entryLines').querySelectorAll('[data-line]').forEach(section=>{
@@ -196,10 +197,26 @@ function setFieldReceiptScreen(screen){
 }
 function beginFieldReceipt(){
  if(entryReadOnly){setFieldReceiptScreen('history');$('receiptDetails').open=true;return;}
- const lines=selected.lines;
- const issue=lines.findIndex(line=>line.issue&&!line.receivingStoppedWaiting);
- const next=lines.findIndex(line=>line.remaining>0&&!line.receivingStoppedWaiting);
- selectFieldReceiptItem(issue>=0?issue:next>=0?next:0);
+ showFieldReceiptItems();
+}
+function showFieldReceiptItems(){
+ const entered=new Set([...$('entryLines').querySelectorAll('[data-line]')].filter(section=>{
+  const index=Number(section.dataset.line);
+  if(!receiptEditable(index))return false;
+  const line=selected.lines[index],qty=section.querySelector('[data-field="accepted"]').value;
+  const rejected=section.querySelector('[data-field="rejected"]').value;
+  if(correcting)return qty!==String(line.accepted)||rejected!==String(line.rejected);
+  return qty!==''||Number(rejected)>0||receiptPhotos.has(line.taskId);
+ }).map(section=>Number(section.dataset.line)));
+ $('fieldReceiptItems').innerHTML=selected.lines.map((line,index)=>{
+  const state=line.issue?'issue':line.receivingStoppedWaiting&&line.remaining>0?'stopped':line.remaining===0?'complete':'receive';
+  const status=state==='issue'?'! Issue':state==='stopped'?'Closed balance':state==='complete'?'✓ Received':line.remaining+' CTN due';
+  const draft=entered.has(index)?'<small class="field-item-draft">Draft entered</small>':'';
+  return '<li><button type="button" data-field-item="'+index+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small>'+draft+'</span><span class="field-item-status" data-state="'+state+'">'+esc(status)+'</span></button></li>';
+ }).join('');
+ setFieldReceiptScreen('items');
+ $('entryBody').scrollTop=fieldReceiptListScroll;
+ $('fieldReceiptReviewDraft').disabled=!entered.size||saving||Boolean(pending)||Boolean(receiptPhotoReading);
 }
 function selectFieldReceiptItem(index,openBalance=true){
  if(!selected.lines[index])return;
@@ -208,8 +225,6 @@ function selectFieldReceiptItem(index,openBalance=true){
  setFieldReceiptScreen('item');
  markFieldReceiptItem();
  $('fieldReceiptPosition').textContent='Item '+(index+1)+' of '+selected.lines.length;
- $('fieldReceiptPicker').value=String(index);
- $('fieldReceiptNext').disabled=correcting||Boolean(pending)||saving||index+1===selected.lines.length;
  if(openBalance)$('entryLines').querySelector('.field-receipt-current [data-receipt-action="receive"]')?.click();
 }
 function prepareFieldReceipt(){
@@ -223,7 +238,7 @@ function prepareFieldReceipt(){
  $('fieldReceiptProgress').textContent=completed+' of '+lines.length+' lines received';
  $('fieldReceiptMeter').max=Math.max(1,lines.length);
  $('fieldReceiptMeter').value=completed;
- $('fieldReceiptPicker').innerHTML=lines.map((line,index)=>'<option value="'+index+'">'+(index+1)+'. '+esc(line.name)+'</option>').join('');
+ fieldReceiptListScroll=0;
  setFieldReceiptScreen('overview');
 }
 function reviewFieldReceipt(){
@@ -310,10 +325,8 @@ function setSaving(value){
  const canMinimize=backgroundReceipt&&Boolean(pending);
  receiptPhotoLocks();$('cancelEntry').disabled=value&&!canMinimize;$('closeEntry').disabled=value&&!canMinimize;
  $('cancelEntry').textContent=canMinimize?'Back to list':entryReadOnly?'Close':'Cancel';
- $('fieldReceiptNext').disabled=busy||Boolean(pending)||correcting||fieldReceiptItem+1===selected?.lines.length;
- $('fieldReceiptPicker').disabled=busy||Boolean(pending)||correcting;
  $('fieldReceiptReviewDraft').disabled=busy||Boolean(pending);
- $('fieldReceiptEdit').disabled=busy||Boolean(pending);
+ $('fieldReceiptBack').disabled=busy||Boolean(pending);
 }
 let receiptRecovery=null;
 const receiptRecoveryDelays=[5000,15000,45000];
@@ -509,10 +522,14 @@ $('entryLines').addEventListener('click',chooseReceiptAction);
  $('entry').addEventListener('close',()=>{receiptReviewScroll=0;});
 window.addEventListener('beforeunload',event=>{if(receiptPhotoReading||(backgroundReceipt&&pending)||pending?.input.lines.some(line=>line.photo)){event.preventDefault();event.returnValue='';}});
 $('fieldReceiptStart').onclick=beginFieldReceipt;
-$('fieldReceiptPicker').onchange=event=>selectFieldReceiptItem(Number(event.target.value));
-$('fieldReceiptNext').onclick=()=>selectFieldReceiptItem(fieldReceiptItem+1);
+$('fieldReceiptItems').onclick=event=>{
+ const item=event.target.closest('[data-field-item]');
+ if(!item||item.disabled||saving||pending||receiptPhotoReading)return;
+ fieldReceiptListScroll=$('entryBody').scrollTop;
+ selectFieldReceiptItem(Number(item.dataset.fieldItem));
+};
 $('fieldReceiptReviewDraft').onclick=reviewFieldReceipt;
-$('fieldReceiptEdit').onclick=()=>selectFieldReceiptItem(fieldReceiptItem,false);
+$('fieldReceiptBack').onclick=showFieldReceiptItems;
 $('reviewReceiptSave').onclick=reopenReceipt;
 $('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=save;$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});
  $('receivingProgress').onclick=()=>{receivingFilter='progress';window.warehouseWorkroom?.resetFilter();render();};
