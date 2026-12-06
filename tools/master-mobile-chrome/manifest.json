@@ -1,5 +1,5 @@
 {
-  "version": "20261206-selection-search-arrows-v1",
+  "version": "20261206-selection-search-arrows-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -189,6 +189,6 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "buyer-room-20261125-company-entry.html": "5486458449abae7efce9a2fdd1d26009e6f3b3af07586df68a5454b9c37ceab0"
+    "buyer-room-20261125-company-entry.html": "7d132018db4ae49ff6ff8b5d3ab0de7237af773aa02afaf0be624cf8987d5231"
   }
 }
