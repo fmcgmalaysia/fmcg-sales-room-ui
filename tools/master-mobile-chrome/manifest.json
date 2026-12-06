@@ -1,5 +1,5 @@
 {
-  "version": "20261206-support-disabled-invoice-height-v1",
+  "version": "20261206-support-no-row-move-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -164,8 +164,8 @@
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/workroom-20261125-sourcing-handoff.js": "cf70996f35f2af16a29eea0eb8ac7c5806596115faf445bc2a1a4df425af5930",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
-    "support-room/workroom.css": "03bc789e8a1b1bc21e0cf6f8faaf8e4a47e5459cf3b7839d6e8e09cf1e00138c",
-    "support-room/workroom.html": "931d10efe4042eb2b56d1b1f44172c296acc211a0d7e2ab2af42303696c79a76",
+    "support-room/workroom.css": "69372a85d0401bb61f6ac960c14b8682573a306858c0cd239d2d0dbac640a612",
+    "support-room/workroom.html": "b0f416f1b058169f7fae696654c8e7b35eecfadf56b58ee4fcec2a46149e59ae",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
     "warehouse-room/app.js": "1bf3720d9dc2aff65563f5b909a6ec7805a1dbe6889018ee0e6013e4cf9d4d5b",
@@ -189,7 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "support-room/workroom.css": "69372a85d0401bb61f6ac960c14b8682573a306858c0cd239d2d0dbac640a612",
-    "support-room/workroom.html": "b0f416f1b058169f7fae696654c8e7b35eecfadf56b58ee4fcec2a46149e59ae"
+    "support-room/workroom.css": "7897cc5174ae8e4a2a102abca901f216afd5d8437cf62e7971e0ebde34d9c140",
+    "support-room/workroom.html": "5de3585bdaa39a1176dd83b8e15f50aa673db1a156727729aed6d9907222deba",
+    "support-room/workroom-20261125-sourcing-handoff.js": "727e9dabc058c07dfd6aa9d0952abe7bd29af39a1bd587ca7a1e9250527733ec"
   }
 }
