@@ -107,9 +107,20 @@ function receiptThumbnail(line){
 }
 function receiptPhotoField(line){return '<div class="receipt-evidence"><div class="receipt-photo-actions"><label class="receipt-camera" title="Camera 拍照"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="incoming-photo-label">Take Photo</span><input type="file" data-receipt-photo capture="environment" accept="image/*" aria-label="Photo '+esc(line.barcode)+'"></label><label class="receipt-camera" title="Gallery 手机相册"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/></svg><span class="incoming-photo-label">Gallery</span><input type="file" data-receipt-photo accept="image/jpeg,image/png,image/webp" aria-label="Choose photo from gallery '+esc(line.barcode)+'"></label></div><div data-receipt-preview></div></div>';}
 function receiptPhotoLink(photo){return /^[A-Za-z0-9_-]{10,200}$/.test(photo?.fileId||'')?' · <a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener">View photo 查看照片</a>':'';}
+function receiptCameraNeedsQuantity(input,section){
+ if(!fieldReceiptEnabled()||!input.hasAttribute('capture'))return false;
+ const quantity=section.querySelector('[data-field="accepted"]');
+ return !quantity||quantity.value.trim()===''||!quantity.validity.valid;
+}
 function receiptPhotoLocks(section){
  const sections=section?[section]:$('entryLines').querySelectorAll('[data-line]');
- for(const item of sections){const fields=item.querySelectorAll('[data-receipt-photo]');if(!fields.length)continue;const hidden=correcting||selected.status==='COMPLETE'||selected.lines[Number(item.dataset.line)].receivingStoppedWaiting;item.querySelector('.receipt-evidence').hidden=hidden;for(const field of fields)field.disabled=hidden||saving||Boolean(pending)||receiptPhotoReading;}
+ for(const item of sections){
+  const fields=item.querySelectorAll('[data-receipt-photo]');
+  if(!fields.length)continue;
+  const hidden=correcting||selected.status==='COMPLETE'||selected.lines[Number(item.dataset.line)].receivingStoppedWaiting;
+  item.querySelector('.receipt-evidence').hidden=hidden;
+  for(const field of fields)field.disabled=Boolean(hidden||saving||pending||receiptPhotoReading||receiptCameraNeedsQuantity(field,item));
+ }
 }
 function renderReceiptPhoto(section,line){
  const photo=receiptPhotos.get(line.taskId),preview=section.querySelector('[data-receipt-preview]');
@@ -129,6 +140,7 @@ async function selectReceiptPhoto(event){
  const input=event.target;if(!input.matches('[data-receipt-photo]')||!input.files?.length||receiptPhotoReading||pending||saving)return;
  const section=input.closest('[data-line]'),line=selected.lines[Number(section.dataset.line)],file=input.files[0];
  input.value='';
+ if(receiptCameraNeedsQuantity(input,section))return;
  if(!receiptPhotos.has(line.taskId)&&receiptPhotos.size>=3){$('entryError').textContent='Up to three product photos per receipt. 每次收货最多三张商品照片。';return;}
  const reading={};receiptPhotoReading=reading;setSaving(false);$('entryError').textContent='';
  const timeout=new Promise((_,reject)=>{
@@ -236,18 +248,14 @@ function refreshFieldReceipt(){
 function showFieldReceiptRefreshError(){
  if(fieldReceiptRefresh)fieldReceiptFeedback('Receipt saved · Items could not refresh.',true);
 }
-function nextFieldReceiptItem(){
- if(correcting)return -1;
- return selected.lines.findIndex((line,index)=>index>fieldReceiptItem&&!line.receivingStoppedWaiting&&(line.remaining>0||line.issue));
-}
 function updateFieldReceiptActions(){
  if(!fieldReceiptEnabled()||!selected)return;
  const stage=$('entry').dataset.fieldReceiptScreen;
  if(stage!=='item'&&stage!=='items')return;
  const busy=saving||Boolean(pending)||Boolean(receiptPhotoReading)||Boolean(fieldReceiptRefresh);
- const next=$('fieldReceiptNext');
- next.hidden=stage!=='item'||nextFieldReceiptItem()<0;
- next.disabled=busy;
+ const previous=$('fieldReceiptPrevious'),next=$('fieldReceiptNext');
+ previous.disabled=busy||correcting||fieldReceiptItem===0;
+ next.disabled=busy||correcting||fieldReceiptItem>=selected.lines.length-1;
  $('fieldReceiptItemList').disabled=busy;
  const section=fieldReceiptItemSection();
  const saveItem=section?.querySelector('[data-field-receipt-save]');
@@ -260,7 +268,7 @@ function showFieldReceiptItems(){
  $('fieldReceiptItems').innerHTML=selected.lines.map((line,index)=>{
   const state=line.issue?'issue':line.receivingStoppedWaiting&&line.remaining>0?'stopped':line.remaining===0?'complete':'receive';
   const status=state==='issue'?'! Issue':state==='stopped'?'Closed balance':state==='complete'?'✓ Received':line.remaining+' CTN due';
-  return '<li><button type="button" data-field-item="'+index+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small></span><span class="field-item-status" data-state="'+state+'">'+esc(status)+'</span></button></li>';
+  return '<li><button type="button" data-field-item="'+index+'" data-state="'+state+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small></span><span class="field-item-status">'+esc(status)+'</span></button></li>';
  }).join('');
  setFieldReceiptScreen('items');
  $('entryBody').scrollTop=fieldReceiptListScroll;
@@ -508,7 +516,7 @@ function receiptHints(){
   const mobileDraft=fieldReceiptEnabled();
   section.querySelector('[data-waiting]').textContent=mobileDraft?line.remaining:previewWaiting;
   const rejectedLabel=section.querySelector('[data-rejected-label]'),rejectedInput=field('rejected');
-  const select=field('kind'),reason=field('reason'),blank=input.value.trim()==='',over=!blank&&accepted>(correcting?line.planned:line.remaining);const needsReason=!blank&&!over&&waiting>0;section.querySelector('.receipt-reason').hidden=!correcting&&!needsReason;select.hidden=correcting||!needsReason;select.required=!select.hidden;input.setAttribute('aria-invalid',String(over));receiptPhotoLocks(section);section.querySelector('[data-reason-label]').hidden=select.hidden;
+  const select=field('kind'),reason=field('reason'),blank=input.value.trim()==='',over=!blank&&accepted>(correcting?line.planned:line.remaining);const needsReason=!blank&&!over&&waiting>0;input.toggleAttribute('data-empty-quantity',blank&&!input.validity.badInput);section.querySelector('.receipt-reason').hidden=!correcting&&!needsReason;select.hidden=correcting||!needsReason;select.required=!select.hidden;input.setAttribute('aria-invalid',String(over));receiptPhotoLocks(section);section.querySelector('[data-reason-label]').hidden=select.hidden;
   const preview=section.querySelector('[data-field-receipt-preview]');
   const showPreview=mobileDraft&&!blank&&!over&&Number.isSafeInteger(accepted)&&accepted>=0&&(!correcting||accepted!==line.accepted);
   preview.hidden=!showPreview;
@@ -547,7 +555,16 @@ $('entryLines').addEventListener('click',event=>{
  const button=event.target.closest('[data-field-receipt-save]');
  if(button&&!button.disabled&&fieldReceiptEnabled())save(button.closest('[data-line]'));
 });
-$('entryLines').addEventListener('focusin',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]')||field.disabled||field.readOnly)return;if(!correcting&&field.dataset.field==='accepted'&&field.value==='0'){field.select();return;}field.dataset.beforeFocus=field.value;field.value='';});
+$('entryLines').addEventListener('focusin',event=>{
+ const field=event.target;
+ if(!field.matches('input[type="number"][data-field]')||field.disabled||field.readOnly)return;
+ if(!correcting&&field.dataset.field==='accepted'&&field.value==='0'){field.select();return;}
+ field.dataset.beforeFocus=field.value;field.value='';
+ if(fieldReceiptEnabled()&&field.dataset.field==='accepted'){
+  field.toggleAttribute('data-empty-quantity',true);
+  receiptPhotoLocks(field.closest('[data-line]'));
+ }
+});
 $('entryLines').addEventListener('focusout',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]'))return;if(field.value===''&&!field.validity.badInput&&Number(field.dataset.beforeFocus)>0)field.value=field.dataset.beforeFocus;delete field.dataset.beforeFocus;receiptHints();});
 $('entryLines').addEventListener('keydown',event=>{
       if((event.key==='ArrowUp'||event.key==='ArrowDown')&&event.target.matches('.receipt-quantities input[type="number"], .receipt-reject-entry input'))event.preventDefault();
@@ -608,13 +625,13 @@ $('fieldReceiptItems').onclick=event=>{
 };
 $('fieldReceiptReload').onclick=refreshFieldReceipt;
 $('fieldReceiptItemList').onclick=()=>{if(leaveFieldReceiptItem())showFieldReceiptItems();};
-$('fieldReceiptNext').onclick=()=>{
- if(!leaveFieldReceiptItem())return;
- const next=nextFieldReceiptItem();
- if(next>=0)selectFieldReceiptItem(next);
-};
+$('fieldReceiptPrevious').onclick=()=>{if(leaveFieldReceiptItem())selectFieldReceiptItem(fieldReceiptItem-1);};
+$('fieldReceiptNext').onclick=()=>{if(leaveFieldReceiptItem())selectFieldReceiptItem(fieldReceiptItem+1);};
 $('reviewReceiptSave').onclick=reopenReceipt;
-$('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=()=>save();$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});
+$('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=()=>save();$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{
+ if(view==='receiving')render();
+ if($('entry').open&&selected)receiptPhotoLocks();
+});
  $('receivingProgress').onclick=()=>{receivingFilter='progress';window.warehouseWorkroom?.resetFilter();render();};
  $('receivingComplete').onclick=()=>{receivingFilter='complete';window.warehouseWorkroom?.resetFilter();render();};$('customer').onchange=render;$('month').value=month(new Date());$('month').onchange=render;
 $('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receiptNeedsRefresh=false;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};
