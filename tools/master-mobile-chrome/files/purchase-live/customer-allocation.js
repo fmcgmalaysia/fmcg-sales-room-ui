@@ -20,6 +20,17 @@
    '<label><span><strong>'+esc(lot.number)+'</strong> · Expiry '+esc(lot.expiryDate)+' · '+quantity(lot.quantity)+' CTN available</span>'+
    '<input type="number" min="0" max="'+lot.quantity+'" step="1" inputmode="numeric" data-stock-lot="'+esc(lot.sourceId)+'" aria-label="Use cartons from batch '+esc(lot.number)+'" placeholder="0"></label>').join('')+'</fieldset>';
  }
+ function stockFields(quote,esc,quantity,canUseLegacy,canUseLots){
+  const lots=quote.availableLots||[];
+  const rows=lots.map(lot=>'<tr><td><strong>'+quantity(lot.quantity)+' CTN</strong><small>'+esc(lot.number)+' · Expiry '+esc(lot.expiryDate)+'</small></td>'+
+   '<td>'+(canUseLots?'<input type="number" min="0" max="'+lot.quantity+'" step="1" inputmode="numeric" data-stock-lot="'+esc(lot.sourceId)+
+   '" aria-label="Qty to use from batch '+esc(lot.number)+'">':'')+'</td></tr>');
+  if(quote.freeQuantity>0)rows.push('<tr><td><strong>'+quantity(quote.freeQuantity)+' CTN</strong><small class="stock-expiry-unknown">Expiry not recorded</small></td>'+
+   '<td>'+(canUseLegacy?'<label class="stock-legacy-choice"><input type="checkbox" id="selectLegacyStock"> Use '+quantity(quote.useFree)+' CTN</label>':'')+'</td></tr>');
+  if(!rows.length)rows.push('<tr><td><strong>0 CTN</strong></td><td></td></tr>');
+  return '<table class="stock-use-table"><thead><tr><th scope="col">Available Stock</th><th scope="col">Qty to Use</th></tr></thead><tbody>'+
+   rows.join('')+'</tbody></table>'+(canUseLegacy?'<p class="stock-expiry-instruction">Check expiry with Warehouse before using stock without a recorded expiry.</p>':'');
+ }
  function selectedLots(){
   return Array.from(document.querySelectorAll('#modal [data-stock-lot]')).filter(field=>field.value!=='')
    .map(field=>({sourceId:field.dataset.stockLot,quantity:field.valueAsNumber})).filter(row=>row.quantity!==0);
@@ -71,7 +82,6 @@
     const debts=context.loans.filter(loan=>loan.outstanding>0&&(loan.borrowerTaskId===taskId||loan.lenderTaskId===taskId));
     const early=quote.waiting>0&&!shortfallRemainderRevision?(fulfilNow?'<p>Use received stock now. Outstanding borrowed stock must be repaid.</p>':'<p>Waiting for '+quantity(quote.waiting)+' CTN to arrive <button class="btn" id="chooseEarlyAllocation">Use Stock Now</button></p>'):'';
     const debtActions=debts.map(loan=>'<p>'+loanDirection(loan,id=>name(context,id),esc,quantity)+'</p><p>'+loanActions(loan,esc)+'</p>').join('');
-    const summary=allocationSummary(row,quote,esc,quantity)+early+debtActions;
     if(borrowing){
      const options=(quote.borrowSources||[]).map((offer,index)=>'<option value="'+index+'">'+esc(name(context,offer.taskId))+
       (offer.number?' · '+esc(offer.number)+' · Expiry '+esc(offer.expiryDate):' · Source '+esc(offer.sourceId))+
@@ -83,24 +93,49 @@
       '" step="1" inputmode="numeric"></label>',options?'<button class="btn primary" id="confirmCustomerBorrow">Confirm Borrow</button>':'','task');
     }else{
      const receivable=debts.some(loan=>loan.lenderTaskId===taskId),canSave=!receivable&&quote.useFree>0;
-     if(!receivable&&quote.availableLots?.length&&quote.demand>quote.assigned){
-      const remaining=quote.demand-quote.assigned;
-      dialog('Use Stock',name(context,taskId),allocationSummary(row,{...quote,useFree:0},esc,quantity)+early+debtActions+
-       lotFields(quote.availableLots,esc,quantity)+'<div class="alloc-outcome"><span>Still short <strong id="lotRemaining">'+
-       quantity(remaining)+' CTN</strong></span>'+(quote.borrowSources?.length?'<button class="btn" id="chooseCustomerBorrow">Borrow</button>':'')+'</div>',
-       (canSave?'<button class="btn" id="confirmCustomerAllocation">Use '+quantity(quote.useFree)+' CTN without batch record</button>':'')+
-       '<button class="btn primary" id="confirmOpeningLots" disabled>Use selected stock</button>','task');
-      const confirm=document.querySelector('#confirmOpeningLots');
-      document.querySelector('.alloc-lots').addEventListener('input',()=>{
-       const lots=selectedLots(),total=lots.reduce((sum,lot)=>sum+lot.quantity,0);
-       try{api.quoteCustomerAllocation(context,{...input,stockLots:lots});confirm.disabled=false;}
-       catch{confirm.disabled=true;}
-       confirm.textContent=confirm.disabled?'Use selected stock':'Use '+quantity(total)+' CTN';
-       document.querySelector('#lotRemaining').textContent=quantity(confirm.disabled?remaining:remaining-total)+' CTN';
-      });
+     if(receivable){
+      dialog('Borrowed Stock',name(context,taskId),allocationSummary(row,quote,esc,quantity)+early+debtActions+
+       '<div class="alloc-outcome '+(quote.shortage>0?'has-gap':'covered')+'"><div><span>Still short</span><strong>'+quantity(quote.shortage)+' CTN</strong></div></div>'+
+       '<p>Use received replacement stock to repay, or return the original cartons before loading.</p>','','task');
       return;
      }
-     dialog(debts.length?'Borrowed Stock':'Use Stock',name(context,taskId),summary+'<div class="alloc-outcome '+(quote.shortage>0?'has-gap':'covered')+'"><div><span>Still short</span><strong>'+quantity(quote.shortage)+' CTN</strong></div>'+(quote.shortage>0&&!receivable?'<button class="btn alloc-borrow" id="chooseCustomerBorrow">Borrow</button>':'')+'</div>'+(receivable?'<p>Use received replacement stock to repay, or return the original cartons before loading.</p>':''),(canSave?'<button class="btn primary" id="confirmCustomerAllocation">Use '+quantity(quote.useFree)+' CTN</button>':''),'task');
+     const remaining=quote.demand-quote.assigned;
+     const canUseLots=remaining>0&&Boolean(quote.availableLots?.length);
+     const confirmId=canUseLots?'confirmOpeningLots':'confirmCustomerAllocation';
+     dialog(debts.length&&!canUseLots?'Borrowed Stock':'Use Stock',name(context,taskId),
+      '<section class="alloc-summary"><div class="alloc-product stock-use-product"><b>'+esc(row?.name||'')+'</b><span>'+esc(row?.packing||'')+'</span></div>'+
+      stockFields(quote,esc,quantity,canSave,canUseLots)+'</section>'+early+debtActions+
+      '<div class="alloc-outcome '+(remaining>0?'has-gap':'covered')+'"><div><span>Still to Arrange</span><strong id="lotRemaining" aria-live="polite">'+
+      quantity(remaining)+' CTN</strong></div>'+(remaining>0&&quote.borrowSources?.length?'<button class="btn alloc-borrow" id="chooseCustomerBorrow">Borrow</button>':'')+'</div>',
+      canSave||canUseLots?'<button class="btn primary" id="'+confirmId+'" disabled>Use selected stock</button>':'','task');
+     if(!canSave&&!canUseLots)return;
+     const confirm=document.querySelector('#'+confirmId),legacy=document.querySelector('#selectLegacyStock');
+     const fields=[...document.querySelectorAll('.stock-use-table [data-stock-lot]')];
+     const borrowButton=document.querySelector('#chooseCustomerBorrow');
+     const outcome=document.querySelector('#lotRemaining');
+     document.querySelector('.stock-use-table').addEventListener('input',()=>{
+      const useLegacy=Boolean(legacy?.checked),lots=selectedLots();
+      if(legacy)legacy.disabled=lots.length>0;
+      for(const field of fields)field.disabled=useLegacy;
+      let preview=useLegacy?quote:null;
+      let error='';
+      if(lots.length&&!useLegacy){
+       try{preview=api.quoteCustomerAllocation(context,{...input,stockLots:lots});}
+       catch(failure){error=failure.message;}
+      }
+      document.querySelector('#dialogError').textContent=error;
+      confirm.disabled=!preview;
+      confirm.textContent=preview?'Use '+quantity(preview.useFree)+' CTN':'Use selected stock';
+      const stillToArrange=preview?.shortage??remaining,footer=outcome.closest('.alloc-outcome');
+      outcome.textContent=quantity(stillToArrange)+' CTN';
+      footer.classList.toggle('has-gap',stillToArrange>0);
+      footer.classList.toggle('covered',stillToArrange===0);
+      if(borrowButton){
+       borrowButton.hidden=preview?.shortage===0;
+       borrowButton.disabled=useLegacy||lots.length>0;
+       borrowButton.title=borrowButton.disabled?'Confirm or clear the stock selection first.':'';
+      }
+     });
     }
    }catch(error){status(error.message,true);}
   }
@@ -162,7 +197,7 @@
     }
     else{
      input.borrow=control.id==='confirmCustomerBorrow';
-     if(control.id==='confirmOpeningLots')input.stockLots=selectedLots();
+     if(control.id==='confirmOpeningLots'&&!document.querySelector('#selectLegacyStock')?.checked)input.stockLots=selectedLots();
      if(input.borrow){
       const source=document.querySelector('#borrowLotSource');
       if(source){

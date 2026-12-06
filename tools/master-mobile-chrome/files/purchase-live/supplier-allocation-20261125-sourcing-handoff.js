@@ -87,7 +87,7 @@
         const quote=planner.quoteCustomerAllocation(context,{taskId:root.id,batchId:state.batchId||'WHOLE'});
         const quantity=quote.freeQuantity+(quote.availableLots||[]).reduce((sum,lot)=>sum+lot.quantity,0);
         return quantity>0&&quote.demand>quote.assigned?'<div class="supplier-stock-notice"><strong>Unallocated stock · '+quantity+' CTN</strong>'+
-          '<button type="button" class="btn" data-customer-allocate="'+esc(root.id)+'" data-allocation-batch="'+esc(state.batchId||'WHOLE')+'">Review Stock</button></div>':'';
+          '<button type="button" class="btn review-stock-btn" data-customer-allocate="'+esc(root.id)+'" data-allocation-batch="'+esc(state.batchId||'WHOLE')+'">Review Stock</button></div>':'';
       }catch{return '';}
     }
     function remainingRow(){
