@@ -7,11 +7,9 @@
   const localDay=value=>{if(!value||!Number.isFinite(Date.parse(value)))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));};
   const receivedDate=value=>{const day=localDay(value);return day?day.slice(8,10)+'-'+day.slice(5,7)+'-'+day.slice(2,4):'';};
   const sinceDetails=row=>{
-    const date=receivedDate(row.masterReceivedAt);
-    if(!date)return '';
+    if(!localDay(row.masterReceivedAt))return '';
     const actor=String(row.submittedByName??'').trim();
-    return '<small class="task-received-date" aria-label="Task received 收到任务日期 '+date+'">'+date+'</small>'+
-      (actor?'<small class="task-received-actor" title="Submitted by Sales 销售提交人">by '+escape(actor)+'</small>':'');
+    return actor?'<small class="task-received-actor" title="Submitted by Sales 销售提交人">by '+escape(actor)+'</small>':'';
   };
   const poLeadTime=(received,assigned)=>{const start=localDay(received),end=localDay(assigned);if(!start||!end||Date.parse(assigned)<Date.parse(received))return '';const days=(Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000;return days===0?'Same day':'In '+days+(days===1?' Day':' Days');};
   const extraBadge=n=>'<span class="extra-stock-badge" role="img" aria-label="Extra purchased 额外采购 '+n+' CTN" title="Purchased above customer demand 采购超过客户需求；不代表当前可用库存"><svg viewBox="0 0 50 22" aria-hidden="true"><path d="M4 1h34l11 10-11 10H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3Z"/><circle cx="40" cy="11" r="1.7"/><text x="5" y="14.5">EXTRA</text></svg><b>'+n+'</b></span>';
@@ -166,8 +164,8 @@
       return batches.map((batch,batchIndex)=>{
         const copy=[...cells],take=total=>Math.min(batch.quantity,Math.max(0,total-offset)),batchId=plan.id+'|'+batch.sequence,entitlement=row.batchEntitlements?.find(entry=>entry.id===batchId),planned=entitlement?(entitlement.sources||[]).reduce((sum,source)=>sum+source.quantity,0):take(sum.customerQty);
         copy[0]='<td>'+(inquiry&&batchIndex===0?inquiryCheck(row):'')+'</td>';copy[1]='<td class="row-number">'+String(index+1).padStart(3,'0')+'-'+batch.sequence+'</td>';
-        copy[2]='<td class="received-age">'+escape(age(row.masterReceivedAt))+sinceDetails(row)+(batchIndex?'<small><button class="split-origin-link" data-split-origin="'+escape(plan.id)+'" data-split-task="'+escape(row.id)+'">Split Row</button></small>':'')+'</td>';
-        copy[4]=copy[4].replace('</td>','<small class="split-batch-label">'+escape(batch.label)+'</small></td>');
+        const splitOrigin=batchIndex?'<small><button class="split-origin-link" data-split-origin="'+escape(plan.id)+'" data-split-task="'+escape(row.id)+'">Split Row</button></small>':'';
+        copy[4]=copy[4].replace('</td>','<small class="split-batch-label">'+escape(batch.label)+'</small>'+splitOrigin+'</td>');
         copy[5]='<td class="order-quantity"><span class="qty-pair">'+batch.quantity+' | '+(entitlement?Math.min(batch.quantity,coverage(row,batchId).covered):planned)+'</span></td>';
         const assignedHere=entitlement?group.filter(source=>entitlement.sources.some(item=>item.id===source.id&&item.quantity>0)):group.filter(assigned);
         copy[6]='<td class="supplier-cell"><button class="supplier-plan-link" data-plan-task="'+escape(row.id)+'" data-plan-batch="'+escape(batchId)+'" aria-label="Supplier plan '+escape(batch.label)+'" '+(row.archived?'disabled':'')+'>'+assignedHere.map(source=>person('complete',source)+escape(name(source.supplierId))).join(' ')+(coverage(row,batchId).remaining>0?person('pending'):'')+'</button></td>';
