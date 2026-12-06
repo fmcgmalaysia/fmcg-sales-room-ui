@@ -1,5 +1,5 @@
 import wixData from 'wix-data';
-import { createMasterQuoteProjection, presentMasterQuote } from 'backend/masterQuoteProjection.js';
+import { createMasterQuoteProjection, matchesPublishedCartonPrice, presentMasterQuote } from 'backend/masterQuoteProjection.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
 
 const readOptions = { suppressAuth: true, consistentRead: true };
@@ -30,6 +30,22 @@ async function one(query) {
   const { items } = await query.limit(2).find(readOptions);
   if (items.length > 1) throw Error('Duplicate quotation data requires review.');
   return items[0] ?? null;
+}
+
+export async function readBuyerSignInSample(customerIds) {
+  if (!customerIds.length) return null;
+  try {
+    const row = await one(wixData.query('BuyerLoginRegionPilot').eq('_id', 'buyer-login-region-pilot-20261205'));
+    if (!row || !customerIds.includes(row.customerId)) return null;
+    const at = row.loginAt instanceof Date ? row.loginAt.getTime() : Date.parse(row.loginAt);
+    if (!Number.isFinite(at) || !/^[A-Z]{2}$/.test(row.countryCode) ||
+        ['XX', 'ZZ'].includes(row.countryCode) || typeof row.timeZone !== 'string' || !row.timeZone) return null;
+    new Intl.DateTimeFormat('en', { timeZone: row.timeZone });
+    return { customerId: row.customerId, loginAt: new Date(at).toISOString(),
+      timeZone: row.timeZone, countryCode: row.countryCode };
+  } catch {
+    return null;
+  }
 }
 
 function payload(record) {
@@ -63,10 +79,18 @@ function selectionView(record, customerId, includeRemoved = false) {
 async function packSelections(selections) {
   const products = new Map();
   const ids = [...new Set(selections.map(row => row.productId).filter(Boolean))];
+  const batches = [];
   for (let index = 0; index < ids.length; index += 100) {
-    const batch = ids.slice(index, index + 100);
-    const { items } = await wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find(readOptions);
-    for (const item of items) products.set(item._id, item);
+    batches.push(ids.slice(index, index + 100));
+  }
+  const concurrentBatches = 3;
+  for (let index = 0; index < batches.length; index += concurrentBatches) {
+    const pages = await Promise.all(batches.slice(index, index + concurrentBatches).map(batch =>
+      wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find(readOptions)
+    ));
+    for (const { items } of pages) {
+      for (const item of items) products.set(item._id, item);
+    }
   }
   return selections.map(({ productId, fallbackEa, ...row }) => {
     const product = products.get(productId);
@@ -87,6 +111,44 @@ async function readContext(customerId, selectionId, includeRemoved = false) {
 }
 
 export async function readMasterWebQuotationData({ action, customerId, customerIds, selectionId }) {
+  if (action === 'dashboard-selections') {
+    const scope = new Set(customerIds);
+    const batch = [];
+    const selectedAt = new Map();
+    const [records, buyerSignIn] = await Promise.all([
+      rows(querySelection().hasSome('customerId', [...scope])),
+      readBuyerSignInSample([...scope])
+    ]);
+    for (const record of records) {
+      if (!scope.has(record.customerId) || record.removed) continue;
+      const selection = selectionView(record, record.customerId);
+      if (!selection) continue;
+      const data = payload(record);
+      const timestamp = Date.parse(data.selectedAt);
+      if (data.selectedByType === 'CUSTOMER_USER' && Number.isFinite(timestamp)) selectedAt.set(record._id, timestamp);
+      batch.push(selection);
+    }
+    const selections = await packSelections(batch);
+    return { selections: selections.map(({ id, customerId, barcode, ea, selectionEpoch }) => ({
+      id, customerId, barcode, ea, selectionEpoch, selectedAt: selectedAt.get(id) ?? null
+    })), ...(buyerSignIn ? { buyerSignIn } : {}) };
+  }
+  if (action === 'selection-counts') {
+    const ids = [...new Set(customerIds)];
+    const counts = new Map(ids.map(id => [id, 0]));
+    for (let index = 0; index < ids.length; index += 100) {
+      const group = new Set(ids.slice(index, index + 100));
+      const records = await rows(querySelection().hasSome('customerId', [...group]));
+      for (const record of records) {
+        if (!group.has(record.customerId) || record.removed) continue;
+        const data = payload(record);
+        if (data.customerId === record.customerId && !data.removed) {
+          counts.set(record.customerId, counts.get(record.customerId) + 1);
+        }
+      }
+    }
+    return { counts: [...counts].map(([customerId, selectionCount]) => ({ customerId, selectionCount })) };
+  }
   if (action === 'customers') {
     if (customerIds?.length === 0) return { customers: [] };
     const active = () => queryCustomer().eq('quotationMode', 'WEB').eq('webQuotationStatus', 'READY');
@@ -102,7 +164,7 @@ export async function readMasterWebQuotationData({ action, customerId, customerI
   if (action === 'customer') return { customer };
   if (action !== 'selections' || !customer) throw Error('Quotation data is unavailable.');
   const selections = (await rows(querySelection().eq('customerId', customerId))).map(row => selectionView(row, customerId)).filter(Boolean);
-  return { selections: await packSelections(selections) };
+  return { customer, selections: await packSelections(selections) };
 }
 
 export const acceptMasterWebQuotation = createMasterQuoteProjection({
@@ -138,7 +200,7 @@ export async function applyWebQuotations(customer, selections) {
     const base = { ...row, quoteActive: false, quoteStatus: row.removed ? 'REMOVED' : 'RFQ',
       vipPriceEa: 0, vipPriceCtn: 0, vipPrice: 0, quotePerPc: 0, quotePerCtn: 0, vipCurrency: '', quoteEffectiveAt: '' };
     const ea = row.catalogueEa ?? row.ea;
-    if (!quote?.enabled || currency !== quote.currency || Number((quote.priceEa * ea).toFixed(6)) !== quote.priceCtn) return base;
+    if (!quote?.enabled || currency !== quote.currency || !matchesPublishedCartonPrice(quote, ea)) return base;
     const result = presentMasterQuote({ ...base, selectionEpoch: selectionEpoch(row) }, quote);
     if (!result.quoteActive) return base;
     const { selectionEpoch: _epoch, ...released } = result;

@@ -13,7 +13,7 @@ import { reserveWebQuotationCustomer, reserveWebQuotationPrimaryUser, reserveLin
 import { companyUserEmail, findCompanyLogin, linkedAccessId, saveLinkedCompanyUser } from 'backend/buyerCompanyAccess.js';
 import { hasApprovedBuyerMember } from 'backend/buyerMemberProvisioning.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
-import { applyWebQuotations } from 'backend/masterWebQuotationData.js';
+import { applyWebQuotations, readBuyerSignInSample } from 'backend/masterWebQuotationData.js';
 
 
 const STAFF_COLLECTION = 'StaffMaster';
@@ -180,6 +180,21 @@ export const createSalesRoomCustomer = webMethod(
   }
 );
 
+async function readSalesMemberLogins() {
+  try {
+    let page = await wixData.query('Members/FullData').limit(100).find({ suppressAuth: true });
+    const items = [...page.items];
+    while (page.hasNext()) {
+      page = await page.next();
+      items.push(...page.items);
+    }
+    return { items };
+  } catch (error) {
+    console.warn('Sales Room member sign-ins unavailable', error?.code);
+    return { items: [] };
+  }
+}
+
 async function loadSalesRoomCustomers() {
     const staff = await requireAuthorizedStaffContext();
     let query = wixData.query(CUSTOMER_COLLECTION).limit(1000);
@@ -193,7 +208,7 @@ async function loadSalesRoomCustomers() {
     const [customerResult, userResult, memberResult] = await Promise.all([
       query.find({ suppressAuth: true, consistentRead: true }),
       wixData.query(CUSTOMER_USER_COLLECTION).limit(1000).find({ suppressAuth: true }),
-      wixData.query('Members/FullData').limit(1000).find({ suppressAuth: true }).catch(() => ({ items: [] }))
+      readSalesMemberLogins()
     ]);
     const customerIds = new Set(
       customerResult.items.map((item) => normalize(item.customerId))
@@ -297,12 +312,19 @@ async function readWebQuoteCounters(customers, listRows) {
   const activeRows = activeCustomers.flatMap(customer => webRows.get(customer.customerId));
   const productIds = [...new Set(activeRows.map(row => normalize(row.data.productId)).filter(Boolean))];
   const products = new Map();
-  try {
-    for (let index = 0; index < productIds.length; index += 100) {
-      const batch = productIds.slice(index, index + 100);
-      const page = await wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find({ suppressAuth:true, consistentRead:true });
-      for (const item of page.items) products.set(item._id, item);
+  async function readProducts(field, values, accept) {
+    for (let index = 0; index < values.length; index += 100) {
+      const batch = values.slice(index, index + 100);
+      let page = await wixData.query('FMCGMALAYSIA').hasSome(field, batch).limit(100).find({ suppressAuth:true, consistentRead:true });
+      for (const item of page.items) accept(item);
+      while (page.hasNext()) {
+        page = await page.next();
+        for (const item of page.items) accept(item);
+      }
     }
+  }
+  try {
+    await readProducts('_id', productIds, item => products.set(normalize(item._id), item));
   } catch (error) {
     console.warn('Sales Room web quotation counters could not read product packing', error);
     for (const customer of activeCustomers) result.set(customer.customerId, null);
@@ -311,10 +333,38 @@ async function readWebQuoteCounters(customers, listRows) {
   await Promise.all(activeCustomers.map(async (customer) => {
     const rows = webRows.get(customer.customerId);
     try {
-      const selections = rows.map(({ record, data }) => {
+      // Follow Buyer Room: current ID, saved barcode, then the saved selection.
+      const byBarcode = new Map();
+      const unresolved = new Set();
+      for (const { data } of rows) {
         const product = products.get(normalize(data.productId));
-        const barcode = normalize(data.barcode || data.unitBarcode);
-        if (!product || normalize(product.barcode) !== barcode) throw Error('Product packing requires reconciliation.');
+        const barcode = normalize(product?.barcode);
+        if (barcode) byBarcode.set(barcode, product);
+        if (!product) {
+          const storedBarcode = normalize(data.barcode || data.unitBarcode);
+          if (storedBarcode) unresolved.add(storedBarcode);
+        }
+      }
+      const missing = [...unresolved].filter(barcode => !byBarcode.has(barcode));
+      await readProducts('barcode', missing, item => {
+        const barcode = normalize(item.barcode);
+        if (!byBarcode.has(barcode)) byBarcode.set(barcode, item);
+      });
+      const numericFallbacks = missing.filter(barcode => !byBarcode.has(barcode) && /^\d+$/.test(barcode) && Number.isSafeInteger(Number(barcode)));
+      const numericProducts = new Map();
+      const numericBarcodes = [...new Set(numericFallbacks.map(Number))];
+      await readProducts('barcode', numericBarcodes, item => {
+        const barcode = Number(item.barcode);
+        if (!numericProducts.has(barcode)) numericProducts.set(barcode, item);
+      });
+      for (const barcode of numericFallbacks) {
+        const product = numericProducts.get(Number(barcode));
+        if (product) byBarcode.set(barcode, product);
+      }
+      const selections = rows.map(({ record, data }) => {
+        const storedBarcode = normalize(data.barcode || data.unitBarcode);
+        const product = products.get(normalize(data.productId)) || byBarcode.get(storedBarcode) || {};
+        const barcode = storedBarcode || normalize(product.barcode);
         // Match Buyer Room packing when Catalogue still uses the legacy price field.
         const hasCatalogueEa = product.ea != null && String(product.ea).trim() !== '';
         return { ...data, id:record._id, barcode, ea:money(data.ea || product.ea || product.price),
@@ -334,17 +384,36 @@ async function readWebQuoteCounters(customers, listRows) {
   return { counts: result, selections: webRows };
 }
 
+function buyerSelectionDays(customers, listRows, now = Date.now()) {
+  const days = new Map(customers.map(customer => [customer.customerId, new Map()]));
+  const cutoff = now - 30 * 86400000;
+  for (const { data } of listRows) {
+    const customerDays = days.get(data.customerId);
+    const at = Date.parse(data.selectedAt);
+    if (!customerDays || data.selectedByType !== 'CUSTOMER_USER' || !data.selectedById ||
+        !Number.isFinite(at) || at < cutoff || at > now) continue;
+    const day = new Date(at + 8 * 3600000).toISOString().slice(0, 10);
+    const bucket = customerDays.get(day) || { count: 0, latest: 0 };
+    bucket.count += 1;
+    bucket.latest = Math.max(bucket.latest, at);
+    customerDays.set(day, bucket);
+  }
+  return days;
+}
+
 export const getSalesRoomCustomersOperational = webMethod(
   Permissions.SiteMember,
   async () => {
     const base = await loadSalesRoomCustomers();
-    const [listRows, orderRows, lineRows] = await Promise.all([
+    const visibleCustomers = base.customers || [];
+    const [listRows, orderRows, lineRows, buyerSignIn] = await Promise.all([
       readAllPayloadRows(BUYER_LIST_COLLECTION),
       readAllPayloadRows(BUYER_ORDER_COLLECTION),
-      readAllPayloadRows(BUYER_LINE_COLLECTION)
+      readAllPayloadRows(BUYER_LINE_COLLECTION),
+      readBuyerSignInSample(visibleCustomers.map(customer => customer.customerId))
     ]);
 
-    const visibleCustomers = base.customers || [];
+    const selectionDays = buyerSelectionDays(visibleCustomers, listRows);
     const { counts: webCounts, selections } = await readWebQuoteCounters(visibleCustomers, listRows);
     const incomingStatuses = new Set(['CONFIRMED', 'PROCESSING', 'PROFORMA REQUESTED']);
     const incomingOrders = orderRows.filter((row) => incomingStatuses.has(upper(row.data.status)) && !row.data.receiptOnly);
@@ -372,12 +441,14 @@ export const getSalesRoomCustomersOperational = webMethod(
       const incoming = incomingByCustomer.get(customer.customerId) || { count: 0, incomingOrderReceivedAt: '' };
       return {
         ...customer,
+        ...(buyerSignIn?.customerId === customer.customerId ? { buyerSignIn } : {}),
         quotedItemCount: quote?.quoted ?? null,
         awaitingQuoteItemCount: quote?.awaiting ?? null,
         rfqItemCount: quote?.rfq ?? null,
         quoteWorkStatusAvailable: Boolean(quote),
         pendingQuoteCount: quote?.awaiting ?? null,
         selectedItemCount: selections.get(customer.customerId)?.length ?? 0,
+        buyerSelectionDays: Array.from(selectionDays.get(customer.customerId).values()),
         pendingQuoteReceivedAt: quote?.pendingQuoteReceivedAt || '',
         lastQuoteSyncedAt: quote?.lastQuoteSyncedAt || '',
         confirmedOrderCount: incoming.count,

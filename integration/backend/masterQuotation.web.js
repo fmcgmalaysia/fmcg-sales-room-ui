@@ -1,24 +1,28 @@
 import { webMethod, Permissions } from 'wix-web-module';
 import wixData from 'wix-data';
+import { auth } from '@wix/essentials';
+import { items } from '@wix/data';
 import { getSecret } from 'wix-secrets-backend';
 import { readManagedStaffIdentity } from 'backend/staffManagementAccess.js';
-import { projectFmcgStaffScope } from 'backend/staffManagementPolicy.js';
 import { createMasterQuoteSender, createMasterQuotationReader } from 'backend/masterQuoteTransport.js';
 import { createMasterQuotationActions } from 'backend/masterQuotationAccess.js';
 import { createMasterQuotationService } from 'backend/masterQuotationService.js';
 import { createMasterQuotationWixStore } from 'backend/masterQuotationWixStore.js';
+import { createMasterQuotationCurrentDraftStore } from 'backend/masterQuotationCurrentDraftStore.js';
 import { captureQuotationCosts, readQuotationCosts, readQuotationCostResult } from 'backend/pointbaseCostClient.js';
 import { readCurrentAdminFx } from 'backend/adminFxClient.js';
 import { createLastInvoicedPrices } from 'backend/masterQuotationLastSale.js';
+import { createLastPurchaseCosts } from 'backend/masterQuotationLastPurchase.js';
 
 const source = 'https://www.fmcgmalaysia.com/_functions/';
 const getQuotationSecret = () => getSecret('MASTER_WEB_QUOTATION_SHARED_SECRET');
 const read = createMasterQuotationReader({ endpoint: source + 'masterWebQuotationRead', getSecret: getQuotationSecret });
 const deliver = createMasterQuoteSender({ endpoint: source + 'masterWebQuotation', getSecret: getQuotationSecret });
 const revisions = createMasterQuotationWixStore(wixData, 'MasterQuotationRevisions');
+const currentDrafts = createMasterQuotationCurrentDraftStore(wixData, auth.elevate(items.patch));
 
 const quotation = createMasterQuotationService({
-  revisions, deliver,
+  revisions, currentDrafts, deliver,
   readSelections: async customerId => (await read({ action: 'selections', customerId })).selections,
   readSelection: async (customerId, selectionId) => (await read({ action: 'selection', customerId, selectionId })).selection,
   readCosts: captureQuotationCosts, readCurrentCosts: readQuotationCosts, readCostResult: readQuotationCostResult,
@@ -32,13 +36,50 @@ const operate = createMasterQuotationActions({
     // Customer service grants are independent of internal quotation permission.
     return (await read({ action: 'customers', customerIds: null })).customers;
   },
-  async readCustomer(customerId, action) {
-    const { customer } = await read({ action: 'customer', customerId });
-    if (!customer) return null;
-    if (action === 'cost' || action === 'cost-status') return customer;
-    const [{ rateToMyr }] = await readCurrentAdminFx([customer.preferredCurrency]);
-    return { ...customer, rateToMyr };
+  async readCustomer(customerId) {
+    return (await read({ action: 'customer', customerId })).customer;
   },
+  async readQuoteContext(customerId) {
+    try { return await read({ action: 'selections', customerId }); }
+    catch { return null; }
+  },
+  async readRate(customer) {
+    const [{ rateToMyr }] = await readCurrentAdminFx([customer.preferredCurrency]);
+    return rateToMyr;
+  },
+  async readSelectionCounts(ids) {
+    const counts = [];
+    for (let index = 0; index < ids.length; index += 1000) {
+      const result = await read({ action: 'selection-counts', customerIds: ids.slice(index, index + 1000) });
+      counts.push(...result.counts);
+    }
+    return counts;
+  },
+  async readDashboard(customers, asOf, checkRisk = false) {
+    const ids = [...new Set(customers.map(customer => customer.customerId))];
+    if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
+    const selections = [];
+    let buyerSignIn = null;
+    const currencies = [...new Set(customers.map(customer => customer.preferredCurrency))];
+    const exchangeRates = checkRisk ? readCurrentAdminFx(currencies).catch(() => []) : [];
+    for (let offset = 0; offset < ids.length; offset += 16) {
+      const batches = [ids.slice(offset, offset + 8), ids.slice(offset + 8, offset + 16)].filter(batch => batch.length);
+      const results = await Promise.all(batches.map(customerIds => read({ action: 'dashboard-selections', customerIds })));
+      for (const [index, result] of results.entries()) {
+        if (!Array.isArray(result.selections)) throw Error('Quotation selections could not be confirmed.');
+        selections.push(...result.selections);
+        if (!checkRisk && batches[index].includes(result.buyerSignIn?.customerId)) buyerSignIn = result.buyerSignIn;
+      }
+    }
+    const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
+    const summaries = await quotation.dashboard(customers, selections, rates, asOf, { checkRisk });
+    if (!buyerSignIn) return summaries;
+    const { loginAt, timeZone, countryCode } = buyerSignIn;
+    return summaries.map(row => row.customerId === buyerSignIn.customerId
+      ? { ...row, buyerSignIn: { loginAt, timeZone, countryCode } }
+      : row);
+  },
+  readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation
 });
 
