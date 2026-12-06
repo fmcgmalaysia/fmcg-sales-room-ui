@@ -1,5 +1,5 @@
 {
-  "version": "20261206-selection-mobile-tools-v2",
+  "version": "20261206-selection-limit-disclosure-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -61,7 +61,7 @@
     "buyer-room-20261123-waiting-campaign.html": "42b53b49ad361dc3517f0bec957de6a6b01a4c6572473cb32d72d08a384bd458",
     "buyer-room-20261124-company-switch.html": "f4b353f4d3211905d509da990721dcfbfeca0b62b2d7c8c4f3a39edd4b63731b",
     "buyer-room-20261124-selection-toolbar.html": "8881388e404a6d0b1f0c6cc2d69506b22ea24570318ab8e0c9becf4c54a0c92a",
-    "buyer-room-20261125-company-entry.html": "8cbdbf2260c401a7b0e60fd1c84ca77ddc0a404731f50f0289040846c323c83a",
+    "buyer-room-20261125-company-entry.html": "a7f19c60091e5ef0503f2cf067b2c572a1fe6a75bbdc5a3d58f519fd169fc3d1",
     "buyer-room-20261125-company-navigation.html": "26ebb94a3b5aa3095e781fea7d5a529836e425d3120f94620e235aab71c654d2",
     "buyer-room-20261125-order-recovery.html": "d110ac8d98823246c64794fa226aee0799eaf97cdbc1b53a72244e9b28597933",
     "buyer-room-20261126-protected-images.html": "65cf8079bd7228ed7073c41f5a8cb6f18c620aebe43692993eef627fa95de58f",
@@ -189,6 +189,6 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "buyer-room-20261125-company-entry.html": "a7f19c60091e5ef0503f2cf067b2c572a1fe6a75bbdc5a3d58f519fd169fc3d1"
+    "buyer-room-20261125-company-entry.html": "27427f4a34c0fb905f33fec2d7a0e1c4f6ee430380c8e6ec5d5492bcb9eb8d13"
   }
 }

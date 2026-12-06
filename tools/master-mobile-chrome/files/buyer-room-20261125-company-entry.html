@@ -7,6 +7,7 @@
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
 <meta name="buyer-mobile-order-build" content="20261201-selection-scroll-tools-v1">
 <meta name="buyer-selection-search-build" content="20261206-selection-search-arrows-v2">
+<meta name="buyer-selection-limit-build" content="20261206-selection-limit-disclosure-v1">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -1177,10 +1178,12 @@ discardCompanyQuantities.setAttribute('aria-labelledby', 'discardCompanyQuantiti
 discardCompanyQuantities.innerHTML = '<h2 id="discardCompanyQuantitiesTitle">Unsaved quantities</h2><p>Stay to save your changes, or discard the unsaved changes and switch companies.</p><div class="buyer-company-choices"><button type="button" data-keep-quantities>Stay and edit quantities</button><button type="button" data-discard-quantities>Discard and switch</button></div>';
 document.body.append(discardCompanyQuantities);
 const companyDialogs=[...document.querySelectorAll('dialog.buyer-company-dialog')];
+const selectionLimitDisclosure=$('limitInfo');
 const companyDialogObserver=new MutationObserver(() => {
-  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:companyDialogs.some(dialog=>dialog.open)});
+  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:!selectionLimitDisclosure.hidden||companyDialogs.some(dialog=>dialog.open)});
 });
 for(const dialog of companyDialogs)companyDialogObserver.observe(dialog,{attributeFilter:['open']});
+companyDialogObserver.observe(selectionLimitDisclosure,{attributeFilter:['hidden']});
 
 document.addEventListener('buyer-company-switch-request', event => {
   if (!quantityEditsBlocked()) return;
@@ -1750,7 +1753,11 @@ window.addEventListener('scroll',()=>{
   }
   selectionScrollPosition=position;
 },{passive:true});
-function setLimitInfo(open){$('limitInfo').hidden=!open;$('limitInfoButton').setAttribute('aria-expanded',String(open))}
+function setLimitInfo(open){
+  if(selectionLimitDisclosure.hidden===!open)return;
+  selectionLimitDisclosure.hidden=!open;
+  $('limitInfoButton').setAttribute('aria-expanded',String(open));
+}
 $('limitInfoButton').onclick=event=>{event.stopPropagation();setLimitInfo($('limitInfo').hidden)};
 $('accountAddUser').onclick=()=>{const form=$('accountUserForm'),opening=form.hidden;form.hidden=!opening;$('accountAddUser').setAttribute('aria-expanded',String(opening));$('accountUserFormStatus').textContent='';if(opening)$('accountNewUserName').focus()};$('accountCancelUser').onclick=()=>{$('accountUserForm').reset();$('accountUserForm').hidden=true;$('accountAddUser').setAttribute('aria-expanded','false');$('accountUserFormStatus').textContent=''};$('accountUserForm').onsubmit=e=>{e.preventDefault();const button=$('accountSaveUser'),status=$('accountUserFormStatus');button.disabled=true;status.className='account-form-status';status.textContent='Submitting request…';post('BUYER_ROOM_USER_REQUEST',{requestId:crypto.randomUUID(),payload:{name:$('accountNewUserName').value.trim(),email:$('accountNewUserEmail').value.trim(),mobile:$('accountNewUserMobile').value.trim()}})};
 function openAccountNotification(notification){showView('account');const row=document.querySelector(`[data-account-user="${CSS.escape(String(notification.targetUserId||''))}"]`);if(row){row.classList.add('account-row-focus');row.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>row.classList.remove('account-row-focus'),2500)}post('BUYER_ROOM_NOTIFICATIONS_READ',{eventIds:[notification.eventId]});notification.read=true;updateNotificationBadge();$('quoteNotifications').hidden=true;$('quoteBell').setAttribute('aria-expanded','false')}
