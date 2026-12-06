@@ -24,7 +24,7 @@ async function staffContext(company,action='VIEW'){return getManagedDepartmentCo
 async function readWarehouseData(company,staff,includePreparation=true){
   const names=PURCHASE_COLLECTIONS[company];if(!names)throw Error('Select NCT or GHR.');
   const [orders,tasks,activity,suppliers,records]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers'),store.all('PurchaseOrders')]);
-  const workspace=projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff});
+  const workspace=projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
   const cbmEvidence=includePreparation?indexWarehouseCbm(activity):null;
   const receiptHistoryReview=[];
   const projected=projectWarehouseOrders({company,purchaseOrders:projectPurchaseOrders({company,workspace,records}),tasks:workspace.tasks,activity,receiptHistoryReview});
@@ -52,7 +52,7 @@ export const attachWarehouseReceiptPhoto=webMethod(Permissions.SiteMember,async(
 const savePreparation=createPreparationOperations({store,names:PURCHASE_COLLECTIONS,readContext:async(company,staff)=>{
  const names=PURCHASE_COLLECTIONS[company];if(!names)throw Error('Select NCT or GHR.');
  const [orders,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);
- return {...projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff}),activity};
+ return {...projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined}),activity};
 },documentService:requestPurchaseDocument});
 export const saveWarehousePreparation=webMethod(Permissions.SiteMember,async(company,requestId,input)=>{
  const staff=await staffContext(company,'EDIT');

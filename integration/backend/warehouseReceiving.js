@@ -97,7 +97,7 @@ export function createWarehouseOperations({store,names,readOrders,documentServic
     const photoLines=input.lines.filter(line=>line?.photo!==undefined);
     const verified=photoLines.length?validatePackingPhotos(photoLines.map(line=>line.photo)):[];
     if(verified.length&&(input.action!=='RECEIVE'||typeof documentService!=='function'))throw Error('Warehouse photos are only available for new receipts.');
-    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{warehouse:input},prepare:async()=>{
+    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{warehouse:input},recoverCompleted:undefined,prepare:async()=>{
       const po=(await readOrders(company,staff)).find(row=>row.id===input.id);
       requireConfirmedProcurement(po);
       if(!po||po.version!==input.version)throw Error('Purchase order or receipts changed. Refresh before saving; your input is retained.');
@@ -161,7 +161,7 @@ export function createWarehouseOperations({store,names,readOrders,documentServic
     const {sha256,mimeType,size}=verified,collection=names[company].activity;
     const attachmentId=operationId(company,receiptId,taskId,RECEIPT_PHOTO_ACTION);
     const outcome=photo=>({ok:true,company,requestId,poId:id,receiptId,taskId,photo:{fileId:photo.fileId,name:photo.name},alreadyAttached:photo.sha256!==sha256});
-    return journal({collection,scope:company+'/WAREHOUSE_RECEIPT_PHOTO/'+attachmentId,entityId:id,requestId,staff,input:{id,receiptId,taskId,sha256,mimeType,size},prepare:async()=>{
+    return journal({collection,scope:company+'/WAREHOUSE_RECEIPT_PHOTO/'+attachmentId,entityId:id,requestId,staff,input:{id,receiptId,taskId,sha256,mimeType,size},recoverCompleted:undefined,prepare:async()=>{
       const receipt=await store.read(collection,receiptId);
       const line=receipt?.details?.lines?.find(row=>row.taskId===taskId);
       if(receipt?.action!==RECEIPT_ACTION||receipt.result!=='SAVED'||receipt.title!==receiptId||receipt.description!==id||receipt.details?.company!==company||!line||line.kind==='CORRECTION')throw Error('Warehouse saved receipt or product line could not be confirmed.');
