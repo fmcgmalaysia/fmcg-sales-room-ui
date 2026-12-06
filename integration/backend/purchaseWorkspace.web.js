@@ -28,10 +28,30 @@ async function purchaseActivity(collection) {
 }
 function applyInitialPurchaseOrder(workspace, activity) {
   const groups = new Map();
+  // A historical backfill is separate from the immutable intake receipt.
+  const backfills = new Map();
   for (const event of activity) {
-    const saved = event.details?.purchaseIntakeOrder;
-    if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED' ||
-        !Array.isArray(saved?.taskIds) || !Number.isFinite(Date.parse(saved.submittedAt))) continue;
+    const receiptId = event.details?.receiptId;
+    if (event.action === 'PURCHASE_INTAKE_ORDER_BACKFILLED' && event.result === 'SAVED' &&
+        event.company === workspace.company && receiptId) {
+      backfills.set(receiptId, backfills.has(receiptId) ? null : event);
+    }
+  }
+  for (const event of activity) {
+    if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED') continue;
+    let saved = event.details?.purchaseIntakeOrder;
+    if (!saved) {
+      const backfill = backfills.get(event._id);
+      const original = event.details?.taskIds;
+      const candidate = backfill?.details?.purchaseIntakeOrder;
+      if (backfill?.description === event.description &&
+          Array.isArray(original) && Array.isArray(candidate?.taskIds) &&
+          candidate.taskIds.length === original.length) {
+        const orderedIds = new Set(candidate.taskIds);
+        if (orderedIds.size === original.length && original.every(id => orderedIds.has(id))) saved = candidate;
+      }
+    }
+    if (!Array.isArray(saved?.taskIds) || !Number.isFinite(Date.parse(saved.submittedAt))) continue;
     groups.set(event.description, { ...saved, rows: new Map() });
   }
   if (!groups.size) return workspace;
