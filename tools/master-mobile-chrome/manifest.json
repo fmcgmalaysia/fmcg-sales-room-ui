@@ -1,14 +1,14 @@
 {
-  "version": "20261206-master-back-to-top-purchase-v1",
+  "version": "20261206-purchase-since-relative-v1",
   "baseline": {
-    "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
+    "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
     "account-menu/buyer-room-account.js": "632ca8b16153ece955c85ce45b81ba5787f8d15efa686c6fd13d96be9d42e1c4",
     "account-menu/catalogue-header-account.js": "516d926a617a156d4ef7a7956dd140a73b23cd6b9391c93d8c6a39b7790f551d",
     "account-menu/catalogue-workspace-account.js": "a42ddd833fd7e9df9d7a771d1922be0dcc89f2dfaedbe2776fa076c41e234538",
     "account-menu/frame-logout.js": "94416635badfeea2ef008a0ff0fd9330246a373f71643bea72b5fa17ca570a42",
     "account-menu/sales-room-account.js": "a0c17764e59f76dfeab2f91e9459ad6393f5eecd64ff9df79a92451b95349794",
-    "account-menu/workroom-account.js": "b9e7c161bfa3eee44f1e4e3edf1ed26c3d8ce9911736175a40f09d99c37d8bda",
+    "account-menu/workroom-account.js": "f5582774305d5f79988e95c4fe822a6b9fab80043c7976591ea152416ba3c0b9",
     "account-room/app.js": "1091f55ac89b37d70f4acf8d35e5426218b94fd54535e14f4f0bd258709e1790",
     "account-room/customer-debtors.js": "e78e3df339f5a19048416f3e0e42c35106f48292c91d37bd875ac51032e4d25c",
     "account-room/finance-overview.css": "07ba5702ed0e17ae335d7a40bb08f92e755bfa401c9b46928baa71d2f23c90f5",
@@ -130,7 +130,7 @@
     "purchase-live/dashboard.js": "7f58f63a3732eccc123c23781a2bbc2a7d1b5f72138d1e11e4255a72c49a375b",
     "purchase-live/display-rows.js": "cab2648b5bf0aa9272fc7c3aa6d37a565c7a8518dc52a6c109e3c03fd3bb49be",
     "purchase-live/header.css": "22482d3cd3bc7a1a5310f54dce0213aec6ac517b7a4fddc0a204f1ab15d46fb8",
-    "purchase-live/index-20261124-split-surplus.html": "74c25a67792a1caa2427d56bc9e0896d2ee671f7767d3c3f7866818ca40dd7d1",
+    "purchase-live/index-20261124-split-surplus.html": "3989cff6ea8d1f4f80c30a3b5070a98a9639891179c974690900db810077e526",
     "purchase-live/index.html": "40d8475f0f24d9ddd4b87441328a7c55a20b5473f17b8a5d316b6a21e42f942b",
     "purchase-live/purchase-dialog-standard.css": "aa1a310f7c2aff67271e7318f63878fb55f6d2e71ea994498f04c162461523f7",
     "purchase-live/purchase-typography-20261125.css": "25725192d3fa4490c6437210799d7f833351a50be1122e3c476d5e2f1958cc8d",
@@ -145,7 +145,7 @@
     "purchase-live/supplier-allocation.js": "17d083e031078a5cec7f2ab0862fe07600885592cf9ca791f7f7c8b3c9661773",
     "purchase-live/task-chat-purchase-english-20261129.js": "fa08311c674ed0f6e463221014b7ab0dc6082ea875f74b3e1bef192f85613aaf",
     "purchase-live/task-grid.css": "88cc78864b72980723d2820f6f86e771884b0c550b093febd9c8231dc2064041",
-    "purchase-live/task-grid.js": "cbd50ea9b07a8a6987c34fee69595776acd7b689f258cb506afc6f0c4dca9a58",
+    "purchase-live/task-grid.js": "66ca3055ed757be5e646e5fc5be162bdcc83a210f44eafa7a0e98b88b797855d",
     "purchase-live/task-info-20261124-receipt-compact-v1.js": "d8d203e6feaf01900891133d48ebb55bfab21361bd0750d9db42a827079e6de9",
     "purchase-live/task-info.js": "3dfb1aa3b2251935e2f1aa8022e8df68c4ff152ec2b094bc2ff6883a47a7e185",
     "purchase-live/task-signals-purchase-english-20261129.js": "2db26291b890f1addd7abcf364c1e6c9ab5370217c9e892288bf6f390f0d55ab",
@@ -185,13 +185,11 @@
     "warehouse-room/warehouse-title-menu.js": "5f878aef2540e0bda8e3d7302fdb2d59354e00909eef9cc426e621ef686ce5dc",
     "warehouse-room/workroom.css": "56768dbdafafe6a7116eb53416177648345416390a6b63d75207363a57b3e3f8",
     "warehouse-room/workroom.js": "3d2b6741f41e772244d618942f969354993d6568c8b314f3201481744fb0d3ba",
-    "warehouse-room/opening-stock-lots.js": "a7db88c7a3dd5e5d27fe0e3c7d6dde050a4ac8941022e983210a8f7c366fd70c"
+    "warehouse-room/opening-stock-lots.js": "a7db88c7a3dd5e5d27fe0e3c7d6dde050a4ac8941022e983210a8f7c366fd70c",
+    "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "purchase-live/index-20261124-split-surplus.html": "3989cff6ea8d1f4f80c30a3b5070a98a9639891179c974690900db810077e526",
-    "purchase-live/task-grid.js": "66ca3055ed757be5e646e5fc5be162bdcc83a210f44eafa7a0e98b88b797855d",
-    "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
-    "account-menu/workroom-account.js": "f5582774305d5f79988e95c4fe822a6b9fab80043c7976591ea152416ba3c0b9",
-    "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
+    "purchase-live/app-20261125-dashboard-handle.js": "322d2bebf1f82a40a276b1bebab2710bec1dfcd1590ba98814a7a2025c3e3574",
+    "purchase-live/index-20261124-split-surplus.html": "1cfeae3d9c364266768a51897866084bd0144dd936e378c9c55d2899626e3e61"
   }
 }

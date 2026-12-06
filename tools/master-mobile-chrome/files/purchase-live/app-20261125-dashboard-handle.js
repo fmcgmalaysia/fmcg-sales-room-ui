@@ -276,7 +276,14 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
   const num = (value, places = 2) => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-MY', { minimumFractionDigits: places, maximumFractionDigits: places }) : '—';
   const time = value => value ? new Date(value).toLocaleString('en-MY', { timeZone:'Asia/Kuala_Lumpur', hour12:false }) : '—';
   const shortTime = value => { if(!value)return '—';const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(value)).map(part=>[part.type,part.value]));return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}`; };
-  const receivedAge = value => { if(!value||!Number.isFinite(new Date(value).getTime()))return '—';const day=date=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(date)),days=Math.round((Date.parse(day(Date.now()))-Date.parse(day(value)))/86400000);return days===0?'Today':days===1?'Yesterday':days>1?days+' Days ago':day(value); };
+  const receivedAge = value => {
+    if(!value||!Number.isFinite(new Date(value).getTime()))return '—';
+    const day=date=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(date));
+    const days=Math.round((Date.parse(day(Date.now()))-Date.parse(day(value)))/86400000);
+    if(!Number.isFinite(days))return '—';
+    if(days<0)return days===-1?'In 1 Day':'In '+(-days)+' Days';
+    return days===0?'Today':days===1?'Yesterday':days+' Days ago';
+  };
   const qtyDigits = value => typeof value==='number'&&Number.isFinite(value)?String(value):'—';
   const bubble = (value, risk = false) => value ? `<b class="${risk ? 'task-total pd-danger-count' : 'task-total'}">${value}</b>` : '<span class="zero-risk">—</span>';
   const button = (label, attrs = '') => `<button class="btn" ${attrs}>${label}</button>`;
