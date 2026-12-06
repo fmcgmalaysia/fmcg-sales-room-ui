@@ -368,7 +368,9 @@ function prepareFieldReceipt(){
  button.dataset.state=entryReadOnly?'complete':issue?'issue':'receive';
  button.textContent=entryReadOnly?'View receipt':issue?'Review receiving issue':lines.some(hasSavedReceipt)?'Continue receiving':'Start receiving';
  $('fieldReceiptAttach').hidden=!entryReadOnly||!lines.some(savedFieldReceipt);
- $('fieldReceiptProgress').textContent=completed+' of '+lines.length+' lines received';
+ const progress=completed+' of '+lines.length+' lines received';
+ $('fieldReceiptProgress').textContent=progress;
+ $('fieldReceiptListProgress').textContent=progress;
  $('fieldReceiptMeter').max=Math.max(1,lines.length);
  $('fieldReceiptMeter').value=completed;
  fieldReceiptListScroll=0;
@@ -409,7 +411,10 @@ function openEntry(id,resumeTaskId=''){
  setReceiptReview(false);
  receiptPhotos.clear();
  renderReceiptRows();
- if(view==='receiving')prepareFieldReceipt();
+ if(view==='receiving'){
+  prepareFieldReceipt();
+  if(fieldReceiptEnabled()&&!entryReadOnly&&!resumeTaskId)showFieldReceiptItems();
+ }
  $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';
  if(!$('entry').open)$('entry').showModal();
  if(resumeTaskId){
