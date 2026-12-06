@@ -38,7 +38,9 @@ export function createStockExceptionOperations({store,names,readContext,now=()=>
    const context=await readContext(company,staff);
    if(context.company!==company||input.version!==stockExceptionVersion(context))throw Error('Stock changed. Refresh before reporting.');
    const source=context.tasks.find(row=>row.id===input.sourceTaskId),reason=text(input.reason);
-   if(!source?.warehouse||source.warehouse.hasPhysicalReceipt===false||!source.po||!source.supplierId)throw Error('Select a physically received supplier line.');
+   const opening=source?.openingStock===true&&source.warehouse?.hasPhysicalReceipt===true;
+   if(!opening&&(!source?.warehouse||source.warehouse.hasPhysicalReceipt===false||!source.po||!source.supplierId))throw Error('Select a physically received supplier line or opening stock.');
+   if(opening&&input.kind!=='INTERNAL_DAMAGE')throw Error('Select Internal damage for opening stock.');
    if(!quantity(input.quantity)||!['INTERNAL_DAMAGE','WRONG_ITEM','SHORT_EXPIRY'].includes(input.kind)||!reason||reason.length>2000)throw Error('Enter affected cartons, issue type and internal reason.');
    const stock=stockPosition(source.id,source.warehouse.accepted,context.activity);
    if(input.quantity>stock.availablePhysical)throw Error('Cannot quarantine more than the unshipped physical stock.');

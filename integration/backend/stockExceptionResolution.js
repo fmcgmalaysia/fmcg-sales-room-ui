@@ -4,7 +4,15 @@ import { sourceCost } from 'backend/stockValuationService.js';
 const text=value=>String(value??'').trim();
 const money=value=>Number.isSafeInteger(value)&&value>=0&&value<=999999999999;
 const quantity=value=>Number.isSafeInteger(value)&&value>0&&value<=9999;
-export function stockResolutionVersion(context,purchaseOrders){return operationId(stockExceptionVersion(context),readStockExceptions(context.activity),purchaseOrders.map(row=>[row.id,row.version]));}
+export function stockResolutionVersion(context,purchaseOrders){
+ const cases=readStockExceptions(context.activity),pendingSources=new Set(cases.filter(item=>item.status==='OPEN').map(item=>item.sourceTaskId));
+ const openingCosts=context.tasks.filter(row=>row.openingStock===true&&pendingSources.has(row.id)).map(row=>[row.id,row.netCostCtn]);
+ return operationId(stockExceptionVersion(context),cases,purchaseOrders.map(row=>[row.id,row.version]),...(openingCosts.length?[openingCosts]:[]));
+}
+export function openingStockLossCost(source,item){
+ const valuation=sourceCost(source);
+ return valuation.status==='CONFIRMED'?Math.round(valuation.unit*item.quantity*100):null;
+}
 export function stockTakePeriod(value,at,reportedAt){
  const period=text(value),today=new Date(new Date(at).getTime()+8*60*60*1000).toISOString().slice(0,10);
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))throw Error('Select the Stock Take month.');
@@ -22,7 +30,12 @@ export function createStockResolutionOperations({store,names,readContext,listOrd
    const context=await readContext(company,staff),orders=await listOrders(company,staff),version=stockResolutionVersion(context,orders),cases=readStockExceptions(context.activity),item=cases.find(row=>row.id===input.id);
    if(context.company!==company||input.version!==version||!item||item.company!==company)throw Error('Stock case changed. Refresh before saving.');
    if(item.status==='RESOLVED'&&input.action!=='DISPOSE')throw Error('Resolved stock cases require a separate correction.');
-   const matches=orders.filter(po=>po.taskIds.includes(item.sourceTaskId));if(matches.length!==1)throw Error('Stock case requires one supplier purchase order.');
+   const source=context.tasks.find(row=>row.id===item.sourceTaskId),opening=source?.openingStock===true;
+   const matches=orders.filter(po=>po.taskIds.includes(item.sourceTaskId));
+   if(opening){
+    if(matches.length||item.kind!=='INTERNAL_DAMAGE')throw Error('Stock case opening source requires review.');
+    if(input.action!=='DISPOSE'&&(input.action!=='CLOSE'||input.outcome!=='LOSS'))throw Error('Stock case requires Finance Stock Take or Warehouse disposal.');
+   }else if(matches.length!==1)throw Error('Stock case requires one supplier purchase order.');
    const po=matches[0],reason=text(input.reason);if(!reason||reason.length>2000)throw Error('Enter the stock resolution reason.');
    const identity={at:now().toISOString(),by:staff.staffName,byStaffId:staff.staffId},state={...(item.resolution||{}),caseId:item.id};delete state.revision;
    if(input.action==='DECIDE'){
@@ -54,15 +67,15 @@ export function createStockResolutionOperations({store,names,readContext,listOrd
     const outcome=input.outcome,approval={outcome,reason,...identity};
     if(outcome==='LOSS'){
      if(state.adminApproval?.outcome==='RELEASED')throw Error('Stock release is awaiting Finance verification; loss cannot replace it.');
-     const period=stockTakePeriod(input.period,identity.at,item.at),cost=item.referenceCostCents;
+     const period=stockTakePeriod(input.period,identity.at,item.at),cost=opening?openingStockLossCost(source,item):item.referenceCostCents;
      if(!money(cost)||input.cents!==cost)throw Error('Confirm the original source cost before recording inventory loss.');
      if(state.decision&&state.decision.value!=='PENDING'||(state.returns||[]).length||(state.replacements||[]).length)throw Error('Stock loss cannot replace an existing supplier claim or movement.');
      if(input.stockTakeConfirmed!==true||!['PRESENT','DISPOSED'].includes(input.goodsStatus))throw Error('Confirm Stock Take and whether the isolated goods remain physically present.');
-     const source=context.tasks.find(row=>row.id===item.sourceTaskId),stock=source?.warehouse?.stock;
+     const stock=source?.warehouse?.stock;
      if(!stock||!Number.isSafeInteger(stock.availablePhysical)||!Number.isSafeInteger(stock.held)||stock.held<item.quantity)throw Error('Stock Take requires the current isolated source position.');
      const valuation=sourceCost(source);
      if(valuation.status!=='CONFIRMED'||Math.round(valuation.unit*item.quantity*100)!==cost)throw Error('Stock source cost changed or is unconfirmed. Finance must review it before recording loss.');
-     Object.assign(approval,{period,quantity:item.quantity,cents:cost,currency:'MYR',sourceTaskId:item.sourceTaskId,poNumber:source.po,goodsStatus:input.goodsStatus,stockTakeConfirmed:true,before:{received:stock.received,shipped:stock.shipped,usable:stock.availablePhysical,isolated:stock.held},after:{received:stock.received,shipped:stock.shipped,usable:stock.availablePhysical,isolated:stock.held-item.quantity}});
+     Object.assign(approval,{period,quantity:item.quantity,cents:cost,currency:'MYR',sourceTaskId:item.sourceTaskId,...(opening?{sourceType:'OPENING_STOCK'}:{poNumber:source.po}),goodsStatus:input.goodsStatus,stockTakeConfirmed:true,before:{received:stock.received,shipped:stock.shipped,usable:stock.availablePhysical,isolated:stock.held},after:{received:stock.received,shipped:stock.shipped,usable:stock.availablePhysical,isolated:stock.held-item.quantity}});
     }else if(outcome==='RELEASED'){
      if(state.adminApproval?.outcome!==outcome||state.adminApproval.quantity!==item.quantity)throw Error('Super Admin approval is required before Finance closes this stock adjustment.');
      if(state.adminApproval.byStaffId===staff.staffId)throw Error('A different Finance employee must verify the Admin stock approval.');

@@ -11,6 +11,10 @@ const { operationId } = load('purchaseOperationJournal.js');
 const { planLoadedSources } = load('physicalOutflow.js');
 const { deskOpeningLotPlan } = load('deskDelivery.js');
 const { applyPurchaseProgress } = load('purchaseProgress.js');
+const { createStockExceptionOperations, readStockExceptions } = load('inventoryExceptions.js');
+const { createStockResolutionOperations } = load('stockExceptionResolution.js');
+const { projectStockWorkspace } = load('stockExceptionWorkspace.js');
+const { projectWarehouseStockWorkspace } = load('warehouseDeliveryView.js');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const time = '2026-11-28T08:00:00.000Z';
@@ -63,7 +67,7 @@ function fixture(demand = 20) {
   const now = () => new Date(time);
   const opening = createOpeningStockOperations({ store, names: PURCHASE_COLLECTIONS, readContext: context,
     resolveProduct: async code => code === barcode ? product : null, now });
-  return { context, opening,
+  return { context, opening, store, now,
     openingLots: createOpeningStockLotOperations({ store, names: PURCHASE_COLLECTIONS, readContext: context, now }),
     allocate: createPlannerAllocationOperations({ store, names: PURCHASE_COLLECTIONS, readWorkspace: context, now }),
     setAccepted: value => { accepted = value; }, dropResult: () => { dropResult = true; } };
@@ -73,6 +77,114 @@ const inputFor = (preview, counted, unitCostScaled = null) => ({
   mode: 'POST', barcode, version: preview.version, counted, countedAt: time, unitCostScaled,
   countConfirmed: true, reference: 'QA-OPENING-NOV-28'
 });
+
+for (const allocatedBeforeDamage of [false, true]) {
+  test(`Opening stock without a P.O. reconciles three damaged cartons ${allocatedBeforeDamage ? 'after' : 'before'} allocation`, async () => {
+    const f = fixture(60);
+    f.setAccepted(0);
+    const company = 'NCT';
+    const warehouse = { memberId: 'W', staffId: 'W1', staffName: 'QA Warehouse', canReportStockException: true, canRecordOpeningLots: true };
+    const account = { ...finance, canCloseStockException: true };
+    const orders = [];
+    const dependencies = { store: f.store, names: PURCHASE_COLLECTIONS, readContext: f.context, now: f.now };
+    const report = createStockExceptionOperations(dependencies);
+    const resolve = createStockResolutionOperations({ ...dependencies, listOrders: async () => orders });
+    const saved = await f.opening.save({ company, staff: account, requestId: nextId(),
+      input: inputFor(await f.opening.preview(company, account, barcode), 28, allocatedBeforeDamage ? null : 100000) });
+    let sourceId = saved.sourceId;
+    if (!allocatedBeforeDamage) {
+      const lotPreview = await f.openingLots.preview(company, warehouse, barcode);
+      await f.openingLots.save({ company, staff: warehouse, requestId: nextId(), input: {
+        barcode, version: lotPreview.version, lots: [{ number: 'A', quantity: 28, expiryDate: '2027-08-30' }]
+      } });
+      sourceId = (await f.context(company)).tasks.find(row => row.openingLot).id;
+    }
+    const allocate = async details => f.allocate({ company, staff: buyer, requestId: nextId(), input: {
+      action: 'ALLOCATE', version: (await f.context(company)).allocationVersion, taskId: 'B', batchId: 'WHOLE', ...details
+    } });
+    if (allocatedBeforeDamage) await allocate({ planMode: 'CUSTOMER', useStock: true, quantity: 28 });
+    const warehouseView = projectWarehouseStockWorkspace(projectStockWorkspace(await f.context(company), orders, warehouse));
+    const listed = warehouseView.sources.find(row => row.id === sourceId);
+    assert.equal(listed.po, '');
+    assert.equal(listed.supplierName, allocatedBeforeDamage ? 'Opening Stock' : 'Opening Stock · Lot A · 2027-08-30');
+    assert.equal(listed.availablePhysical, 28);
+    const command = { company, staff: warehouse, requestId: nextId(), input: {
+      action: 'QUARANTINE', sourceTaskId: sourceId, version: warehouseView.version,
+      kind: 'INTERNAL_DAMAGE', quantity: 3, reason: 'QA found three cartons damaged during inspection'
+    } };
+    await assert.rejects(report({ ...command, requestId: nextId(), input: { ...command.input, kind: 'WRONG_ITEM' } }), /Select Internal damage/);
+    const reported = await report(command);
+    assert.equal((await report(command)).caseId, reported.caseId);
+    let context = await f.context(company);
+    const stock = data => projectStockControlPage(data).items[0];
+    const valuation = data => projectStockValuationPage(data).items[0];
+    assert.deepEqual([stock(context).onHand, stock(context).isolated, stock(context).available], [28, 3, allocatedBeforeDamage ? 0 : 25]);
+    assert.equal(valuation(context).onHand, 28);
+    if (allocatedBeforeDamage) {
+      assert.throws(() => planLoadedSources(context, { id:'QA-LOAD', taskId:'B', loaded:28 }), /physical|isolated/i);
+      await assert.rejects(allocate({ planMode: 'RECONCILE', sourceTaskId: sourceId, quantity: 26, reason: 'QA damage check' }), /usable received stock/);
+      await allocate({ planMode: 'RECONCILE', sourceTaskId: sourceId, quantity: 25, reason: 'QA remove the three damaged reserved cartons' });
+    } else {
+      await assert.rejects(allocate({ planMode: 'CUSTOMER', stockLots: [{ sourceId, quantity: 26 }] }), /required cartons/);
+      await allocate({ planMode: 'CUSTOMER', stockLots: [{ sourceId, quantity: 25 }] });
+    }
+    context = await f.context(company);
+    const customer = context.tasks.find(row => row.id === 'B');
+    assert.equal(customer.requested, 60);
+    assert.equal(customer.inc, 25);
+    assert.equal(customer.supplyAllocation.unplaced, 35);
+    assert.deepEqual([stock(context).onHand, stock(context).reservedUsable, stock(context).isolated], [28, 25, 3]);
+    assert.equal(stock(context).physicalCustody, 28);
+    const getFinanceView = async () => projectStockWorkspace(await f.context(company), orders, account);
+    let financeView = await getFinanceView();
+    if (allocatedBeforeDamage) {
+      assert.equal(financeView.cases[0].referenceCostCents, null);
+      const preview = await f.opening.preview(company, account, barcode);
+      await f.opening.save({ company, staff: account, requestId: nextId(), input: {
+        mode: 'CONFIRM_COST', barcode, version: preview.version, unitCostScaled: 0, reference: 'QA verified FOC'
+      } });
+      const updated = await getFinanceView();
+      assert.notEqual(updated.resolutionVersion, financeView.resolutionVersion);
+      financeView = updated;
+    }
+    const cents = allocatedBeforeDamage ? 0 : 3000;
+    assert.equal(financeView.cases[0].referenceCostCents, cents);
+    assert.equal(financeView.cases[0].finance, undefined);
+    const resolveAtMonthEnd = createStockResolutionOperations({ ...dependencies, listOrders: async () => orders,
+      now: () => new Date('2026-11-30T03:00:00Z') });
+    const closure = { company, staff: account, requestId: nextId(), input: {
+      action: 'CLOSE', version: financeView.resolutionVersion, id: reported.caseId, reason: 'QA Stock Take',
+      outcome: 'LOSS', cents, period: '2026-11', goodsStatus: 'PRESENT', stockTakeConfirmed: true
+    } };
+    await assert.rejects(resolve(closure), /month-end/);
+    await assert.rejects(resolveAtMonthEnd({ ...closure, staff: warehouse }), /not authorized/);
+    await assert.rejects(resolveAtMonthEnd({ ...closure, requestId: nextId(), input: { ...closure.input, cents: cents + 1 } }), /original source cost/);
+    assert.equal((await resolveAtMonthEnd(closure)).ok, true);
+    assert.equal((await resolveAtMonthEnd(closure)).ok, true);
+    financeView = await getFinanceView();
+    await assert.rejects(resolveAtMonthEnd({ ...closure, requestId: nextId(),
+      input: { ...closure.input, version: financeView.resolutionVersion } }), /Resolved stock cases/);
+    context = await f.context(company);
+    assert.deepEqual([stock(context).onHand, stock(context).reservedUsable, stock(context).isolated, stock(context).awaitingDisposal], [25, 25, 0, 3]);
+    assert.equal(valuation(context).onHand, 25);
+    assert.equal(valuation(context).valuation.knownValueCents, allocatedBeforeDamage ? 0 : 25000);
+    const approval = readStockExceptions(context.activity)[0].resolution.financeApproval;
+    assert.equal(approval.quantity, 3);
+    assert.equal(approval.sourceType, 'OPENING_STOCK');
+    assert.equal(approval.poNumber, undefined);
+    assert.equal(approval.cents, cents);
+    const disposal = { company, staff: warehouse, requestId: nextId(), input: {
+      action: 'DISPOSE', version: financeView.resolutionVersion, id: reported.caseId, reason: 'QA disposal',
+      quantity: 3, reference: 'QA-DISPOSAL'
+    } };
+    await resolveAtMonthEnd(disposal);
+    await resolveAtMonthEnd(disposal);
+    context = await f.context(company);
+    assert.deepEqual([stock(context).onHand, stock(context).awaitingDisposal, stock(context).physicalCustody], [25, 0, 25]);
+    assert.equal(context.activity.filter(row => row.action === 'STOCK_EXCEPTION_RESOLUTION_SAVED' && row.details.action === 'CLOSE').length, 1);
+    assert.equal(context.activity.filter(row => row.action === 'STOCK_EXCEPTION_RESOLUTION_SAVED' && row.details.action === 'DISPOSE').length, 1);
+  });
+}
 
 test('Warehouse records 28 opening cartons as two lots and loading uses the exact 13 cartons allocated', async () => {
   const f = fixture(60);
@@ -226,6 +338,93 @@ test('Zero-cost opening stock is confirmed, including when Finance confirms the 
     assert.equal(source.valuation.valueCents, 0);
     assert.equal(stock.valuation.valueCents, before.valueCents);
     assert.equal(stock.valuation.knownValueCents, before.knownValueCents);
+  }
+});
+
+test('Mobile Warehouse reports opening-stock damage and desktop Finance records the same case in Chrome', {
+  skip: !process.env.OPENING_STOCK_QA_PAGES
+}, async () => {
+  const { chromium } = require('playwright');
+  const path = require('node:path');
+  const f = fixture(60);
+  f.setAccepted(0);
+  const company = 'NCT';
+  const warehouse = { memberId:'W', staffId:'W1', staffName:'QA Warehouse', canReportStockException:true };
+  const account = { ...finance, canCloseStockException:true };
+  const opening = await f.opening.save({ company, staff: account, requestId: nextId(),
+    input: inputFor(await f.opening.preview(company, account, barcode), 28, 100000) });
+  const dependencies = { store: f.store, names: PURCHASE_COLLECTIONS, readContext: f.context, now: f.now };
+  const report = createStockExceptionOperations(dependencies);
+  const resolve = createStockResolutionOperations({ ...dependencies, listOrders: async () => [],
+    now: () => new Date('2026-11-30T04:00:00Z') });
+  const script = path.resolve(process.env.OPENING_STOCK_QA_PAGES, 'master-shared/stock-exceptions.js');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const errors = [];
+  async function openRoom(role, width) {
+    const page = await browser.newPage({ viewport: { width, height: 850 } });
+    page.setDefaultTimeout(7000);
+    page.on('pageerror', error => errors.push(error.message));
+    const warehouseRoom = role === 'warehouse';
+    const staff = warehouseRoom ? warehouse : account;
+    await page.route('**/*', async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.hostname !== 'stock-damage.test') return route.abort();
+      if (url.pathname === '/fixture') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+        '<iframe title="Stock issues test" src="/room" style="width:100%;height:820px;border:0"></iframe>' +
+        '<script>addEventListener("message",async e=>{if(!e.data?.requestId)return;const result=await fetch("/request",'+
+        '{method:"POST",body:JSON.stringify(e.data)}).then(r=>r.json());e.source.postMessage(result,location.origin)});</script>' });
+      if (url.pathname === '/room') return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+        (warehouseRoom ? '<nav><button data-view="issues">Stock Issues</button></nav><section id="warehouseStockIssues"></section>' :
+          '<nav aria-label="Account navigation"></nav>') +
+        '<script src="/stock-exceptions.js"></script>' +
+        (warehouseRoom ? '<script>document.querySelector("[data-view=issues]").onclick=window.masterStockExceptions.open;</script>' : '') });
+      if (url.pathname === '/stock-exceptions.js') return route.fulfill({ path: script, contentType: 'text/javascript; charset=utf-8' });
+      if (url.pathname === '/request' && request.method() === 'POST') {
+        const { requestId, type, input } = request.postDataJSON();
+        try {
+          let result;
+          if (type === 'STOCK_READ_REQUEST') {
+            result = projectStockWorkspace(await f.context(company), [], staff);
+            if (warehouseRoom) result = projectWarehouseStockWorkspace(result);
+          } else if (type === 'STOCK_SAVE_REQUEST') {
+            result = await (warehouseRoom ? report : resolve)({ company, staff, requestId, input });
+          } else throw Error(type);
+          return route.fulfill({ json: { type: type.replace('_REQUEST','_RESULT'), company, requestId, ok:true, result } });
+        } catch (error) {
+          errors.push(error.message);
+          return route.fulfill({ json: { type: type.replace('_REQUEST','_RESULT'), company, requestId, ok:false, result:{ retryable:false, error:error.message } } });
+        }
+      }
+      return route.fulfill({ status: 404 });
+    });
+    await page.goto('https://stock-damage.test/fixture');
+    return page.frameLocator('iframe[title="Stock issues test"]');
+  }
+  try {
+    const mobile = await openRoom('warehouse',390);
+    await mobile.getByRole('button',{ name:'Stock Issues', exact:true }).click();
+    await mobile.getByRole('button',{ name:/Report issue/ }).click();
+    await mobile.getByLabel(/Stock source/).selectOption({ value:opening.sourceId });
+    assert.equal(await mobile.locator('[name="kind"] option[value="WRONG_ITEM"]').isDisabled(),true);
+    await mobile.getByLabel(/Affected CTN/).fill('3');
+    await mobile.getByLabel(/Note/).fill('Three damaged cartons found during check');
+    await mobile.getByRole('button',{ name:/^Save/ }).click();
+    await mobile.getByRole('row').filter({ hasText:'Opening Stock' }).getByText(/3 CTN/).waitFor();
+
+    const desktop = await openRoom('finance',1440);
+    await desktop.getByRole('button',{ name:'Stock Take', exact:true }).click();
+    await desktop.getByRole('row').filter({ hasText:'Opening Stock' }).getByRole('button',{ name:'Open', exact:true }).click();
+    await desktop.getByRole('button',{ name:'Month-end Stock Take' }).click();
+    assert.match(await desktop.locator('#stockForm').innerText(), /3 CTN · MYR 30\.00/);
+    await desktop.getByLabel('Stock Take month').fill('2026-11');
+    await desktop.getByLabel('Month-end count verified').check();
+    await desktop.getByRole('button',{ name:'Record loss' }).click();
+    await desktop.getByText('Warehouse · awaiting disposal').waitFor();
+    const item = projectStockControlPage(await f.context(company)).items[0];
+    assert.deepEqual([item.onHand,item.available,item.awaitingDisposal],[25,25,3]);
+    assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();
   }
 });
 
