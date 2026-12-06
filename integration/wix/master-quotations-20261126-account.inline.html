@@ -11,6 +11,7 @@
   <meta name="master-sales-dashboard-build" content="20261204-sales-dashboard-v4">
   <meta name="master-sales-dashboard-continuity-build" content="20261205-sales-dashboard-continuity-v1">
   <meta name="buyer-sign-in-time-build" content="20261205-buyer-sign-in-time-v1">
+  <meta name="buyer-excel-activity-build" content="20261206-buyer-excel-download-activity-v1">
   <meta name="master-sales-reports-build" content="20261204-master-sales-reports-v1">
   <meta name="master-department-logo-build" content="20261204-sales-logo-v1">
   <style>
@@ -2284,8 +2285,20 @@ function renderSalesDashboard(summaries, asOf, permitted, riskCheckedAt) {
     const focusFilter = focused?.dataset.dashboardFilter;
     const focusRisk = focused?.dataset.dashboardTarget;
     $('#sales-dashboard-asof').textContent = 'Updated ' + dashboardHeadingDate.format(asOf) + ' · ' + dashboardTime.format(asOf) + ' MYT';
-    const activity = summaries.filter(row => row.latestSelectionAt !== null)
-      .sort((a, b) => b.latestSelectionAt - a.latestSelectionAt).slice(0, 5);
+    const activity = summaries.flatMap(row => {
+      const entries = [];
+      if (row.latestSelectionAt !== null) {
+        const detail = row.newToday ? `${row.newToday} new ${row.newToday === 1 ? 'selection' : 'selections'} today` :
+          row.awaiting ? `${row.awaiting} ${row.awaiting === 1 ? 'selection' : 'selections'} awaiting quote` : '';
+        entries.push({ customerId: row.customerId, at: row.latestSelectionAt, today: row.newToday > 0, detail });
+      }
+      const excel = row.latestExcelDownload;
+      if (Number.isFinite(excel?.occurredAt) && Number.isFinite(new Date(excel.occurredAt).getTime())) {
+        entries.push({ customerId: row.customerId, at: excel.occurredAt, excel: true, detail: 'Excel download requested' +
+          (excel.buyerName ? ' · ' + excel.buyerName : '') });
+      }
+      return entries;
+    }).sort((a, b) => b.at - a.at).slice(0, 5);
     const counts = ['awaiting', 'risk', 'riskPending', 'unverifiedRisk', 'newToday'];
     const rows = summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
       (b.newToday > 0) - (a.newToday > 0) ||
@@ -2313,11 +2326,9 @@ function renderSalesDashboard(summaries, asOf, permitted, riskCheckedAt) {
         ${pulse('today', 'New buyer selections', total('newToday'), 'SKUs today', '+', '')}</div>`;
     $('#sales-dashboard-sign-in').innerHTML = renderDashboardBuyerSignIn(summaries, permitted, asOf);
     $('#sales-dashboard-activity-list').innerHTML = activity.length ? '<ol>' + activity.map(row => {
-      const detail = row.newToday ? `${row.newToday} new ${row.newToday === 1 ? 'selection' : 'selections'} today` :
-        row.awaiting ? `${row.awaiting} ${row.awaiting === 1 ? 'selection' : 'selections'} awaiting quote` : '';
-      return `<li ${row.newToday ? 'data-today' : ''}><time datetime="${new Date(row.latestSelectionAt).toISOString()}">${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, asOf))}</time>
-        <button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}">${escapeHtml(permitted.get(row.customerId))} ↗</button>${detail ? `<span>${detail}</span>` : ''}</li>`;
-    }).join('') + '</ol>' : '<p>No recent buyer selections.</p>';
+      return `<li ${row.today ? 'data-today' : ''}><time datetime="${new Date(row.at).toISOString()}">${escapeHtml(dashboardSelectionTime(row.at, asOf))}${row.excel ? ' MYT' : ''}</time>
+        <button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}">${escapeHtml(permitted.get(row.customerId))} ↗</button>${row.detail ? `<span>${escapeHtml(row.detail)}</span>` : ''}</li>`;
+    }).join('') + '</ol>' : '<p>No recent buyer activity.</p>';
     $('.sales-dashboard-activity').hidden = false;
     $('#sales-dashboard-status').textContent = rows.length ? '' : 'No quotation tasks for your customers.';
     $('#sales-dashboard-list').innerHTML =

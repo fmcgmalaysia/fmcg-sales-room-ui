@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { writeBuyerExcelActivity } from 'backend/buyerExcelActivity.js';
 import { requestMasterFulfilment } from 'backend/masterFulfilmentClient.js';
 import { withMasterQuantities } from 'backend/masterQuantityClient.js';
 import { webMethod, Permissions } from 'wix-web-module';
@@ -571,6 +572,11 @@ export const markBuyerAccountNotificationsRead = webMethod(Permissions.SiteMembe
   }
   return { ok: true, changed };
 });
+export const recordBuyerSelectionDownloadRequest = webMethod(Permissions.SiteMember, async (requestId, companyScope = '') => {
+  const buyer = await resolveBuyerContext(companyScope);
+  return { ok: await writeBuyerExcelActivity(buyer, requestId) };
+});
+
 export const createBuyerSelectionDownload = webMethod(Permissions.SiteMember, async (assistCustomerId = '') => {
   const buyer = await resolveBuyerContext(assistCustomerId);
   if (buyer.downloadGrant) {

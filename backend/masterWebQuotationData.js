@@ -1,4 +1,5 @@
 import wixData from 'wix-data';
+import { readBuyerExcelActivity } from 'backend/buyerExcelActivity.js';
 import { createMasterQuoteProjection, matchesPublishedCartonPrice, presentMasterQuote } from 'backend/masterQuoteProjection.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
 
@@ -115,9 +116,10 @@ export async function readMasterWebQuotationData({ action, customerId, customerI
     const scope = new Set(customerIds);
     const batch = [];
     const selectedAt = new Map();
-    const [records, buyerSignIn] = await Promise.all([
+    const [records, buyerSignIn, buyerExcelActivity] = await Promise.all([
       rows(querySelection().hasSome('customerId', [...scope])),
-      readBuyerSignInSample([...scope])
+      readBuyerSignInSample([...scope]),
+      readBuyerExcelActivity([...scope])
     ]);
     for (const record of records) {
       if (!scope.has(record.customerId) || record.removed) continue;
@@ -131,7 +133,7 @@ export async function readMasterWebQuotationData({ action, customerId, customerI
     const selections = await packSelections(batch);
     return { selections: selections.map(({ id, customerId, barcode, ea, selectionEpoch }) => ({
       id, customerId, barcode, ea, selectionEpoch, selectedAt: selectedAt.get(id) ?? null
-    })), ...(buyerSignIn ? { buyerSignIn } : {}) };
+    })), ...(buyerSignIn ? { buyerSignIn } : {}), buyerExcelActivity };
   }
   if (action === 'selection-counts') {
     const ids = [...new Set(customerIds)];

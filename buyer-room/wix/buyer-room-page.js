@@ -6,6 +6,7 @@ import { local, session } from 'wix-storage-frontend';
 import { authentication } from 'wix-members-frontend';
 import wixRealtimeFrontend from 'wix-realtime-frontend';
 import { getBuyerCompanies, getCurrentBuyerContext } from 'backend/catalogueAuth.web';
+import { recordBuyerSelectionDownloadRequest } from 'backend/catalogueAuth.web';
 import { loadBuyerCompanyAccess, buyerCompanyPath, selectedBuyerCompanyId } from 'public/buyerCompanyNavigation.js';
 
 let assistCustomerId = '';
@@ -162,7 +163,12 @@ $w.onReady(async function () {
       prepareSelectionDownload(true);
       return;
     }
-    // The native button follows its prebound link. Refresh only the short-lived URL.
+    if (!assistCustomerId && !companyAccess?.blocked && activeBuyerRoomView === 'my' && !downloadOccluders.size) {
+      const scope = buyerScope();
+      void Promise.resolve().then(() => recordBuyerSelectionDownloadRequest(crypto.randomUUID(), scope))
+        .catch(() => console.warn('Buyer Room Excel activity could not be recorded.'));
+    }
+    // The native button follows its prebound link.
     setTimeout(() => prepareSelectionDownload(true), 1500);
   });
 

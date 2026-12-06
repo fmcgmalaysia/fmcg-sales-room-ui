@@ -60,6 +60,7 @@ const operate = createMasterQuotationActions({
     if (ids.length !== customers.length) throw Error('Duplicate quotation customers.');
     const selections = [];
     let buyerSignIn = null;
+    const latestExcelByCustomer = new Map();
     const currencies = [...new Set(customers.map(customer => customer.preferredCurrency))];
     const exchangeRates = checkRisk ? readCurrentAdminFx(currencies).catch(() => []) : [];
     for (let offset = 0; offset < ids.length; offset += 16) {
@@ -69,15 +70,27 @@ const operate = createMasterQuotationActions({
         if (!Array.isArray(result.selections)) throw Error('Quotation selections could not be confirmed.');
         selections.push(...result.selections);
         if (!checkRisk && batches[index].includes(result.buyerSignIn?.customerId)) buyerSignIn = result.buyerSignIn;
+        if (checkRisk || !Array.isArray(result.buyerExcelActivity)) continue;
+        for (const event of result.buyerExcelActivity) {
+          if (!batches[index].includes(event?.customerId) || !Number.isFinite(event.occurredAt) ||
+              event.occurredAt <= (latestExcelByCustomer.get(event.customerId)?.occurredAt ?? 0)) continue;
+          const { occurredAt, buyerName } = event;
+          latestExcelByCustomer.set(event.customerId, { occurredAt, buyerName });
+        }
       }
     }
     const rates = new Map((await exchangeRates).map(row => [row.currency, row.rateToMyr]));
     const summaries = await quotation.dashboard(customers, selections, rates, asOf, { checkRisk });
-    if (!buyerSignIn) return summaries;
-    const { loginAt, timeZone, countryCode } = buyerSignIn;
-    return summaries.map(row => row.customerId === buyerSignIn.customerId
-      ? { ...row, buyerSignIn: { loginAt, timeZone, countryCode } }
-      : row);
+    return summaries.map(row => {
+      const excel = latestExcelByCustomer.get(row.customerId);
+      const signIn = buyerSignIn?.customerId === row.customerId ? buyerSignIn : null;
+      if (!excel && !signIn) return row;
+      return {
+        ...row,
+        ...(excel ? { latestExcelDownload: excel } : {}),
+        ...(signIn ? { buyerSignIn: { loginAt: signIn.loginAt, timeZone: signIn.timeZone, countryCode: signIn.countryCode } } : {})
+      };
+    });
   },
   readPurchaseHistory: createLastPurchaseCosts(wixData),
   quotation

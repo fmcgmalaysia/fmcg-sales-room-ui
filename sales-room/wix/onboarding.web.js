@@ -14,6 +14,7 @@ import { companyUserEmail, findCompanyLogin, linkedAccessId, saveLinkedCompanyUs
 import { hasApprovedBuyerMember } from 'backend/buyerMemberProvisioning.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
 import { applyWebQuotations, readBuyerSignInSample } from 'backend/masterWebQuotationData.js';
+import { readBuyerExcelActivity } from 'backend/buyerExcelActivity.js';
 
 
 const STAFF_COLLECTION = 'StaffMaster';
@@ -406,13 +407,19 @@ export const getSalesRoomCustomersOperational = webMethod(
   async () => {
     const base = await loadSalesRoomCustomers();
     const visibleCustomers = base.customers || [];
-    const [listRows, orderRows, lineRows, buyerSignIn] = await Promise.all([
+    const visibleIds = visibleCustomers.map(customer => customer.customerId);
+    const [listRows, orderRows, lineRows, buyerSignIn, buyerExcelActivity] = await Promise.all([
       readAllPayloadRows(BUYER_LIST_COLLECTION),
       readAllPayloadRows(BUYER_ORDER_COLLECTION),
       readAllPayloadRows(BUYER_LINE_COLLECTION),
-      readBuyerSignInSample(visibleCustomers.map(customer => customer.customerId))
+      readBuyerSignInSample(visibleIds),
+      readBuyerExcelActivity(visibleIds)
     ]);
 
+    const excelByCustomer = new Map(visibleIds.map(id => [id, []]));
+    for (const { customerId, occurredAt, buyerName } of buyerExcelActivity) {
+      excelByCustomer.get(customerId)?.push({ occurredAt, buyerName });
+    }
     const selectionDays = buyerSelectionDays(visibleCustomers, listRows);
     const { counts: webCounts, selections } = await readWebQuoteCounters(visibleCustomers, listRows);
     const incomingStatuses = new Set(['CONFIRMED', 'PROCESSING', 'PROFORMA REQUESTED']);
@@ -449,6 +456,7 @@ export const getSalesRoomCustomersOperational = webMethod(
         pendingQuoteCount: quote?.awaiting ?? null,
         selectedItemCount: selections.get(customer.customerId)?.length ?? 0,
         buyerSelectionDays: Array.from(selectionDays.get(customer.customerId).values()),
+        buyerExcelActivity: excelByCustomer.get(customer.customerId),
         pendingQuoteReceivedAt: quote?.pendingQuoteReceivedAt || '',
         lastQuoteSyncedAt: quote?.lastQuoteSyncedAt || '',
         confirmedOrderCount: incoming.count,
