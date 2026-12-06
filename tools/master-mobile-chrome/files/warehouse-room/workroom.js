@@ -24,18 +24,20 @@ function completionStatus(row) {
 }
 function incomingMobile(rows) {
  if (!rows.length) return '<p class="incoming-mobile-empty">No tasks 暂无任务</p>';
- return '<ul class="incoming-mobile-list" aria-label="Incoming purchase orders">'+rows.map((row,index)=>{
-  const [tone,documentStatus]=incomingDocumentStatus(row.documentState);
-  const partial=row.status!=='COMPLETE'&&(row.status==='PARTIAL'||
-    (row.lines.some(line=>line.accepted>0)&&row.lines.some(line=>line.remaining>0)));
-  const receiptBadge=partial?'<span class="incoming-do incomplete">Incomplete</span>':'';
-  const documentBadge=partial&&row.documentState==='MISSING'?'':'<span class="incoming-do '+tone+'">'+esc(documentStatus)+'</span>';
-  const last=row.history.findLast(event=>event.lines.some(line=>line.kind!=='CORRECTION'&&(line.accepted>line.beforeAccepted||line.rejected>line.beforeRejected)));
-  const receivedAt=last&&stamp(last.at);
+ return '<ul class="incoming-mobile-list" aria-label="Incoming purchase orders">'+rows.map(row=>{
   const complete=row.status==='COMPLETE';
-  const label=complete?'View receipt':'Open receipt';
-  const status=complete?completionStatus(row):receiptBadge+documentBadge+(receivedAt&&receivedAt!=='—'?'<time datetime="'+esc(last.at)+'">Last received '+esc(receivedAt.split(' ')[0])+'</time>':'');
-  return '<li><button type="button" class="incoming-card" data-entry="'+esc(row.id)+'" aria-label="'+label+' '+esc(row.number)+' · '+esc(row.supplierName)+'"><span class="incoming-row"><small>Row</small><b>'+String(index+1).padStart(3,'0')+'</b></span><span class="incoming-card-content"><strong>'+esc(row.supplierName)+'</strong><span class="incoming-transport">'+(row.selfCollect?'Self Collect':'Deliver by Supplier')+'</span><span class="incoming-po"><b>'+esc(row.number)+'</b></span><span class="incoming-meta">'+status+'</span></span><span class="incoming-chevron" aria-hidden="true">›</span></button></li>';
+  const issue=row.status==='ISSUE';
+  const partial=row.status==='PARTIAL'||row.lines.some(line=>line.accepted>0)&&row.lines.some(line=>line.remaining>0);
+  const state=complete?'complete':issue?'issue':'receive';
+  const action=complete?'View receipt':issue?'Review receiving issue':'Open receipt';
+  const documentIssue=row.documentState==='PROBLEM'?' · DO needs review':'';
+  const status=complete?completionStatus(row):issue?'Receiving issue'+documentIssue:partial?'Receiving in progress'+documentIssue:'Ready to receive'+documentIssue;
+  const count=row.lines.length;
+  const transport=(row.selfCollect?'Self collect':'Supplier delivery')+' · '+count+(count===1?' item':' items');
+  return '<li><button type="button" class="incoming-card outdoor-incoming-card" data-outdoor-state="'+state+'" data-entry="'+esc(row.id)+'" aria-label="'+action+' '+esc(row.number)+' · '+esc(row.supplierName)+'">'
+   +'<span class="incoming-card-content"><strong>'+esc(row.supplierName)+'</strong><span class="incoming-po"><b>'+esc(row.number)+'</b></span>'
+   +'<span class="incoming-transport">'+transport+'</span><span class="incoming-outdoor-status">'+status+'</span></span>'
+   +'<span class="incoming-chevron" aria-hidden="true">'+(issue?icon('issue'):complete?'✓':'›')+'</span></button></li>';
  }).join('')+'</ul>';
 }
 function receivingHistoryMobile(rows) {
