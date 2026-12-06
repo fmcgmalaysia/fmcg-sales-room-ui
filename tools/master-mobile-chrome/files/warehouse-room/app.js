@@ -35,10 +35,10 @@ function showReceivingReadError(message){
  if (!staffConfirmed) $('staff').textContent = staffLabel;
  notice(explanation, true);
 }
-function request(quiet=false,automaticIncoming=false){
+function request(quiet=false,automaticIncoming=false,refreshEntry=false){
  if(view==='issues'){window.masterStockExceptions?.open();return;}
  if(view==='customers'&&window.warehousePackingTab){window.warehousePackingTab.refresh();if(quiet===true)return;}
- if(view==='stock'){window.warehouseStockTab?.refresh();return;}if(view==='dispatch'){window.warehouseDispatch.refresh();return;}if(saving||$('entry').open)return;
+ if(view==='stock'){window.warehouseStockTab?.refresh();return;}if(view==='dispatch'){window.warehouseDispatch.refresh();return;}if(saving||$('entry').open&&!refreshEntry)return;
  automaticReceivingRead=automaticIncoming;
  if(view==='receiving')lastReceivingRead=Date.now();
  readRequest=crypto.randomUUID();const packet={type:'WAREHOUSE_ORDERS_REQUEST',company,requestId:readRequest};let attempts=0;
@@ -51,6 +51,7 @@ function request(quiet=false,automaticIncoming=false){
    if(attempts<3&&safe){notice('Reconnecting… 正在恢复连接…');send();return;}
    $('refresh').disabled=false;if(!staffConfirmed)$('staff').textContent='Data unavailable 资料待连接';
    $('refresh').hidden=false;notice('Read timed out. Existing records are retained. 读取超时，现有记录保留。',true);
+   if(refreshEntry)showFieldReceiptRefreshError();
   },30000);
  }
  send();
@@ -183,6 +184,8 @@ let expandedReceiptLine=-1;
 let receiptReviewScroll=0;
 let fieldReceiptItem=0;
 let fieldReceiptListScroll=0;
+let fieldReceiptSubmitting=false;
+let fieldReceiptRefresh=null;
 const fieldReceiptEnabled=()=>mobileIncoming?.matches&&$('entry').classList.contains('outdoor-receipt');
 function markFieldReceiptItem(){
  $('entryLines').querySelectorAll('[data-line]').forEach(section=>{
@@ -199,45 +202,73 @@ function beginFieldReceipt(){
  if(entryReadOnly){setFieldReceiptScreen('history');$('receiptDetails').open=true;return;}
  showFieldReceiptItems();
 }
-function fieldReceiptDraftIndexes(){
- return new Set([...$('entryLines').querySelectorAll('[data-line]')].filter(section=>{
-  const index=Number(section.dataset.line);
-  if(!receiptEditable(index))return false;
-  const line=selected.lines[index],qty=section.querySelector('[data-field="accepted"]').value;
-  const rejected=section.querySelector('[data-field="rejected"]').value;
-  if(correcting)return qty!==String(line.accepted)||rejected!==String(line.rejected);
-  return qty!==''||Number(rejected)>0||receiptPhotos.has(line.taskId);
- }).map(section=>Number(section.dataset.line)));
+function fieldReceiptItemSection(){
+ return $('entryLines').querySelector('.field-receipt-current');
+}
+function hasFieldReceiptDraft(section){
+ if(!section)return false;
+ const index=Number(section.dataset.line);
+ if(!receiptEditable(index))return false;
+ const line=selected.lines[index];
+ const qty=section.querySelector('[data-field="accepted"]'),rejected=section.querySelector('[data-field="rejected"]');
+ if(qty.validity.badInput||rejected.validity.badInput)return true;
+ if(correcting)return qty.value!==String(line.accepted)||rejected.value!==String(line.rejected);
+ return qty.value!==''||Number(rejected.value)>0||receiptPhotos.has(line.taskId);
+}
+function leaveFieldReceiptItem(){
+ if(saving||pending||receiptPhotoReading||fieldReceiptRefresh)return false;
+ if(hasFieldReceiptDraft(fieldReceiptItemSection())){
+  $('entryError').textContent='Save this item before moving on. 请先保存当前商品。';
+  return false;
+ }
+ $('entryError').textContent='';
+ return true;
+}
+function fieldReceiptFeedback(message,retry=false){
+ $('fieldReceiptStatus').textContent=message;
+ $('fieldReceiptFeedback').hidden=!message;
+ $('fieldReceiptReload').hidden=!retry;
+}
+function refreshFieldReceipt(){
+ fieldReceiptFeedback('Receipt saved · Refreshing items…');
+ request(true,false,true);
+}
+function showFieldReceiptRefreshError(){
+ if(fieldReceiptRefresh)fieldReceiptFeedback('Receipt saved · Items could not refresh.',true);
 }
 function nextFieldReceiptItem(){
  if(correcting)return -1;
  return selected.lines.findIndex((line,index)=>index>fieldReceiptItem&&!line.receivingStoppedWaiting&&(line.remaining>0||line.issue));
 }
-function updateFieldReceiptActions(entered){
+function updateFieldReceiptActions(){
  if(!fieldReceiptEnabled()||!selected)return;
  const stage=$('entry').dataset.fieldReceiptScreen;
  if(stage!=='item'&&stage!=='items')return;
- const busy=saving||Boolean(pending)||Boolean(receiptPhotoReading);
+ const busy=saving||Boolean(pending)||Boolean(receiptPhotoReading)||Boolean(fieldReceiptRefresh);
  const next=$('fieldReceiptNext');
  next.hidden=stage!=='item'||nextFieldReceiptItem()<0;
  next.disabled=busy;
  $('fieldReceiptItemList').disabled=busy;
- $('fieldReceiptReviewDraft').disabled=busy||!(entered||fieldReceiptDraftIndexes()).size;
+ const section=fieldReceiptItemSection();
+ const saveItem=section?.querySelector('[data-field-receipt-save]');
+ if(!saveItem)return;
+ const retry=fieldReceiptSubmitting&&Boolean(pending);
+ saveItem.textContent=saving?'Saving…':retry?'Retry':'Save';
+ saveItem.disabled=saving||Boolean(receiptPhotoReading)||Boolean(fieldReceiptRefresh)||(!retry&&(Boolean(pending)||!hasFieldReceiptDraft(section)));
 }
 function showFieldReceiptItems(){
- const entered=fieldReceiptDraftIndexes();
  $('fieldReceiptItems').innerHTML=selected.lines.map((line,index)=>{
   const state=line.issue?'issue':line.receivingStoppedWaiting&&line.remaining>0?'stopped':line.remaining===0?'complete':'receive';
   const status=state==='issue'?'! Issue':state==='stopped'?'Closed balance':state==='complete'?'✓ Received':line.remaining+' CTN due';
-  const draft=entered.has(index)?'<small class="field-item-draft">Draft entered</small>':'';
-  return '<li><button type="button" data-field-item="'+index+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small>'+draft+'</span><span class="field-item-status" data-state="'+state+'">'+esc(status)+'</span></button></li>';
+  return '<li><button type="button" data-field-item="'+index+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small></span><span class="field-item-status" data-state="'+state+'">'+esc(status)+'</span></button></li>';
  }).join('');
  setFieldReceiptScreen('items');
  $('entryBody').scrollTop=fieldReceiptListScroll;
- updateFieldReceiptActions(entered);
+ updateFieldReceiptActions();
 }
 function selectFieldReceiptItem(index,openBalance=true){
  if(!selected.lines[index])return;
+ fieldReceiptFeedback('');
  fieldReceiptItem=index;
  expandedReceiptLine=index;
  setFieldReceiptScreen('item');
@@ -260,25 +291,6 @@ function prepareFieldReceipt(){
  fieldReceiptListScroll=0;
  setFieldReceiptScreen('overview');
 }
-function reviewFieldReceipt(){
- const rows=[];
- for(const section of $('entryLines').querySelectorAll('[data-line]')){
-  const index=Number(section.dataset.line);
-  if(!receiptEditable(index))continue;
-  const field=section.querySelector('[data-field="accepted"]');
-  if(field.validity.badInput||receiptPhotos.has(selected.lines[index].taskId)&&!field.value.trim()){
-   receiptInputError(section,'Enter the receipt quantity in whole cartons. 请输入本次收货整数箱数。');
-   return;
-  }
-  if(!field.value.trim())continue;
-  const rejected=section.querySelector('[data-field="rejected"]').value;
-  rows.push({name:selected.lines[index].name,qty:field.value,rejected});
- }
- if(!rows.length){$('entryError').textContent='Enter a receipt quantity first. 请先填写本次收货数量。';return;}
- $('fieldReceiptDraft').innerHTML='<h3>'+(correcting?'Review correction':'Review receipt')+'</h3>'+rows.map(row=>'<div><strong>'+esc(row.name)+'</strong><span>'+esc(row.qty)+' CTN'+(Number(row.rejected)>0?' · '+esc(row.rejected)+' rejected':'')+'</span></div>').join('');
- $('entryError').textContent='';
- setFieldReceiptScreen('draft');
-}
 function receiptInputError(section,message){
  if(fieldReceiptEnabled())selectFieldReceiptItem(Number(section.dataset.line),false);
  $('entryError').textContent=message;
@@ -290,16 +302,16 @@ function receiptSummary(line,index) {
  if(entryReadOnly)return '<div class="warehouse-item-summary">'+name+values+'</div>';
  return '<button class="warehouse-item-summary" type="button" data-warehouse-receipt-toggle="'+index+'" aria-expanded="'+String(index===expandedReceiptLine)+'">'+name+values+'<span class="warehouse-item-draft" hidden></span><span class="warehouse-item-chevron" aria-hidden="true">›</span></button>';
 }
-function receiptRowMarkup(line,index){const editable=receiptEditable(index);return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)}</span><strong class="product-name">${esc(line.name)}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label><p data-field-receipt-preview hidden></p>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}</div>${editable&&!correcting?receiptPhotoField(line):''}${editable?`<div class="receipt-reason"><label data-reason-label>Pending reason 待收原因</label><select data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option><option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
+function receiptRowMarkup(line,index){const editable=receiptEditable(index);return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)}</span><strong class="product-name">${esc(line.name)}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<div class="field-receipt-editor"><label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label><button type="button" data-field-receipt-save disabled>Save</button></div><p data-field-receipt-preview hidden></p>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}</div>${editable&&!correcting?receiptPhotoField(line):''}${editable?`<div class="receipt-reason"><label data-reason-label>Pending reason 待收原因</label><select data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option><option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
 function renderReceiptRows(){
  $('entryLines').innerHTML=selected.lines.map(receiptRowMarkup).join('');
  if(fieldReceiptEnabled())markFieldReceiptItem();
  setSaving(false);receiptHints();
 }
-function openEntry(id){
+function openEntry(id,resumeTaskId=''){
  if(backgroundReceipt){if(id===selected.id||!pending)reopenReceipt();return;}
- const order=rows.find(row=>row.id===id);if(!order||pending||saving||receiptPhotoReading||$('entry').open)return;
- receiptFeedback('');selected=order;correcting=false;correctionLine=-1;expandedReceiptLine=-1;$('receiptDetails').open=false;
+ const order=rows.find(row=>row.id===id);if(!order||pending||saving||receiptPhotoReading||$('entry').open&&!resumeTaskId)return;
+ receiptFeedback('');fieldReceiptFeedback('');selected=order;correcting=false;correctionLine=-1;expandedReceiptLine=-1;$('receiptDetails').open=false;
  entryReadOnly=view==='history'||view==='receiving'&&receivingFilter==='complete'||selected.status==='COMPLETE'||selected.workroomStatus==='COMPLETE';
  savedReceiptTasks=new Set(selected.history.flatMap(event=>event.lines.map(line=>line.taskId)));receiptRows.clear();
  if(!entryReadOnly)selected.lines.forEach((line,index)=>{if(!hasSavedReceipt(line)&&line.remaining>0&&!line.receivingStoppedWaiting)receiptRows.add(index);});$('entryError').textContent='';$('entrySupplier').textContent=selected.supplierName;$('entryPo').textContent=selected.number;
@@ -315,7 +327,14 @@ function openEntry(id){
  receiptPhotos.clear();
  renderReceiptRows();
  if(view==='receiving')prepareFieldReceipt();
- $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';$('entry').showModal();
+ $('entryWarning').textContent='';$('entryHistory').innerHTML=selected.history.length?selected.history.slice().reverse().map(event=>`<div class="account-history"><b>${timestamp(event.at)}</b><small>by ${esc(event.by)}</small>${event.lines.map(line=>`<p>${esc(selected.lines.find(item=>item.taskId===line.taskId)?.barcode)} · ${line.accepted-line.beforeAccepted>=0?'+':''}${line.accepted-line.beforeAccepted} CTN${line.reason?' · '+esc(line.reason):''}${receiptPhotoLink(line.photo)}</p>`).join('')}</div>`).join(''):'No receipts 暂无收货记录';$('cancelEntry').textContent=entryReadOnly?'Close':'Cancel';
+ if(!$('entry').open)$('entry').showModal();
+ if(resumeTaskId){
+  const index=selected.lines.findIndex(line=>line.taskId===resumeTaskId);
+  if(index>=0)selectFieldReceiptItem(index,false);
+  else beginFieldReceipt();
+  fieldReceiptFeedback('Receipt saved');
+ }
  if(mobileIncoming?.matches&&$('entry').classList.contains('incoming-receipt'))$('entrySupplier').focus({preventScroll:true});
 }
 let backgroundReceipt=false,receiptNeedsRefresh=false;
@@ -344,16 +363,26 @@ function setSaving(value){
  const canMinimize=backgroundReceipt&&Boolean(pending);
  receiptPhotoLocks();$('cancelEntry').disabled=value&&!canMinimize;$('closeEntry').disabled=value&&!canMinimize;
  $('cancelEntry').textContent=canMinimize?'Back to list':entryReadOnly?'Close':'Cancel';
- $('fieldReceiptReviewDraft').disabled=busy||Boolean(pending);
- $('fieldReceiptBack').disabled=busy||Boolean(pending);
+ $('entryReview').disabled=Boolean(fieldReceiptEnabled()&&(busy||pending||fieldReceiptRefresh));
  updateFieldReceiptActions();
 }
 let receiptRecovery=null;
 const receiptRecoveryDelays=[5000,15000,45000];
 const receiptConfirming='Confirming receiving record. Your input is retained. 正在确认收货记录，已保留输入。';
-function finishReceipt(){
+function finishReceipt(result){
  clearTimeout(receiptRecovery?.timer);
- receiptRecovery=null;pending=null;setSaving(false);$('entry').close();
+ const savedItem=fieldReceiptSubmitting?pending.input.lines[0]:null;
+ fieldReceiptSubmitting=false;
+ receiptRecovery=null;pending=null;
+ if(savedItem&&fieldReceiptEnabled()&&$('entry').open){
+  backgroundReceipt=false;
+  receiptFeedback('');
+  fieldReceiptRefresh={poId:selected.id,taskId:savedItem.taskId,priorVersion:selected.version,receiptId:result.receiptId};
+  setSaving(false);
+  refreshFieldReceipt();
+  return;
+ }
+ setSaving(false);$('entry').close();
  if(backgroundReceipt){backgroundReceipt=false;receiptFeedback('Receipt saved · '+selected.number);}
  if(view==='receiving'||view==='history')request();
  else receiptNeedsRefresh=true;
@@ -366,6 +395,7 @@ function scheduleReceiptCheck(){
  if(state.checks>receiptRecoveryDelays.length){
   receiptRecovery=null;setSaving(false);
   $('entryError').textContent='Receiving is still unconfirmed. Your input is retained. 收货仍未确认，已保留输入。';
+  if(fieldReceiptSubmitting)fieldReceiptFeedback('');
   if(backgroundReceipt)receiptFeedback('Receipt unconfirmed · '+selected.number,true,true);
   return;
  }
@@ -386,6 +416,7 @@ function recoverReceipt(original){
  if(pending!==original||receiptRecovery)return;
  receiptRecovery={original,lookupId:null,timer:null,checks:0};
  setSaving(true);$('entryError').textContent=receiptConfirming;
+ if(fieldReceiptSubmitting)fieldReceiptFeedback('Confirming receipt…');
  if(backgroundReceipt)receiptFeedback('Confirming receipt… · '+selected.number,true);
  checkReceipt();
 }
@@ -400,14 +431,15 @@ function rejectionQtyError(input){
  const count=Number(input.value);
  return Number.isSafeInteger(count)&&count>=1&&count<=Number(input.max)?'':invalidRejectionQty;
 }
-function save(){if(entryReadOnly||saving||receiptPhotoReading||selected.lines.every(line=>line.receivingStoppedWaiting))return;if(!pending){const changes=[];for(const section of $('entryLines').querySelectorAll('[data-line]')){const index=Number(section.dataset.line);if(!receiptEditable(index))continue;const line=selected.lines[index],value=field=>section.querySelector(`[data-field="${field}"]`),accepted=Number(value('accepted').value),rejected=Number(value('rejected').value),kind=value('kind').value,reason=value('reason').value.trim();if(line.receivingStoppedWaiting)continue;if(value('accepted').validity.badInput){receiptInputError(section,'Enter whole cartons. 请输入整数箱数。');return;}if(value('accepted').value.trim()===''){if(correcting||receiptPhotos.has(line.taskId)){receiptInputError(section,'Enter the receipt quantity. 请输入本次收货数量。');return;}continue;}if(!correcting&&rejectionReason(kind)){
+function save(itemSection){if(entryReadOnly||saving||receiptPhotoReading||fieldReceiptRefresh||selected.lines.every(line=>line.receivingStoppedWaiting))return;if(!pending){const changes=[];const sections=itemSection?[itemSection]:$('entryLines').querySelectorAll('[data-line]');for(const section of sections){const index=Number(section.dataset.line);if(!receiptEditable(index))continue;const line=selected.lines[index],value=field=>section.querySelector(`[data-field="${field}"]`),accepted=Number(value('accepted').value),rejected=Number(value('rejected').value),kind=value('kind').value,reason=value('reason').value.trim();if(line.receivingStoppedWaiting)continue;if(value('accepted').validity.badInput){receiptInputError(section,'Enter whole cartons. 请输入整数箱数。');return;}if(value('accepted').value.trim()===''){if(correcting||receiptPhotos.has(line.taskId)){receiptInputError(section,'Enter the receipt quantity. 请输入本次收货数量。');return;}continue;}if(!correcting&&rejectionReason(kind)){
  const error=rejectionQtyError(value('rejected'));
  if(error){receiptInputError(section,error);return;}
- }if(correcting&&accepted===line.accepted&&rejected===line.rejected)continue;const photo=correcting?undefined:receiptPhotos.get(line.taskId);if(!Number.isSafeInteger(accepted)||!Number.isSafeInteger(rejected)||accepted<0||rejected<0||accepted>(correcting?line.planned:line.remaining)){receiptInputError(section,'Enter whole cartons within the task quantity. If more cartons arrived, contact Purchase immediately and enter no more than the task allows. 请输入任务范围内的整数箱数。若实际到货超量，请立即联系采购员，最多输入本任务允许的数量。');return;}if((correcting||accepted<line.remaining||rejected>0||kind!=='DELIVERY'||line.issue)&&!reason){receiptInputError(section,'请填写分批到货、少货、拒收或解决异常的原因。');return;}if(!correcting&&accepted<line.remaining&&kind==='DELIVERY'){receiptInputError(section,'尚未收齐，请选择分批送货或少货原因。');return;}changes.push({taskId:line.taskId,accepted,rejected,kind,reason,resolveIssue:value('resolveIssue')?.checked===true,...(photo?{photo}:{})});}if(!changes.length){$('entryError').textContent='请先填写本次收货数量或异常。';return;}pending={type:'WAREHOUSE_RECEIPT_REQUEST',company,requestId:crypto.randomUUID(),input:{action:correcting?'CORRECT':'RECEIVE',id:selected.id,version:selected.version,lines:changes}};}
+ }if(correcting&&accepted===line.accepted&&rejected===line.rejected)continue;const photo=correcting?undefined:receiptPhotos.get(line.taskId);if(!Number.isSafeInteger(accepted)||!Number.isSafeInteger(rejected)||accepted<0||rejected<0||accepted>(correcting?line.planned:line.remaining)){receiptInputError(section,'Enter whole cartons within the task quantity. If more cartons arrived, contact Purchase immediately and enter no more than the task allows. 请输入任务范围内的整数箱数。若实际到货超量，请立即联系采购员，最多输入本任务允许的数量。');return;}if((correcting||accepted<line.remaining||rejected>0||kind!=='DELIVERY'||line.issue)&&!reason){receiptInputError(section,'请填写分批到货、少货、拒收或解决异常的原因。');return;}if(!correcting&&accepted<line.remaining&&kind==='DELIVERY'){receiptInputError(section,'尚未收齐，请选择分批送货或少货原因。');return;}changes.push({taskId:line.taskId,accepted,rejected,kind,reason,resolveIssue:value('resolveIssue')?.checked===true,...(photo?{photo}:{})});}if(!changes.length){$('entryError').textContent='请先填写本次收货数量或异常。';return;}pending={type:'WAREHOUSE_RECEIPT_REQUEST',company,requestId:crypto.randomUUID(),input:{action:correcting?'CORRECT':'RECEIVE',id:selected.id,version:selected.version,lines:changes}};fieldReceiptSubmitting=Boolean(itemSection);}
  if(view==='receiving'&&mobileIncoming?.matches)backgroundReceipt=true;
  setSaving(true);$('entryError').textContent='';
  if(backgroundReceipt){
-  $('entry').close();
+  if(fieldReceiptSubmitting)fieldReceiptFeedback('Saving receipt…');
+  else $('entry').close();
   receiptFeedback('Saving receipt… · '+selected.number,true);
  }
  const original=pending;
@@ -416,9 +448,9 @@ function save(){if(entryReadOnly||saving||receiptPhotoReading||selected.lines.ev
 window.addEventListener('message',event=>{if(event.source!==parent)return;const message=event.data||{};if(message.type==='WAREHOUSE_LOGIN_RESULT'){if(message.ok)request();return;}if(message.company!==company)return;
  if(message.type==='WAREHOUSE_ORDERS_RESULT'&&message.requestId===readRequest){clearTimeout(readTimer);$('refresh').disabled=false;
  if(automaticReceivingRead&&!canRefreshIncoming())return;
- if(!message.ok){showReceivingReadError(message);return;}
+ if(!message.ok){showReceivingReadError(message);showFieldReceiptRefreshError();return;}
  const result=message.result;
- if(result?.company!==company||!Array.isArray(result.orders)){$('refresh').hidden=false;notice('收货数据不完整，请重试。',true);return;}
+ if(result?.company!==company||!Array.isArray(result.orders)){$('refresh').hidden=false;notice('收货数据不完整，请重试。',true);showFieldReceiptRefreshError();return;}
  const snapshot=JSON.stringify([company,result.staff?.staffName,result.orders,result.receiptHistoryReview||[]]);
  $('readAt').textContent='Master CMS · '+timestamp(result.readAt);
  if(automaticReceivingRead&&snapshot===receivingSnapshot&&!$('notice').classList.contains('error'))return;
@@ -426,17 +458,28 @@ window.addEventListener('message',event=>{if(event.source!==parent)return;const 
  rows=result.orders;deliveryTasks=Array.isArray(result.deliveryTasks)?result.deliveryTasks:[];customerLines=Array.isArray(result.customerLines)?result.customerLines:[];const selectedCustomer=$('customer').value,customers=new Map(customerLines.map(row=>[row.customerId,row.customerName]));$('customer').innerHTML='<option value="">All Customers 全部客户</option>'+[...customers].sort(([aId, aName], [bId, bName]) => compareCustomerText(aName, bName) || compareCustomerText(aId, bId)).map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');$('customer').value=customers.has(selectedCustomer)?selectedCustomer:'';staffConfirmed=Boolean(result.staff?.staffName);$('staff').textContent=result.staff?.staffName||'';const chosen=$('supplier').value;
  const suppliers=new Map(rows.map(row=>[supplierKey(row.supplierId),String(row.supplierName||row.supplierShortName||'').trim()]).filter(([id,name])=>id&&name));
  $('supplier').innerHTML='<option value="">All Suppliers</option>'+[...suppliers].sort(([aId,aName],[bId,bName])=>compareCustomerText(aName,bName)||compareCustomerText(aId,bId)).map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');
- $('supplier').value=suppliers.has(chosen)?chosen:'';$('login').hidden=Boolean(result.staff?.staffName);const review=Array.isArray(result.receiptHistoryReview)?result.receiptHistoryReview:[];notice(review.length?'Receipt history needs review for '+review.join(', ')+'. These orders are locked for receiving. 收货记录待核对，相关采购单暂不可收货。':'',review.length>0);render();}
+ $('supplier').value=suppliers.has(chosen)?chosen:'';$('login').hidden=Boolean(result.staff?.staffName);const review=Array.isArray(result.receiptHistoryReview)?result.receiptHistoryReview:[];notice(review.length?'Receipt history needs review for '+review.join(', ')+'. These orders are locked for receiving. 收货记录待核对，相关采购单暂不可收货。':'',review.length>0);render();
+ if(fieldReceiptRefresh){
+  const {poId,taskId,priorVersion,receiptId}=fieldReceiptRefresh;
+  const refreshed=rows.find(row=>row.id===poId);
+  if(refreshed&&(refreshed.version===priorVersion||receiptId&&!refreshed.history.some(event=>event.id===receiptId))){
+   showFieldReceiptRefreshError();return;
+  }
+  fieldReceiptRefresh=null;
+  if(refreshed)openEntry(poId,taskId);
+  else{$('entry').close();receiptFeedback('Receipt saved · '+selected.number);}
+ }
+ }
  if(message.type==='WAREHOUSE_RECEIPT_STATUS_RESULT'&&receiptRecovery?.lookupId===message.requestId&&receiptRecovery){
   const result=message.result;
-  if(message.ok&&result?.ok===true&&result.company===pending.company&&result.requestId===pending.requestId&&result.poId===pending.input.id)finishReceipt();
+  if(message.ok&&result?.ok===true&&result.company===pending.company&&result.requestId===pending.requestId&&result.poId===pending.input.id)finishReceipt(result);
   else scheduleReceiptCheck();
   return;
  }
  if(message.type==='WAREHOUSE_RECEIPT_RESULT'&&pending?.requestId===message.requestId){
-  if(message.ok&&message.result?.ok===true){finishReceipt();return;}
+  if(message.ok&&message.result?.ok===true){finishReceipt(message.result);return;}
   if(message.result?.retryable===false){
-   clearTimeout(receiptRecovery?.timer);receiptRecovery=null;pending=null;setSaving(false);
+   clearTimeout(receiptRecovery?.timer);receiptRecovery=null;pending=null;fieldReceiptSubmitting=false;setSaving(false);fieldReceiptFeedback('');
    $('entryError').textContent=message.result.error||message.error||'Receiving could not be saved. 收货未保存。';
    if(backgroundReceipt)receiptFeedback('Receipt could not be saved · '+selected.number,true,true);
    return;
@@ -449,6 +492,10 @@ function close(){
  if(backgroundReceipt&&pending){$('entry').close();return;}
  if(saving)return;
  if(pending){$('entryError').textContent='这次保存尚未确认，请先重试以免重复登记。';return;}
+ if(fieldReceiptRefresh){
+  fieldReceiptRefresh=null;receiptNeedsRefresh=true;
+  receiptFeedback('Receipt saved · '+selected.number);
+ }
  if(backgroundReceipt){backgroundReceipt=false;receiptFeedback('');}
  if(receiptPhotoReading){receiptPhotoReading=null;setSaving(false);}
  $('entry').close();
@@ -496,6 +543,10 @@ function receiptHints(){
  }))$('entryError').textContent='';
  updateFieldReceiptActions();
 }
+$('entryLines').addEventListener('click',event=>{
+ const button=event.target.closest('[data-field-receipt-save]');
+ if(button&&!button.disabled&&fieldReceiptEnabled())save(button.closest('[data-line]'));
+});
 $('entryLines').addEventListener('focusin',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]')||field.disabled||field.readOnly)return;if(!correcting&&field.dataset.field==='accepted'&&field.value==='0'){field.select();return;}field.dataset.beforeFocus=field.value;field.value='';});
 $('entryLines').addEventListener('focusout',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]'))return;if(field.value===''&&!field.validity.badInput&&Number(field.dataset.beforeFocus)>0)field.value=field.dataset.beforeFocus;delete field.dataset.beforeFocus;receiptHints();});
 $('entryLines').addEventListener('keydown',event=>{
@@ -555,22 +606,15 @@ $('fieldReceiptItems').onclick=event=>{
  fieldReceiptListScroll=$('entryBody').scrollTop;
  selectFieldReceiptItem(Number(item.dataset.fieldItem));
 };
-$('fieldReceiptReviewDraft').onclick=reviewFieldReceipt;
-$('fieldReceiptItemList').onclick=showFieldReceiptItems;
+$('fieldReceiptReload').onclick=refreshFieldReceipt;
+$('fieldReceiptItemList').onclick=()=>{if(leaveFieldReceiptItem())showFieldReceiptItems();};
 $('fieldReceiptNext').onclick=()=>{
- const input=$('entryLines').querySelector('.field-receipt-current [data-field="accepted"]');
- if(input&&(input.validity.badInput||input.validity.rangeOverflow||input.validity.rangeUnderflow||input.validity.stepMismatch)){
-  $('entryError').textContent='Enter whole cartons within the pending quantity. 请输入待收范围内的整数箱数。';
-  return;
- }
+ if(!leaveFieldReceiptItem())return;
  const next=nextFieldReceiptItem();
- if(next<0)return;
- $('entryError').textContent='';
- selectFieldReceiptItem(next);
+ if(next>=0)selectFieldReceiptItem(next);
 };
-$('fieldReceiptBack').onclick=showFieldReceiptItems;
 $('reviewReceiptSave').onclick=reopenReceipt;
-$('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=save;$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});
+$('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=()=>save();$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});
  $('receivingProgress').onclick=()=>{receivingFilter='progress';window.warehouseWorkroom?.resetFilter();render();};
  $('receivingComplete').onclick=()=>{receivingFilter='complete';window.warehouseWorkroom?.resetFilter();render();};$('customer').onchange=render;$('month').value=month(new Date());$('month').onchange=render;
 $('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receiptNeedsRefresh=false;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};
