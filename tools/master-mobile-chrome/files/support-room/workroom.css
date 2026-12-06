@@ -97,10 +97,8 @@ body.support-orders-view #content{border:0;border-radius:0;background:transparen
 .desk-invoice-action{text-align:right;margin-top:12px}.desk-invoice-action .primary{background:#3766a2;border:1px solid #3766a2;color:#fff;font:600 11px/15px var(--master-font);padding:7px 12px;min-height:30px}
 .desk-invoice-action .primary:disabled{background:#e8eef3;border-color:#d5e0e9;color:#8292a3;cursor:not-allowed}.desk-retry{display:block;margin-top:8px;margin-left:auto}
 .desk-task-table{overflow-x:auto;border:1px solid #b9d0e4;border-radius:6px;background:#fff;margin-top:12px}
-body.support-workroom .desk-task-table table.order-tasks{min-width:1056px}
 .desk-cell select{width:70px!important;max-width:100%;font:600 11px/14px var(--master-font);color:#2563eb;min-height:28px;padding:4px 1px 4px 4px;background:#fff;border:1px solid #b7cde3;border-radius:4px}
 .desk-cell select:disabled{color:#8292a3;background:#eef3f7;cursor:not-allowed}.desk-description{display:flex;align-items:center;gap:5px}.desk-description .row-drag{font-size:17px;flex:0 0 auto;padding-right:0}
-.desk-task-table .order-tasks td:first-child{min-width:220px}.desk-task-table .order-tasks td:nth-child(2){min-width:75px}.desk-task-table .order-tasks td:nth-child(3){min-width:75px}.desk-task-table .order-tasks td:nth-child(8){white-space:nowrap}.desk-task-table .order-tasks td:nth-child(9){min-width:190px;white-space:normal}
 #booking-arrival{display:block;width:100%;margin-top:7px}#booking .date-label[hidden]{display:none}
 @media(max-width:800px){.desk-groups{grid-template-columns:1fr 1.2fr}.desk-groups .desk-totals{grid-column:1/-1;border-left:0;border-top:1px solid #dce6ef;padding:14px 0 0}.desk-totals dl{grid-template-columns:auto auto auto auto}.desk-amount{display:flex;justify-content:space-between;align-items:baseline}.desk-invoice-action{text-align:right}}
 @media(max-width:500px){.desk-heading{padding:16px}.desk-heading h2{font-size:18px}.desk-groups{grid-template-columns:1fr;padding:16px;gap:14px}.desk-groups>section+section{border-left:0;border-top:1px solid #dce6ef;padding:14px 0 0}.desk-totals dl{grid-template-columns:auto auto}.desk-navigation{min-width:152px}}
@@ -148,11 +146,32 @@ body.support-workroom>nav .orders-tab.active{color:#3766a2;border-bottom:3px sol
 .shipment-save-retry{text-align:right;padding:6px 15px}
 .shipment-task-count{display:flex;justify-content:space-between;gap:12px;margin:11px 0 7px;color:#647b93;font-size:10px}.shipment-task-count>span{text-align:right}
 .shipment-task-count+.desk-task-table{margin-top:0}
-body.support-workroom .desk-task-table .order-tasks{min-width:1076px}
-.desk-task-table .order-tasks :is(th,td):first-child{min-width:82px;width:82px;padding-left:3px;padding-right:5px}
-.desk-task-table .order-tasks :is(th,td):nth-child(2){min-width:220px;width:auto}
-.desk-task-table .order-tasks td:nth-child(3){min-width:75px}.desk-task-table .order-tasks td:nth-child(9){min-width:82px;white-space:nowrap}.desk-task-table .order-tasks td:nth-child(10){min-width:190px;white-space:normal}
+body.support-workroom .desk-task-table .order-tasks{width:100%;min-width:900px;table-layout:fixed}
+body.support-workroom .desk-task-table.has-bulk-desk .order-tasks{min-width:922px}
+.desk-task-table .order-tasks :is(th,td){padding:7px 6px}
+.desk-task-table .order-tasks :is(th,td):first-child{width:82px;padding-left:3px;padding-right:5px;white-space:nowrap}
+.desk-task-table.has-bulk-desk .order-tasks th:first-child{width:104px}
+.desk-task-table .order-tasks th:nth-child(3){width:clamp(66px,7vw,100px)}
+.desk-task-table .order-tasks th:nth-child(4),.desk-task-table .order-tasks th:nth-child(5){width:clamp(50px,5.5vw,80px)}
+.desk-task-table .order-tasks th:nth-child(6){width:clamp(56px,6vw,85px)}
+.desk-task-table .order-tasks th:nth-child(7){width:clamp(76px,8vw,115px)}
+.desk-task-table .order-tasks th:nth-child(8){width:clamp(88px,9vw,130px)}
+.desk-task-table .order-tasks th:nth-child(9){width:clamp(84px,8vw,115px)}
+.desk-task-table .order-tasks th:last-child{width:17%}
+.desk-task-table .order-tasks td:nth-child(2),.desk-task-table .order-tasks td:nth-child(9){overflow-wrap:anywhere;white-space:normal}
+.desk-cell>*{vertical-align:middle}
+.desk-bulk-check{display:inline-flex;align-items:center;justify-content:center;min-height:32px;width:26px}
+.desk-cell input[data-desk-bulk-row]{width:16px;height:16px;margin:0;padding:0;accent-color:#2563eb}
+.desk-bulk-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
+.desk-bulk-toolbar button{min-height:32px;padding:4px 8px;white-space:nowrap}
+.desk-bulk-toolbar [hidden]{display:none}
+@media(max-width:600px){.shipment-task-count:has(.desk-bulk-toolbar){flex-wrap:wrap;gap:6px}}
+.desk-bulk-form label{display:block;margin-bottom:4px;font-weight:600}
+.desk-bulk-form select{min-height:38px;padding:4px 8px;width:100%}
+.desk-bulk-footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.desk-bulk-footer button{min-height:36px}
 .desk-cell :is(select,button).unassigned{background:#f58a00;color:#fff;border-color:#f58a00}.desk-cell :is(select,button).unassigned:disabled{background:#fff0d6;color:#825300;border-color:#f7dfb9}
+.has-bulk-desk .desk-cell select.unassigned:not(:disabled){appearance:none;padding-inline-end:17px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 5px center}
 #invoice-review{width:520px;max-width:calc(100vw - 28px)}#invoice-review #invoice-fields{margin:0 0 12px}#invoice-number{width:100%}
 #invoice-review .work-table{table-layout:fixed}#invoice-review .work-table th:first-child,#invoice-review .work-table td:first-child{width:56%;min-width:0}
 #invoice-review .work-table th:nth-child(2),#invoice-review .work-table td:nth-child(2){width:16%}#invoice-review .work-table th:last-child,#invoice-review .work-table td:last-child{width:28%}
@@ -250,7 +269,6 @@ body.support-workroom #documents .deposit-check{display:flex;align-items:center;
 .shipment-compact .quantity-basis,.order-tasks .quantity-basis{justify-content:flex-end;gap:5px}
 .order-tasks .quantity-comparison{width:auto;min-width:0}
 .order-tasks .quantity-basis>b{min-width:7ch;text-align:right}
-.order-tasks :is(th,td):nth-child(7),.order-tasks :is(th,td):nth-child(8){width:1%;padding-inline:6px}
 .order-tasks .cbm-issue-pill{background:#e51b2b;color:#fff;border:0;border-radius:999px;font:inherit;padding:1px 6px}
 .shipment-delivery-actions .dd-action[hidden]{display:none}
 .shipment-delivery-actions .dd-opened-status{font-size:11px;font-weight:600;color:#184d80}
@@ -366,7 +384,6 @@ body.support-workroom.support-invoices-view .tools{padding:5px 8px;gap:8px;margi
 #autocount-data{width:100%;min-height:76px;resize:vertical;font:12px/1.4 monospace}
 @media(min-width:1100px){
   .desk-task-table{overflow:clip;overflow-clip-margin:1px}
-  .desk-task-table .order-tasks{min-width:0}
   .desk-task-table .order-tasks thead th{position:sticky;top:91px;z-index:3;box-shadow:0 1px #b6cde0}
 }
 
