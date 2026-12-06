@@ -4,7 +4,7 @@ import { handleTaskChat } from 'public/taskChatBridge.js';
 import { handlePackingList } from 'public/packingListBridge.js';
 import { getDepartmentMessages, saveDepartmentMessage } from 'backend/stockExceptions.web';
 import { getWarehouseStockIssues as getStockExceptions, saveWarehouseStockIssue as saveStockException } from 'backend/warehouseStockIssues.web';
-import { getWarehouseOrders, getWarehouseReceiptStatus, saveWarehouseReceipt, saveWarehousePreparation, captureWarehouseCbm } from 'backend/warehouseReceiving.web';
+import { getWarehouseOrders, getWarehouseReceiptStatus, saveWarehouseReceipt, attachWarehouseReceiptPhoto, saveWarehousePreparation, captureWarehouseCbm } from 'backend/warehouseReceiving.web';
 import { authentication, currentMember } from 'wix-members-frontend';
 
 async function stockReadStatus(error) {
@@ -92,6 +92,14 @@ $w.onReady(()=>{
     }
     if(['FULFILMENT_READ_REQUEST','FULFILMENT_SAVE_REQUEST'].includes(message.type)){
       if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string')return;room.postMessage({type:message.type.replace('_REQUEST','_RESULT'),company:message.company,requestId:message.requestId,ok:false,error:'Use the Desk-authorized Delivery Task. The old Dispatch entry is retired.'});return;
+    }
+    if(message.type==='WAREHOUSE_RECEIPT_PHOTO_REQUEST'){
+      if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||JSON.stringify(message).length>950000)return;
+      const {company,requestId}=message;
+      const reply={type:'WAREHOUSE_RECEIPT_PHOTO_RESULT',company,requestId};
+      try{room.postMessage({...reply,ok:true,result:await attachWarehouseReceiptPhoto(company,requestId,message.input)});}
+      catch(error){room.postMessage({...reply,ok:false,error:error?.message||'Receipt photo could not be confirmed.'});}
+      return;
     }
     if(message.type==='WAREHOUSE_RECEIPT_STATUS_REQUEST'){
      if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100)return;

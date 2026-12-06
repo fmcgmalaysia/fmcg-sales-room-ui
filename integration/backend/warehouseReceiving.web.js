@@ -44,6 +44,11 @@ export const saveWarehouseReceipt=webMethod(Permissions.SiteMember,async(company
 });
 
 
+export const attachWarehouseReceiptPhoto=webMethod(Permissions.SiteMember,async(company,requestId,input)=>{
+  const staff=await staffContext(company,'EDIT');
+  return operations.attachPhoto({company,staff,requestId,input});
+});
+
 const savePreparation=createPreparationOperations({store,names:PURCHASE_COLLECTIONS,readContext:async(company,staff)=>{
  const names=PURCHASE_COLLECTIONS[company];if(!names)throw Error('Select NCT or GHR.');
  const [orders,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);

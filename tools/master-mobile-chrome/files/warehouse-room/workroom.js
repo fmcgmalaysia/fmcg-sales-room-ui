@@ -124,7 +124,49 @@ function prepare(id,action){if(pending||saving){resume();return;}target=data.del
  modal(target.customerName,(action==='PACK'?(ready?'Packing Evidence 备货凭证':'Confirm Packing 确认备好货'):'Confirm Loading 确认上好货'),'<p><b>'+esc(target.name)+'</b><small>'+esc(target.barcode)+' · '+esc(target.packing)+(target.batch?' · '+esc(target.batch):'')+'</small></p>'+(action==='PACK'?'<p>Confirm all <b>'+target.quantity+' CTN</b> are prepared and packed.<br>确认本批 <b>'+target.quantity+' 箱</b>已备齐并包装完成。</p><p class="wh-help">'+(ready?'Confirmed 确认：'+esc(stamp(target.preparedAt)):'Updates Sales and Buyer progress after saving.<br>保存后更新销售及客户进度。')+'</p>':'<label>Loaded Qty 已装箱数<input id="whLoaded" type="number" min="0" max="'+target.quantity+'" step="1" inputmode="numeric" value="'+target.loaded+'"></label><p class="wh-help">Task Qty 任务量：'+target.quantity+' CTN<br>Enter cumulative actual loaded cartons. A successful save removes them from stock once. A decrease requires supervised correction.<br>填写累计实装箱数，保存成功即扣一次库存；减少已出库数量须经主管更正。</p>')+evidence()+'<label>Note 说明<textarea id="whNote" maxlength="1000" rows="2" placeholder="Required for partial loading or corrections 少装或更正须说明"></textarea></label>'+(target.photos.length?'<details><summary>Saved Photos 已保存照片 · '+target.photos.length+'</summary>'+target.photos.map(p=>'<p><a target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(p.fileId)+'/view">'+esc(p.stage==='PACKING'?'Packing 备货':'Loading 装货')+' · '+esc(stamp(p.at))+'</a></p>').join('')+'</details>':'')+(ready&&action==='PACK'&&!target.loaded?'<details><summary>Correction 更正</summary><p>To reverse preparation, enter a reason above. 已备货撤回须在上方说明原因。</p><button id="whUnpack">Reverse Packing</button></details>':''),ready&&action==='PACK'?'Save Photos':'Confirm',()=>save(ready&&action==='PACK'?'PHOTOS':action));
  if($('whUnpack'))$('whUnpack').onclick=()=>save('UNPACK');[$('whCamera'),$('whGallery')].forEach(input=>input.onchange=async()=>{try{if(photos.length+input.files.length>3)throw Error('Maximum three photos. 最多三张照片。');saving=true;setBusy();$('whInfo').textContent='Preparing photos… 正在处理照片…';for(const file of input.files)photos.push(await compress(file));paintPhotos();}catch(e){error(e.message);}finally{saving=false;setBusy();$('whInfo').textContent='';input.value='';}});
 }
-async function compress(file){if(!file.type.startsWith('image/')||file.size>25*1024*1024)throw Error('Select a photo under 25 MB. 请选择25MB以内照片。');let image;try{image=await createImageBitmap(file);}catch{throw Error('This format cannot be read. Choose JPEG, PNG or WebP. 请改选 JPEG、PNG 或 WebP 照片。');}const scale=Math.min(1,1600/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.78));if(!blob||blob.size>650*1024)throw Error('Photo is too large after compression. 请选较小照片。');const bytes=new Uint8Array(await blob.arrayBuffer()),sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return{mimeType:'image/jpeg',base64:btoa(binary),sha256};}
+async function compress(file,receivingOptions){
+ const unreadable='This format cannot be read. Choose JPEG, PNG or WebP. 请改选 JPEG、PNG 或 WebP 照片。';
+ if(!file.type.startsWith('image/')||file.size>25*1024*1024)throw Error('Select a photo under 25 MB. 请选择25MB以内照片。');
+ let image,objectUrl;
+ const canvas=document.createElement('canvas');
+ let blob,preview;
+ try{
+  try{image=await createImageBitmap(file);}catch{
+   if(!receivingOptions)throw Error(unreadable);
+   objectUrl=URL.createObjectURL(file);
+   image=new Image();image.src=objectUrl;
+   try{await image.decode();}catch{throw Error(unreadable);}
+  }
+  const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
+  const context=canvas.getContext('2d');
+  const profiles=receivingOptions?[[1600,.78],[1600,.65],[1280,.68],[1024,.62],[768,.56],[512,.5]]:[[1600,.78]];
+  for(const [maximum,quality] of profiles){
+   const scale=Math.min(1,maximum/Math.max(width,height));
+   const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+   if(!blob||canvas.width!==w||canvas.height!==h){
+    canvas.width=w;canvas.height=h;
+    context.drawImage(image,0,0,w,h);
+   }
+   blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+   if(blob&&blob.size<=650*1024)break;
+  }
+  if(receivingOptions?.preview&&blob&&blob.size<=650*1024){
+   const scale=Math.min(1,220/Math.max(width,height));
+   canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+   context.drawImage(image,0,0,canvas.width,canvas.height);
+   preview=canvas.toDataURL('image/jpeg',.72);
+  }
+ }finally{
+  image?.close?.();
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  canvas.width=0;canvas.height=0;
+ }
+ if(!blob||blob.size>650*1024)throw Error(receivingOptions?'Could not process this photo. Retake the photo or choose another image. 无法处理此照片，请重拍或选择其他图片。':'Photo is too large after compression. 请选较小照片。');
+ const bytes=new Uint8Array(await blob.arrayBuffer());
+ const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+ let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ return {mimeType:'image/jpeg',base64:btoa(binary),sha256,...(preview?{preview}:{})};
+}
 function paintPhotos(){const host=$('whPhotoDraft');host.innerHTML=photos.map((p,i)=>'<span><img alt="Selected photo 待上传照片" src="data:'+p.mimeType+';base64,'+p.base64+'"><button data-remove-photo="'+i+'" aria-label="Remove photo">×</button></span>').join('');host.querySelectorAll('[data-remove-photo]').forEach(b=>b.onclick=()=>{photos.splice(Number(b.dataset.removePhoto),1);paintPhotos();});}
 function setBusy(){dialog.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=saving);}
 function save(action){if(saving)return;if(pending){send();return;}const loaded=Number($('whLoaded')?.value||0),note=$('whNote').value.trim();if(action==='LOAD'&&(!/^\d+$/.test($('whLoaded').value)||loaded>target.quantity)){error('Enter whole cartons within Task Qty. 请输入不超过任务量的整数箱数。');return;}if((action==='UNPACK'||action==='LOAD'&&(loaded<target.quantity||loaded<target.loaded))&&!note){error('Enter a reason. 请填写原因。');return;}pending={type:'WAREHOUSE_PREPARATION_REQUEST',company,requestId:crypto.randomUUID(),input:{action,id:target.id,version:target.version,note,loaded,photos,photoStage:mode==='LOAD'?'LOADING':'PACKING'}};try{sessionStorage.setItem('warehousePending/'+company,JSON.stringify(pending));}catch{error('Keep this window open until confirmed. 请保留窗口直到保存确认。');}send();}

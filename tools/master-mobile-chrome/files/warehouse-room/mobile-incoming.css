@@ -324,6 +324,7 @@
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div { display: flex !important; flex-direction: column; gap: 3px; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div > :is(.product-name,.product-code,.product-packing) { display: block !important; color: var(--field-ink); font-size: 15px; overflow-wrap: anywhere; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div > .product-name { order: -1; font-size: 23px; font-weight: 800; line-height: 1.12; }
+  .warehouse-workroom #entry.outdoor-receipt.warehouse-receipt-readonly[data-field-receipt-screen="item"] .field-receipt-current > :is(.receipt-quantities,.receipt-evidence) { display: grid !important; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-quantities .readonly b { font-size: 26px; line-height: 1.08; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-quantities .receipt-qty-label { font-size: 13px; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .incoming-receipt-input .receipt-qty-label { font-size: 16px; }
@@ -359,5 +360,18 @@
     padding: 6px 8px; margin: 0 0 6px; border-radius: 6px;
     color: #163f79; background: #e4efff; font-size: 14px; font-weight: 750;
   }
+  #entry.outdoor-receipt #fieldReceiptAttach:not([hidden]) { min-height: 44px; color: var(--field-ink); font-weight: 750; background: #fff; border: 1px solid #a8bfd2; border-radius: 8px; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-saved-count,
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-saved {
+    display: flex; align-items: center; min-height: 56px; padding: 6px 10px;
+    border-radius: 8px; color: #174886; background: #e4efff; border: 1px solid #c0d7f4; font-weight: 800;
+  }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-saved { justify-content: center; min-width: 76px; font-size: 15px; opacity: 1; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] [data-saved-receipt-photo] .receipt-camera:has(input[capture]:enabled) { color: #000; background: var(--field-receive); border-color: var(--field-receive); }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] [data-saved-receipt-photo] [data-receipt-preview] { width: 100%; justify-content: stretch; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-saved-photo { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-saved-photo .receipt-preview-button { order: 2; width: 58px; height: 48px; min-height: 48px; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-saved-photo .receipt-preview-button img { width: 100%; height: 100%; object-fit: cover; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-saved-photo small { color: var(--field-ink); font-size: 13px; }
   #entry #fieldReceiptReload:not([hidden]) { min-height: 44px; padding: 4px 8px; color: #163f79; background: #fff; border: 1px solid #a8bfd2; border-radius: 6px; }
 }

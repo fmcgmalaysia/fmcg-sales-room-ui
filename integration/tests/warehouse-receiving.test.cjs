@@ -110,3 +110,42 @@ test('mixed PO stop locks only the affected source line',async()=>{
  const row=(await f.readOrders('NCT'))[0];assert.equal(row.receivingStoppedWaiting,false);assert.notEqual(row.workroomStatus,'COMPLETE');assert.equal(row.lines[0].receivingStoppedWaiting,true);assert.equal(row.lines[1].receivingStoppedWaiting,false);
  const input={id:'PO',version:row.version,action:'RECEIVE',lines:[{taskId:'T2',accepted:100,rejected:0,kind:'DELIVERY',reason:''}]};await f.operations.save({...f.base,input});assert.equal((await f.readOrders('NCT'))[0].lines[1].accepted,100);
 });
+test('a post-save receiving photo is attached to the original line without replaying inventory',async()=>{
+ const attempts=[];
+ const f=fixture(async packet=>{
+  attempts.push(packet);
+  if(packet.action==='ALLOCATE')return {fileId:'warehouse-photo-later'};
+  if(attempts.length===2)throw Error('Upload response lost');
+  return {...packet,ok:true};
+ });
+ const receipt=await f.operations.save({...f.base,input:await f.input(100,'DELIVERY')});
+ const before=(await f.readOrders('NCT'))[0];
+ const photo=value=>{
+  const bytes=Buffer.from([255,216,255,value,0,0,0,0,0,0,0,0]);
+  return {mimeType:'image/jpeg',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')};
+ };
+ const command={...f.base,requestId:'22222222-2222-4222-8222-222222222222',input:{id:'PO',receiptId:receipt.receiptId,taskId:'T',photo:photo(1)}};
+ await assert.rejects(f.operations.attachPhoto({...command,company:'GHR'}),/could not be confirmed/);
+ await assert.rejects(f.operations.attachPhoto({...command,input:{...command.input,taskId:'ANOTHER'}}),/could not be confirmed/);
+ await assert.rejects(f.operations.attachPhoto(command),/response lost/);
+ const attached=await f.operations.attachPhoto(command);
+ assert.deepEqual(await f.operations.attachPhoto(command),attached);
+ assert.equal(attached.photo.fileId,'warehouse-photo-later');
+ assert.equal(attached.alreadyAttached,false);
+ const other={...command,requestId:'33333333-3333-4333-8333-333333333333',input:{...command.input,photo:photo(2)}};
+ assert.equal((await f.operations.attachPhoto(other)).alreadyAttached,true);
+ assert.deepEqual(attempts.map(packet=>packet.action),['ALLOCATE','PHOTO_UPLOAD','PHOTO_UPLOAD']);
+ assert.equal(attempts[1].fileId,attempts[2].fileId);
+ const after=(await f.readOrders('NCT'))[0];
+ assert.equal(after.version,before.version);
+ assert.equal(after.history.length,1);
+ assert.equal(after.completedAt,before.completedAt);
+ assert.deepEqual(after.lines,before.lines);
+ assert.equal(after.history[0].lines[0].photo.fileId,attached.photo.fileId);
+ const visible=load('warehouseDeliveryView.js').projectWarehouseReceivingOrder(after);
+ assert.equal(JSON.stringify(visible.history[0].lines[0].photo),JSON.stringify(attached.photo));
+ const records=[...f.records.values()];
+ assert.equal(records.filter(row=>row.action==='WAREHOUSE_RECEIPT_SAVED').length,1);
+ assert.equal(records.filter(row=>row.action==='WAREHOUSE_RECEIPT_PHOTO_ATTACHED').length,1);
+ assert.doesNotMatch(JSON.stringify(records),/"base64"/);
+});

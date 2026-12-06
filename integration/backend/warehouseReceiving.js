@@ -7,6 +7,7 @@ import { validatePackingPhotos } from 'backend/packingListPhotos.js';
 const text=value=>String(value??'').trim();
 const quantity=value=>Number.isSafeInteger(value)&&value>=0&&value<=9999;
 export const RECEIPT_ACTION='WAREHOUSE_RECEIPT_SAVED';
+const RECEIPT_PHOTO_ACTION='WAREHOUSE_RECEIPT_PHOTO_ATTACHED';
 export function requireWarehouseStaff(member,records){
   const email=text(member?.loginEmail).toLowerCase();
   if(!member?._id||!email||member.status!=='APPROVED')throw Error('Please sign in with your approved Master staff account.');
@@ -49,6 +50,7 @@ export function readWarehouseTask(task,activity,allocations){
 }
 
 export function projectWarehouseOrders({company,purchaseOrders,tasks,activity,receiptHistoryReview}){
+  const attachments=new Map(activity.filter(event=>event.action===RECEIPT_PHOTO_ACTION&&event.result==='SAVED'&&event.details?.company===company).map(event=>[JSON.stringify([event.description,event.details.receiptId,event.details.taskId]),event.details.photo]));
   const images=new Map(tasks.filter(task=>task.productImageUrl).map(task=>[task.id,task.productImageUrl]));
   return purchaseOrders.map(po=>{
     if(po.company!==company)throw Error('Warehouse purchase company mismatch.');
@@ -79,7 +81,10 @@ export function projectWarehouseOrders({company,purchaseOrders,tasks,activity,re
     const receivingTaskComplete=lines.length>0&&lines.every(line=>line.remaining===0&&!line.issue||stopped(line));
     const completionTimes=receivingTaskComplete?lines.map(line=>stopped(line)?.decision.at||receipt.lines.find(saved=>saved.taskId===line.taskId)?.at).filter(Boolean).sort():[];
     return {id:po.id,company,number:po.number,...(po.procurementSavePending?{procurementSavePending:true}:{}),correctionAllowed:!po.invoiceChecked&&!po.supplierAccount?.closed,selfCollect:po.selfCollect===true,shortageIssues:po.shortageIssues||[],shipmentDates:po.shipmentDates,supplierId:po.supplierId,supplierName:po.supplierName,supplierShortName:po.supplierShortName,customerName:po.customerName,customerId:po.customerId,customerIds:po.customerIds,customers:po.customers,createdAt:po.createdAt,createdBy:po.createdBy,
-      version:operationId(po.id,po.contentVersion||po.version,po.supplierId,po.selfCollect===true,po.invoiceChecked===true,po.supplierAccount?.closed===true,receipt.revision,lines),revision:receipt.revision,lines:lines.map(line=>images.has(line.taskId)?{...line,productImageUrl:images.get(line.taskId)}:line),history:receipt.history.map(event=>({id:event.title,at:new Date(event.activityTime).toISOString(),by:event.initiatedByStaffName,lines:event.details.lines})),
+      version:operationId(po.id,po.contentVersion||po.version,po.supplierId,po.selfCollect===true,po.invoiceChecked===true,po.supplierAccount?.closed===true,receipt.revision,lines),revision:receipt.revision,lines:lines.map(line=>images.has(line.taskId)?{...line,productImageUrl:images.get(line.taskId)}:line),history:receipt.history.map(event=>({id:event.title,at:new Date(event.activityTime).toISOString(),by:event.initiatedByStaffName,lines:event.details.lines.map(line=>{
+        const attached=attachments.get(JSON.stringify([po.id,event.title,line.taskId]));
+        return !line.photo&&attached?{...line,photo:attached}:line;
+      })})),
       status:issue?'ISSUE':complete?'COMPLETE':receipt.revision?'PARTIAL':'WAITING',itemCount:new Set(lines.map(line=>JSON.stringify([line.barcode,line.packing]))).size,pendingItems:new Set(lines.filter(line=>line.remaining>0||line.issue).map(line=>JSON.stringify([line.barcode,line.packing]))).size,
       completedAt:complete?receipt.history.at(-1)?.activityTime||null:null,workroomCompletedAt:completionTimes.at(-1)||null,receivingStoppedWaiting:receivingTaskComplete&&lines.some(line=>Boolean(stopped(line))),workroomStatus:po.invoiceChecked&&po.finance?.receiptResolved||receivingTaskComplete?'COMPLETE':issue?'ISSUE':complete?'COMPLETE':receipt.revision?'PARTIAL':'WAITING',approvedReceiptTarget:po.invoiceChecked&&po.finance?.receiptResolved?lines.reduce((n,line)=>n+line.accepted,0):null,documents:po.documents,documentState:po.documentStates?.DO?.state,stockCases:po.stockCases||[]};
   }).filter(Boolean);
@@ -147,6 +152,36 @@ export function createWarehouseOperations({store,names,readOrders,documentServic
         await store.insert(names[company].activity,{...plan.event,activityTime:new Date(plan.event.activityTime)});
       }
       return {ok:true,company,requestId,poId:plan.event.description,receiptId:plan.event.title,savedAt:plan.event.activityTime};
+    }});
+  },
+  attachPhoto:async({company,staff,requestId,input})=>{
+    const {id,receiptId,taskId,photo}=input||{};
+    if(!names[company]||typeof id!=='string'||!id||id.length>160||!/^[a-f0-9]{32}$/.test(receiptId||'')||typeof taskId!=='string'||!taskId||taskId.length>200||typeof documentService!=='function')throw Error('Warehouse receipt photo target is invalid.');
+    const verified=validatePackingPhotos([photo])[0];
+    const {sha256,mimeType,size}=verified,collection=names[company].activity;
+    const attachmentId=operationId(company,receiptId,taskId,RECEIPT_PHOTO_ACTION);
+    const outcome=photo=>({ok:true,company,requestId,poId:id,receiptId,taskId,photo:{fileId:photo.fileId,name:photo.name},alreadyAttached:photo.sha256!==sha256});
+    return journal({collection,scope:company+'/WAREHOUSE_RECEIPT_PHOTO/'+attachmentId,entityId:id,requestId,staff,input:{id,receiptId,taskId,sha256,mimeType,size},prepare:async()=>{
+      const receipt=await store.read(collection,receiptId);
+      const line=receipt?.details?.lines?.find(row=>row.taskId===taskId);
+      if(receipt?.action!==RECEIPT_ACTION||receipt.result!=='SAVED'||receipt.title!==receiptId||receipt.description!==id||receipt.details?.company!==company||!line||line.kind==='CORRECTION')throw Error('Warehouse saved receipt or product line could not be confirmed.');
+      const existing=(await store.read(collection,attachmentId))?.details?.photo||line.photo;
+      if(existing)return {existing};
+      const allocated=await documentService({action:'ALLOCATE',company});
+      if(!/^[A-Za-z0-9_-]{10,200}$/.test(allocated?.fileId||''))throw Error('Warehouse photo allocation is unconfirmed. Retry the same upload.');
+      const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mimeType];
+      const name=`${company}-${attachmentId}-RECEIVING-1.${extension}`,fileId=allocated.fileId;
+      const file={fileId,name,sha256,mimeType,size};
+      const upload={action:'PHOTO_UPLOAD',type:'RECEIVING',department:'WAREHOUSE',company,poId:operationId(company,id,taskId,'RECEIVING_PHOTO'),...file};
+      return {upload,event:{_id:attachmentId,title:attachmentId,description:id,action:RECEIPT_PHOTO_ACTION,result:'SAVED',actorType:'STAFF',initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,activityTime:now().toISOString(),message:'Warehouse receipt photo attached',details:{company,receiptId,taskId,photo:file}}};
+    },apply:async plan=>{
+      const existing=(await store.read(collection,attachmentId))?.details?.photo||plan.existing;
+      if(existing)return outcome(existing);
+      const upload=plan.upload;
+      const confirmed=await documentService({...upload,base64:verified.base64});
+      if(confirmed?.ok!==true||['fileId','company','poId','name','sha256','mimeType','size'].some(key=>confirmed[key]!==upload[key]))throw Error('Warehouse photo upload is unconfirmed. Retry the same upload.');
+      await store.insert(collection,{...plan.event,activityTime:new Date(plan.event.activityTime)});
+      return outcome(plan.event.details.photo);
     }});
   }};
 }
