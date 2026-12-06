@@ -199,8 +199,8 @@ function beginFieldReceipt(){
  if(entryReadOnly){setFieldReceiptScreen('history');$('receiptDetails').open=true;return;}
  showFieldReceiptItems();
 }
-function showFieldReceiptItems(){
- const entered=new Set([...$('entryLines').querySelectorAll('[data-line]')].filter(section=>{
+function fieldReceiptDraftIndexes(){
+ return new Set([...$('entryLines').querySelectorAll('[data-line]')].filter(section=>{
   const index=Number(section.dataset.line);
   if(!receiptEditable(index))return false;
   const line=selected.lines[index],qty=section.querySelector('[data-field="accepted"]').value;
@@ -208,6 +208,24 @@ function showFieldReceiptItems(){
   if(correcting)return qty!==String(line.accepted)||rejected!==String(line.rejected);
   return qty!==''||Number(rejected)>0||receiptPhotos.has(line.taskId);
  }).map(section=>Number(section.dataset.line)));
+}
+function nextFieldReceiptItem(){
+ if(correcting)return -1;
+ return selected.lines.findIndex((line,index)=>index>fieldReceiptItem&&!line.receivingStoppedWaiting&&(line.remaining>0||line.issue));
+}
+function updateFieldReceiptActions(entered){
+ if(!fieldReceiptEnabled()||!selected)return;
+ const stage=$('entry').dataset.fieldReceiptScreen;
+ if(stage!=='item'&&stage!=='items')return;
+ const busy=saving||Boolean(pending)||Boolean(receiptPhotoReading);
+ const next=$('fieldReceiptNext');
+ next.hidden=stage!=='item'||nextFieldReceiptItem()<0;
+ next.disabled=busy;
+ $('fieldReceiptItemList').disabled=busy;
+ $('fieldReceiptReviewDraft').disabled=busy||!(entered||fieldReceiptDraftIndexes()).size;
+}
+function showFieldReceiptItems(){
+ const entered=fieldReceiptDraftIndexes();
  $('fieldReceiptItems').innerHTML=selected.lines.map((line,index)=>{
   const state=line.issue?'issue':line.receivingStoppedWaiting&&line.remaining>0?'stopped':line.remaining===0?'complete':'receive';
   const status=state==='issue'?'! Issue':state==='stopped'?'Closed balance':state==='complete'?'✓ Received':line.remaining+' CTN due';
@@ -216,7 +234,7 @@ function showFieldReceiptItems(){
  }).join('');
  setFieldReceiptScreen('items');
  $('entryBody').scrollTop=fieldReceiptListScroll;
- $('fieldReceiptReviewDraft').disabled=!entered.size||saving||Boolean(pending)||Boolean(receiptPhotoReading);
+ updateFieldReceiptActions(entered);
 }
 function selectFieldReceiptItem(index,openBalance=true){
  if(!selected.lines[index])return;
@@ -226,6 +244,7 @@ function selectFieldReceiptItem(index,openBalance=true){
  markFieldReceiptItem();
  $('fieldReceiptPosition').textContent='Item '+(index+1)+' of '+selected.lines.length;
  if(openBalance)$('entryLines').querySelector('.field-receipt-current [data-receipt-action="receive"]')?.click();
+ updateFieldReceiptActions();
 }
 function prepareFieldReceipt(){
  const lines=selected.lines;
@@ -271,7 +290,7 @@ function receiptSummary(line,index) {
  if(entryReadOnly)return '<div class="warehouse-item-summary">'+name+values+'</div>';
  return '<button class="warehouse-item-summary" type="button" data-warehouse-receipt-toggle="'+index+'" aria-expanded="'+String(index===expandedReceiptLine)+'">'+name+values+'<span class="warehouse-item-draft" hidden></span><span class="warehouse-item-chevron" aria-hidden="true">›</span></button>';
 }
-function receiptRowMarkup(line,index){const editable=receiptEditable(index);return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)}</span><strong class="product-name">${esc(line.name)}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}</div>${editable&&!correcting?receiptPhotoField(line):''}${editable?`<div class="receipt-reason"><label data-reason-label>Pending reason 待收原因</label><select data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option><option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
+function receiptRowMarkup(line,index){const editable=receiptEditable(index);return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)}</span><strong class="product-name">${esc(line.name)}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label><p data-field-receipt-preview hidden></p>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}</div>${editable&&!correcting?receiptPhotoField(line):''}${editable?`<div class="receipt-reason"><label data-reason-label>Pending reason 待收原因</label><select data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option><option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
 function renderReceiptRows(){
  $('entryLines').innerHTML=selected.lines.map(receiptRowMarkup).join('');
  if(fieldReceiptEnabled())markFieldReceiptItem();
@@ -327,6 +346,7 @@ function setSaving(value){
  $('cancelEntry').textContent=canMinimize?'Back to list':entryReadOnly?'Close':'Cancel';
  $('fieldReceiptReviewDraft').disabled=busy||Boolean(pending);
  $('fieldReceiptBack').disabled=busy||Boolean(pending);
+ updateFieldReceiptActions();
 }
 let receiptRecovery=null;
 const receiptRecoveryDelays=[5000,15000,45000];
@@ -437,9 +457,15 @@ if(window.departmentMessages)window.departmentMessages.onIssue=issue=>{if(issue.
 function receiptHints(){
  $('entryLines').querySelectorAll('[data-line]').forEach(section=>{
   const index=Number(section.dataset.line);if(!receiptEditable(index))return;const line=selected.lines[index],field=name=>section.querySelector('[data-field="'+name+'"]'),input=field('accepted'),accepted=Number(input.value),waiting=Math.max(0,line.remaining-accepted);
-  section.querySelector('[data-waiting]').textContent=correcting?Math.max(0,line.planned-accepted):waiting;
+  const previewWaiting=correcting?Math.max(0,line.planned-accepted):waiting;
+  const mobileDraft=fieldReceiptEnabled();
+  section.querySelector('[data-waiting]').textContent=mobileDraft?line.remaining:previewWaiting;
   const rejectedLabel=section.querySelector('[data-rejected-label]'),rejectedInput=field('rejected');
   const select=field('kind'),reason=field('reason'),blank=input.value.trim()==='',over=!blank&&accepted>(correcting?line.planned:line.remaining);const needsReason=!blank&&!over&&waiting>0;section.querySelector('.receipt-reason').hidden=!correcting&&!needsReason;select.hidden=correcting||!needsReason;select.required=!select.hidden;input.setAttribute('aria-invalid',String(over));receiptPhotoLocks(section);section.querySelector('[data-reason-label]').hidden=select.hidden;
+  const preview=section.querySelector('[data-field-receipt-preview]');
+  const showPreview=mobileDraft&&!blank&&!over&&Number.isSafeInteger(accepted)&&accepted>=0&&(!correcting||accepted!==line.accepted);
+  preview.hidden=!showPreview;
+  if(showPreview)preview.textContent='Draft · '+previewWaiting+' CTN due after saving';
   const warning='More than the task quantity. Contact Purchase and enter at most '+input.max+' CTN. 超过任务箱数，请联系采购并输入不超过 '+input.max+' 箱。';
   if(over){section.dataset.receiptWarning=warning;}
   else delete section.dataset.receiptWarning;
@@ -468,6 +494,7 @@ function receiptHints(){
   if(rejectionReason(kind)&&rejectionQtyError(field('rejected')))return false;
   return !((accepted<line.remaining||rejected>0||kind!=='DELIVERY'||line.issue)&&!field('reason').value.trim())&&!(accepted<line.remaining&&kind==='DELIVERY');
  }))$('entryError').textContent='';
+ updateFieldReceiptActions();
 }
 $('entryLines').addEventListener('focusin',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]')||field.disabled||field.readOnly)return;if(!correcting&&field.dataset.field==='accepted'&&field.value==='0'){field.select();return;}field.dataset.beforeFocus=field.value;field.value='';});
 $('entryLines').addEventListener('focusout',event=>{const field=event.target;if(!field.matches('input[type="number"][data-field]'))return;if(field.value===''&&!field.validity.badInput&&Number(field.dataset.beforeFocus)>0)field.value=field.dataset.beforeFocus;delete field.dataset.beforeFocus;receiptHints();});
@@ -529,6 +556,18 @@ $('fieldReceiptItems').onclick=event=>{
  selectFieldReceiptItem(Number(item.dataset.fieldItem));
 };
 $('fieldReceiptReviewDraft').onclick=reviewFieldReceipt;
+$('fieldReceiptItemList').onclick=showFieldReceiptItems;
+$('fieldReceiptNext').onclick=()=>{
+ const input=$('entryLines').querySelector('.field-receipt-current [data-field="accepted"]');
+ if(input&&(input.validity.badInput||input.validity.rangeOverflow||input.validity.rangeUnderflow||input.validity.stepMismatch)){
+  $('entryError').textContent='Enter whole cartons within the pending quantity. 请输入待收范围内的整数箱数。';
+  return;
+ }
+ const next=nextFieldReceiptItem();
+ if(next<0)return;
+ $('entryError').textContent='';
+ selectFieldReceiptItem(next);
+};
 $('fieldReceiptBack').onclick=showFieldReceiptItems;
 $('reviewReceiptSave').onclick=reopenReceipt;
 $('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEventListener('cancel',event=>{event.preventDefault();close();});$('saveReceipt').onclick=save;$('refresh').onclick=request;$('login').onclick=()=>parent.postMessage({type:'WAREHOUSE_LOGIN_REQUEST'},'*');$('search').oninput=render;$('supplier').onchange=render;mobileIncoming?.addEventListener('change',()=>{if(view==='receiving')render();});

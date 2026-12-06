@@ -1,5 +1,5 @@
 {
-  "version": "20261206-warehouse-outdoor-receiving-v3",
+  "version": "20261206-warehouse-outdoor-receiving-v4",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -171,8 +171,8 @@
     "warehouse-room/app.js": "1d35a1df15c2511bc65722400d9a0ab6c2f414c061bb0d285991eaac0d57bf70",
     "warehouse-room/dispatch.js": "a8a5eab45d224e44d46b421a77328614ab0de5fb88a0867e7e1fdf1cd2cd3804",
     "warehouse-room/image-hover.js": "a6a38de427feffc6d3ce1806b368f6d37ce4c0e2bf65c04d1aba780fb20d5193",
-    "warehouse-room/index.html": "9e9883df7df9a435d7d8a5541ff836fe14727812ae13797c03ae130fe72a9ec4",
-    "warehouse-room/mobile-incoming.css": "5d21b01ba1c5efb3270aecfef279b928be605dadb0599519eaa3ec2a49c2e9b2",
+    "warehouse-room/index.html": "a9c8f0ba7e5dab4d9dda79117b70462a6e08404f76634c40039d1b6917ca9da8",
+    "warehouse-room/mobile-incoming.css": "42bc7141645c68800be492d727227974f3a5f168525b0ce151c10d0f0cdbc0b4",
     "warehouse-room/stock-control-app.js": "74fce42bf866d345309be8cd5e38b2827347852add669729678ba050cc52ffce",
     "warehouse-room/stock-control-embedded.css": "b41684c07669aaf5bf872c20314e3442d757564199cc495032ce315ef911ae4c",
     "warehouse-room/stock-control-link.js": "9b7a3d58e24586221aff2037c437db7889a796aa7d7ab796f8b08378cb03e5d9",
@@ -189,7 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "warehouse-room/index.html": "a9c8f0ba7e5dab4d9dda79117b70462a6e08404f76634c40039d1b6917ca9da8",
-    "warehouse-room/mobile-incoming.css": "42bc7141645c68800be492d727227974f3a5f168525b0ce151c10d0f0cdbc0b4"
+    "warehouse-room/index.html": "3f53aa2528135ae13bb4431866a775fcba02be584993a3a0f1d79e234c69afd2",
+    "warehouse-room/app.js": "34d0ee51d9ca784c4ed23aa82edf5650a63b9d77506238575238c0ab6a7eaa62",
+    "warehouse-room/mobile-incoming.css": "5991becd1131fdafccf94935eac8260bb9c53ca7c9b53f99bf21ba3486584a46"
   }
 }
