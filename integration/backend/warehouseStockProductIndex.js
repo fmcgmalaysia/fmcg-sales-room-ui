@@ -38,7 +38,7 @@ async function readPointbaseProducts(barcodes) {
 
 export async function refreshWarehouseProductIndex() {
   // The job runs server-side. It reads both company workspaces without acting as a staff member.
-  const contexts = await Promise.all(['NCT', 'GHR'].map(company => readFulfilmentContext(company, {}, { includeSuppliers: false })));
+  const contexts = await Promise.all(['NCT', 'GHR'].map(company => readFulfilmentContext(company, {}, { includeSuppliers: false, activityRead: undefined })));
   const barcodes = [...new Set(contexts.flatMap(productsInUse))].sort();
   const products = await readPointbaseProducts(barcodes);
   const payload = JSON.stringify(products);
