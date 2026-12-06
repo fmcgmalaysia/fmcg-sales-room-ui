@@ -33,3 +33,7 @@ if (header && window.parent !== window) {
 if (document.body.classList.contains('wix-quotation-workroom')) {
   void import('../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1');
 }
+
+if (header && document.querySelector('main') && !document.body.classList.contains('touch-staff')) {
+  void import('../master-shared/workroom-back-to-top.js?v=20261206-master-workroom-back-to-top-v1');
+}

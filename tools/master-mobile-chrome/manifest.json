@@ -1,5 +1,5 @@
 {
-  "version": "20261206-purchase-since-two-lines-v1",
+  "version": "20261206-master-back-to-top-purchase-v1",
   "baseline": {
     "account-menu/account-menu.css": "fb9a070fc83c432f41b5f5bdb8a025e91f2b80144d4f4311a252bba64aef23bf",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -189,6 +189,9 @@
   },
   "overlay": {
     "purchase-live/index-20261124-split-surplus.html": "3989cff6ea8d1f4f80c30a3b5070a98a9639891179c974690900db810077e526",
-    "purchase-live/task-grid.js": "66ca3055ed757be5e646e5fc5be162bdcc83a210f44eafa7a0e98b88b797855d"
+    "purchase-live/task-grid.js": "66ca3055ed757be5e646e5fc5be162bdcc83a210f44eafa7a0e98b88b797855d",
+    "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
+    "account-menu/workroom-account.js": "f5582774305d5f79988e95c4fe822a6b9fab80043c7976591ea152416ba3c0b9",
+    "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   }
 }

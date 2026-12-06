@@ -1,0 +1,200 @@
+.account-menu-trigger {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--account-menu-icon, currentColor);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.account-menu-trigger[hidden],
+.account-menu-panel [hidden],
+.touch-portal .has-account-menu #signout {
+  display: none;
+}
+
+html body header[data-master-workroom-header] > .account-menu-trigger {
+  order: 4;
+}
+
+html body header[data-master-workroom-header]:not(:has(> :is(.workroom-company-switch:not([hidden]), #staff, .staff, .session, .header-bottom))) > .account-menu-trigger {
+  margin-inline-start: auto;
+}
+
+@media (min-width: 801px) {
+  /* Finance and Warehouse can position the existing Refresh action over the masthead. */
+  html body:has(main :is(#refresh, #accountRefresh, #refreshDebtors):not([hidden])) > header.department-header.has-account-menu:has(> .account-menu-trigger) {
+    padding-inline-end: 88px !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  html body header[data-master-workroom-header].has-account-menu:has(> .account-menu-trigger):has([data-ltpos-brand-mark]) {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  html body header[data-master-workroom-header] > .account-menu-trigger {
+    grid-area: 1 / 4;
+  }
+
+  html body header[data-master-workroom-header].has-account-menu:has(> .account-menu-trigger):has([data-ltpos-brand-mark]) > .app-header-search {
+    grid-column: 1 / -1;
+  }
+}
+
+.account-menu-trigger:hover,
+.account-menu-trigger[aria-expanded="true"] {
+  border-color: currentColor;
+}
+
+.account-menu-trigger:focus-visible,
+.account-menu-panel button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.account-menu-avatar {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+}
+
+.account-menu-avatar::before,
+.account-menu-avatar::after {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1.6px solid currentColor;
+  box-sizing: border-box;
+  content: "";
+}
+
+.account-menu-avatar::before {
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.account-menu-avatar::after {
+  top: 13px;
+  width: 18px;
+  height: 9px;
+  border-radius: 10px 10px 3px 3px;
+}
+
+dialog.account-menu-panel {
+  position: fixed;
+  inset: auto;
+  transform: none;
+  box-sizing: border-box;
+  min-height: 0;
+  width: min(272px, calc(100vw - 16px));
+  max-height: min(400px, 68vh);
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  color: #18334d;
+  background: #fff;
+  border: 1px solid #c4d2df;
+  border-radius: 10px;
+  box-shadow: 0 14px 36px #102c4a24;
+  font: inherit;
+}
+
+.account-menu-panel::backdrop {
+  background: transparent;
+}
+
+.account-menu-name {
+  display: block;
+  padding: 10px 10px 8px;
+  overflow-wrap: anywhere;
+}
+
+.account-menu-panel button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.account-menu-panel button:hover {
+  background: #eef4f9;
+}
+
+.account-menu-panel button:disabled {
+  cursor: wait;
+}
+
+.account-menu-profile-details,
+.account-menu-message:not(:empty) {
+  margin: 0;
+  padding: 3px 10px 8px;
+  color: #465d73;
+  overflow-wrap: anywhere;
+}
+
+.account-menu-message:empty {
+  display: none;
+}
+
+/* Floating navigation within MASTER workrooms. */
+body > button[data-master-back-to-top] {
+  box-sizing: border-box;
+  position: fixed;
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  inset-block-end: max(16px, calc(env(safe-area-inset-bottom) + 10px));
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #244b6b;
+  border-radius: 8px;
+  background: #173650;
+  color: #fff;
+  box-shadow: 0 2px 7px #17365040;
+  cursor: pointer;
+  touch-action: manipulation;
+  z-index: 18;
+}
+body > button[data-master-back-to-top][hidden],
+body:has(dialog[open]) > button[data-master-back-to-top] { display: none; }
+body > button[data-master-back-to-top]:hover { background: #244b6b; }
+body > button[data-master-back-to-top]:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+body > button[data-master-back-to-top]::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 9px;
+  height: 9px;
+  border-block-start: 2px solid currentColor;
+  border-inline-start: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+body > button[data-master-back-to-top]::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 2px;
+  height: 14px;
+  background: currentColor;
+  border-radius: 1px;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  body > button[data-master-back-to-top] { width: 44px; height: 44px; }
+}
