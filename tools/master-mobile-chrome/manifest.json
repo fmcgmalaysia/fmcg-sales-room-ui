@@ -1,5 +1,5 @@
 {
-  "version": "20261206-support-desk-dialog-mobile-v1",
+  "version": "20261206-support-workroom-closeout-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -189,7 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "support-room/workroom.css": "bc8ed0fb99ea88e156a7868d52dc5e20d5b51f88c818d9db2f80387d3754bdf4",
-    "support-room/workroom.html": "90238fcd9b6aa45215ee4aa68d00f157cdf2ac2af044394f26700ca4dc174d98"
+    "support-room/workroom.css": "03bc789e8a1b1bc21e0cf6f8faaf8e4a47e5459cf3b7839d6e8e09cf1e00138c",
+    "support-room/workroom.html": "931d10efe4042eb2b56d1b1f44172c296acc211a0d7e2ab2af42303696c79a76",
+    "support-room/workroom-20261125-sourcing-handoff.js": "cf70996f35f2af16a29eea0eb8ac7c5806596115faf445bc2a1a4df425af5930"
   }
 }
