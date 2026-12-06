@@ -269,7 +269,7 @@
   .warehouse-workroom #entry.outdoor-receipt[open] { width: min(540px,100%); max-width: 100%; max-height: calc(100dvh - 8px); }
   .warehouse-workroom #entry.incoming-receipt .dialog-header #entrySupplier { font-size: clamp(20px, 5.6vw, 24px); font-weight: 850; }
   .warehouse-workroom #entry.incoming-receipt .dialog-header #entryPo { font-size: 15px; font-weight: 650; }
-  .warehouse-workroom #entry.outdoor-receipt #entryReview { font-size: 15px; }
+  .warehouse-workroom #entry.outdoor-receipt #entryReview { display: none; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="overview"] :is(#entryLines,#receiptDetails,#saveReceipt),
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="items"] :is(#entryLines,#receiptDetails,#saveReceipt),
   .warehouse-workroom #entry.outdoor-receipt .warehouse-receipt-list-head,
