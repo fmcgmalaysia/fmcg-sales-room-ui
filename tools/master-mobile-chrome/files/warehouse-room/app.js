@@ -272,12 +272,18 @@ let fieldReceiptItem=0;
 let fieldReceiptListScroll=0;
 let fieldReceiptSubmitting=false;
 let fieldReceiptRefresh=null;
+const fieldReceiptPreviousButton=$('fieldReceiptPrevious'),fieldReceiptNextButton=$('fieldReceiptNext');
 const fieldReceiptEnabled=()=>mobileIncoming?.matches&&$('entry').classList.contains('outdoor-receipt');
 function markFieldReceiptItem(){
  $('entryLines').querySelectorAll('[data-line]').forEach(section=>{
   const active=Number(section.dataset.line)===fieldReceiptItem;
   section.classList.toggle('field-receipt-current',active);
   if(fieldReceiptEnabled())section.querySelector('[data-warehouse-receipt-toggle]')?.setAttribute('aria-expanded',String(active));
+  if(active&&fieldReceiptEnabled()){
+   const thumbnail=section.querySelector('.receipt-product > .receipt-thumb');
+   thumbnail?.before(fieldReceiptPreviousButton);
+   thumbnail?.after(fieldReceiptNextButton);
+  }
  });
 }
 function setFieldReceiptScreen(screen){
@@ -327,7 +333,7 @@ function updateFieldReceiptActions(){
  const stage=$('entry').dataset.fieldReceiptScreen;
  if(stage!=='item'&&stage!=='items')return;
  const busy=saving||Boolean(pending)||Boolean(receiptPhotoReading)||Boolean(fieldReceiptRefresh);
- const previous=$('fieldReceiptPrevious'),next=$('fieldReceiptNext');
+ const previous=fieldReceiptPreviousButton,next=fieldReceiptNextButton;
  previous.disabled=busy||correcting||fieldReceiptItem===0;
  next.disabled=busy||correcting||fieldReceiptItem>=selected.lines.length-1;
  const section=fieldReceiptItemSection();

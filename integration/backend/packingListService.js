@@ -11,6 +11,7 @@ import { createShortloadResolutionOperations, pendingShortloadResolutions } from
 import { deskTaskPortions, readShortloadResolutions, readDeskCommitments } from 'backend/shortloadResolutionModel.js';
 import { readPhysicalOutflows, deskLoadedInvoiceQuantity } from 'backend/physicalOutflow.js';
 import { indexWarehouseCbm, validCbm, warehouseCbm } from 'backend/warehouseCbm.js';
+import { readWarehouseProductIndex } from 'backend/warehouseStockProductIndex.js';
 const readContext=async(company,staff,options)=>projectPackingContext(await readFulfilmentContext(company,staff,options));
 const saveDeskOperation=createPackingListOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext,documentService:requestPurchaseDocument});
 const resolveShortload=createShortloadResolutionOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext});
@@ -26,13 +27,32 @@ function issuedDeliveryRows(list,invoice){
  const ids=new Set(order);
  return orderDeliveryRows({...list,lines:list.lines.filter(line=>ids.has(line.taskId)||line.loaded>0)},order);
 }
+const deliverySortCollator=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+const deliveryBarcode=line=>String(line.barcode??'').trim();
+function sortDeliveryByPointbase(list,products){
+ if(!products.size)return list;
+ const sortId=line=>products.get(deliveryBarcode(line))?.sortId;
+ return {...list,lines:[...list.lines].sort((a,b)=>{
+  const left=sortId(a),right=sortId(b);
+  if(left&&right)return deliverySortCollator.compare(left,right);
+  return Number(Boolean(right))-Number(Boolean(left));
+ })};
+}
 export async function readPackingWorkroom(company,staff,{activityRead}={}){
  const context=await readContext(company,staff,{includeSuppliers:false,activityRead}),view=projectPackingWorkroom(context,staff.packingDepartment),locks=readSupportDeskLocks(context.physicalContext),desks=readSupportDesks(context.physicalContext.activity,company).map(state=>currentSupportDeskState(context.physicalContext,state,locks)),issued=locks.filter(row=>row.status==='ISSUED'),lists=view.lists.filter(list=>list.desk).map(list=>{const state=desks.find(row=>row.customerId===list.customerId);const currentAuthorization=Boolean(state?.deliveryHolds?.some(hold=>hold.listId===list.id));const awaitingDeskArchive=currentAuthorization&&issued.some(row=>row.archiveRequired===true&&row.customerId===list.customerId&&row.desk===list.desk.number&&row.snapshot.batchId===list.desk.batchId);return {...list,currentAuthorization,awaitingDeskArchive,batchComplete:list.status!=='CANCELLED'&&!currentAuthorization&&issued.some(row=>row.customerId===list.customerId&&row.desk===list.desk.number&&(row.snapshot.batchId||supportDeskBatchId({company,customerId:list.customerId},list.desk.number))===(list.desk.batchId||supportDeskBatchId({company,customerId:list.customerId},list.desk.number))),currentDesk:currentAuthorization?{references:state?.references?.find(row=>row.desk===list.desk.number)||null,shipment:state?.shipments.find(row=>row.desk===list.desk.number)||null}:{references:list.desk.references||null,shipment:list.desk.shipment||null}};});
  const common={company,version:view.version,readAt:view.readAt,deskDeliveryVersion:2,staff:{staffName:staff.staffName},department:staff.packingDepartment};
  if(staff.packingDepartment==='WAREHOUSE'){
   const cbmEvidence=indexWarehouseCbm(context.physicalContext.activity);
   const orderTasks=new Map(context.physicalContext.tasks.map(task=>[task.id,task]));
-  const authorized=currentDeskDeliveries(lists,desks).filter(list=>list.lines.length).map(list=>{
+  const openLists=currentDeskDeliveries(lists,desks).filter(list=>list.lines.length);
+  const sortable=list=>!list.awaitingDeskArchive&&!list.batchComplete&&list.status!=='COMPLETED';
+  const barcodes=[...new Set(openLists.filter(sortable).flatMap(list=>list.lines.map(deliveryBarcode)).filter(Boolean))];
+  let products=new Map();
+  if(barcodes.length){
+   try{({products}=await readWarehouseProductIndex(barcodes,{snapshotOnly:true}));}
+   catch(error){console.warn('Warehouse delivery Sort ID snapshot is unavailable.',error.message);}
+  }
+  const authorized=openLists.map(list=>{
    const available=new Map(packingAvailability(context,list.id).map(row=>[row.taskId,row]));
    const state=desks.find(row=>row.customerId===list.customerId),batchId=list.desk.batchId||supportDeskBatchId(state,list.desk.number);
    const invoice=issued.find(row=>row.customerId===list.customerId&&row.desk===list.desk.number&&row.snapshot.batchId===batchId);
@@ -46,8 +66,10 @@ export async function readPackingWorkroom(company,staff,{activityRead}={}){
     const openingPick=readiness.ready?deskOpeningLotPlan(context,list,line):null;
     return {...line,...(productImageUrl?{productImageUrl}:{}),...(validCbm(cbm)?{cbm}:{}),...openingPick,readiness,readyQuantity:stock&&!stock.review?Math.max(0,Math.min((line.resolution?.maximum??line.quantity)-line.loaded,stock.readyToArrange)):0};
    });
-   const order=invoice?.snapshot.rowOrder??state?.rowOrders?.find(row=>row.desk===list.desk.number&&row.batchId===batchId)?.taskIds??[];
-   return projectWarehouseDeliveryList(invoice?.snapshot.rowOrder?issuedDeliveryRows({...list,lines},invoice):orderDeliveryRows({...list,lines},order));
+   if(invoice?.snapshot.rowOrder)return projectWarehouseDeliveryList(issuedDeliveryRows({...list,lines},invoice));
+   const order=state?.rowOrders?.find(row=>row.desk===list.desk.number&&row.batchId===batchId)?.taskIds??[];
+   const ordered=orderDeliveryRows({...list,lines},order);
+   return projectWarehouseDeliveryList(!invoice&&sortable(list)?sortDeliveryByPointbase(ordered,products):ordered);
   });
   return {...common,lists:authorized,completedLists:lists.filter(list=>list.batchComplete).map(list=>{
    const batchId=list.desk.batchId||supportDeskBatchId({company,customerId:list.customerId},list.desk.number);

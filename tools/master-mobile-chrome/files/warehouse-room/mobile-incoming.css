@@ -316,7 +316,7 @@
     gap: 8px; border: 0; margin: 0; padding: 0; background: #fff;
   }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product {
-    display: grid !important; grid-column: 1/-1; grid-row: auto; gap: 7px; padding: 0; min-width: 0;
+    display: grid !important; grid-column: 1/-1; grid-row: auto; grid-template-columns: 48px minmax(0,1fr) 48px; align-items: center; gap: 6px; padding: 0; min-width: 0;
   }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > .receipt-thumb {
     display: block !important; width: 100%; height: clamp(132px,43vw,210px); margin: 0; padding: 8px;
@@ -324,7 +324,7 @@
   }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > span.receipt-thumb { display: grid !important; place-items: center; background: #f6f9fc; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > span.receipt-thumb svg { width: 42px; height: 42px; }
-  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div { display: flex !important; flex-direction: column; gap: 3px; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div { display: flex !important; flex-direction: column; gap: 3px; grid-column: 1/-1; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product > div > :is(.product-name,.product-code) { display: block !important; color: var(--field-ink); font-size: 15px; overflow-wrap: anywhere; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .receipt-product .product-packing { display: none !important; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .field-receipt-current .field-receipt-inline-packing { display: inline; color: #526981; font-size: 20px; font-weight: 650; }
@@ -371,13 +371,18 @@
     padding: 4px 9px; border: 0; border-radius: 8px;
     background: var(--field-receive); color: #000; font-size: 16px; font-weight: 800;
   }
-  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] #entryFooter :is(#fieldReceiptPrevious,#fieldReceiptNext) {
-    display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 1 1 0; min-height: 48px;
-    padding: 5px 10px; border: 1px solid #a8bfd2; border-radius: 8px;
-    background: #fff; color: var(--field-ink); font-size: 15px; font-weight: 750;
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .receipt-product > :is(#fieldReceiptPrevious,#fieldReceiptNext) {
+    display: grid; place-items: center; width: 48px; height: 52px;
+    padding: 0; border: 1px solid #9cb6cc; border-radius: 8px;
+    background: #fff; color: #1d486b;
   }
+  .warehouse-workroom #entry.outdoor-receipt .receipt-product > :is(#fieldReceiptPrevious,#fieldReceiptNext)::before {
+    content: ""; width: 11px; height: 11px; border: solid currentColor; border-width: 2.5px 2.5px 0 0; transform: translateX(-2px) rotate(45deg);
+  }
+  .warehouse-workroom #entry.outdoor-receipt .receipt-product > #fieldReceiptPrevious::before { transform: translateX(2px) rotate(225deg); }
+  .warehouse-workroom #entry.outdoor-receipt .receipt-product .field-receipt-arrow { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] [data-field-receipt-save]:disabled,
-  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] #entryFooter :is(#fieldReceiptPrevious,#fieldReceiptNext):disabled { background: #e4ecf4; color: #526981; }
+  .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] .receipt-product > :is(#fieldReceiptPrevious,#fieldReceiptNext):disabled { background: #e4ecf4; color: #526981; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="item"] #fieldReceiptFeedback:not([hidden]) {
     display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
     padding: 6px 8px; margin: 0 0 6px; border-radius: 6px;

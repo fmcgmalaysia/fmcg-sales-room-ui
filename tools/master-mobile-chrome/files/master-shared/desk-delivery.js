@@ -75,9 +75,9 @@
   }
  }
  function createWarehouse(sender=sendParent){
-  const state={company:'',container:null,lists:[],completedLists:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',expanded:'',readyUnavailable:false,queue:[],running:false,notice:'',readNotice:'',failed:new Map()};
+  const state={company:'',container:null,lists:[],completedLists:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',readyUnavailable:false,queue:[],running:false,notice:'',readNotice:'',failed:new Map()};
   const dialog=document.createElement('dialog');dialog.className='dd-modal dd-execution-modal';document.body.append(dialog);
-  const previews=new Map();let editing=null,preparing=false;
+  const previews=new Map();let editing=null,preparing=false,fieldItem=null;
   const date=value=>{if(!value)return '—';const day=String(value).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(day)?day.slice(8)+'-'+day.slice(5,7)+'-'+day.slice(2,4):'—';};
   const expiryDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(2,4):'—';
   const stamp=value=>{if(!value||!Number.isFinite(Date.parse(value)))return '—';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value)).replaceAll('/','-').replace(',','');};
@@ -115,6 +115,21 @@
   const image=line=>/^https:\/\//i.test(line.productImageUrl||'')?'<img class="dd-zoom-image" src="'+esc(line.productImageUrl)+'" alt="'+esc(line.name)+'" loading="lazy">':'<span class="dd-image-empty" aria-label="No product image">□</span>';
   const pill=(value,tone)=>'<span class="dd-qty '+tone+'">'+number(value)+'</span>';
   const compactDelivery=matchMedia('(max-width: 700px)');
+  const deskShipment=list=>list.currentDesk?.shipment??list.desk.shipment;
+  const shipmentDay=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  function etdMarkup(list,history=state.history){
+   const iso=String(deskShipment(list)?.date??'').slice(0,10),due=Date.parse(iso+'T00:00:00Z');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(due)||new Date(due).toISOString().slice(0,10)!==iso)
+    return '<span class="dd-field-etd"><small>ETD</small> Not set</span>';
+   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'}),days=(due-Date.parse(today+'T00:00:00Z'))/86400000;
+   const count=Math.abs(days)+' '+(Math.abs(days)===1?'Day':'Days');
+   const label=days===0?'Today':days>0?count+' left':count+' overdue';
+   return '<span class="dd-field-etd"><small>ETD</small>'+(!history?'<b>'+label+'</b>':'')+'<time datetime="'+iso+'">'+esc(shipmentDay.format(due))+'</time></span>';
+  }
+  const hasCbm=value=>Number.isFinite(value)&&value>0;
+  function cbmMarkup(value,cartons=1){
+   return hasCbm(value)?esc((value*cartons).toFixed(4)):'<span class="dd-field-cbm-missing" title="CBM missing. Measure the carton and send the dimensions to the Pointbase administrator." aria-label="0.0000, CBM missing">0.0000</span>';
+  }
   const readinessLabels={READY:'Ready to load',WAITING_STOCK:'Waiting for stock',AWAITING_ALLOCATION:'Awaiting allocation',REVIEW:'Check stock',LOADED:'Loaded',CLOSED:'Closed'};
   const readinessPaths={READY:'M7 10v11H3V10z M7 11l5-8h2v7h6l1 2-3 9H7',
    WAITING_STOCK:'M4 5h16l-6 7v5l-4 2v-7z',AWAITING_ALLOCATION:'M4 12h16',
@@ -131,26 +146,36 @@
   function openingPickMarkup(line){
    return (line.openingPickLots||[]).map(lot=>'<small>Batch <strong>'+esc(lot.number)+'</strong> · Expiry '+esc(lot.expiryDate)+' · '+number(lot.quantity)+' CTN</small>').join('');
   }
-  function compactLine(list,line,index){
-   const key=list.id+'|'+line.taskId,expanded=state.expanded===key,photos=line.photos||[];
+  function fieldStatus(list,line){
    const maximum=line.resolution?.maximum??line.quantity;
-   const remaining=Number.isSafeInteger(maximum)&&Number.isSafeInteger(line.loaded)?Math.max(0,maximum-line.loaded):null;
-   const status=readinessFor(line,list),complete=loadComplete(line,maximum);
-   const awaitingSupport=status==='AWAITING_ALLOCATION'&&maximum>0&&hasUnallocatedRemainder(line);
-   const statusLabel=complete?'Loaded':awaitingSupport?'Awaiting Support':readinessLabels[status];
-   const waiting=awaitingSupport?'Support must confirm the remaining cartons before loading.':status==='REVIEW'?'Stock availability could not be confirmed.':'';
-   const editable=!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
-   const pending=pendingFor(list.id,line.taskId),failed=state.failed.get(key);
-   const cbm=Number.isFinite(line.cbm)&&line.cbm>0?line.cbm.toFixed(4):'—';
-   return '<li><button type="button" class="dd-compact-grid dd-compact-trigger" data-dd-expand="'+esc(line.taskId)+'" aria-expanded="'+expanded+'" aria-controls="dd-line-'+index+'">'
-    +'<span>'+String(index+1).padStart(3,'0')+'</span><span>'+image(line)+'</span><strong>'+esc(line.name)+'</strong><span>'+number(maximum)+'</span>'+readinessIcon(complete?'LOADED':status,statusLabel)+'</button>'
-    +'<div id="dd-line-'+index+'" class="dd-compact-detail" '+(expanded?'':'hidden')+'>'
-    +'<p><strong>'+esc(statusLabel)+'</strong>'+(waiting?' · '+esc(waiting):'')+'</p><p>'+[line.barcode,line.packing].filter(Boolean).map(esc).join(' · ')+'</p>'
-    +'<dl><div><dt>To load</dt><dd>'+number(awaitingSupport?null:remaining)+'</dd></div><div><dt>Loaded</dt><dd>'+number(line.loaded)+'</dd></div><div><dt>CBM / CTN</dt><dd>'+cbm+'</dd></div><div><dt>P.I.C.</dt><dd>'+esc(list.sentBy||'—')+'</dd></div><div><dt>Expiry</dt><dd>'+expiryDay(line.expiryDate)+'</dd></div></dl>'
-    +openingPickMarkup(line)+(photos.length?'<details class="dd-saved-photos"><summary>'+photos.length+' line photos</summary>'+photos.map(photo=>'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener">'+esc(photo.name||'View photo')+'</a>').join('')+'</details>':'')
-    +(failed?'<p class="dd-input-error" role="alert">'+esc(failed.error)+'</p>':'')
-    +(editable||complete?'<div class="dd-compact-actions">'+(complete?'<span class="dd-action dd-operation-complete">Loaded</span>':editable&&!state.readyUnavailable&&canLoadLine(line)?'<button type="button" class="dd-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" '+(pending?'disabled':'')+'>Confirm Loaded</button>':'')
-    +(editable?'<button type="button" class="dd-refresh '+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" '+(state.queue.length?'disabled':'')+'>Edit expiry</button>':'')+'</div>':'')+'</div></li>';
+   if(line.resolution?.issue||!line.resolution?.resolved&&line.loadedConfirmedAt&&line.loaded<maximum&&line.reasonCodes?.length)return ['Short load reported','issue','REVIEW'];
+   if(loadComplete(line,maximum))return ['Loaded','done','LOADED'];
+   const status=readinessFor(line,list);
+   if(status==='AWAITING_ALLOCATION')return ['Awaiting Support','idle',status];
+   if(status==='READY'){
+    if(!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false&&canLoadLine(line))return ['Ready to load','action',status];
+    return ['Check stock','idle','REVIEW'];
+   }
+   return [readinessLabels[status],'idle',status];
+  }
+  function fieldLine(list,line,index){
+   const [label,tone,icon]=fieldStatus(list,line),pending=pendingFor(list.id,line.taskId);
+   const quantity=line.resolution?.maximum??line.quantity;
+   const units=number(quantity)+' CTN';
+   return '<li><button type="button" class="dd-field-line" data-tone="'+tone+'" data-dd-item="'+esc(line.taskId)+'" aria-haspopup="dialog">'
+    +'<span class="dd-field-row">'+String(index+1).padStart(3,'0')+'</span><span class="dd-field-thumb">'+image(line)+'</span>'
+    +'<span class="dd-field-product"><strong>'+esc(line.name)+'</strong><small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
+    +'<span class="dd-field-units">'+(tone==='issue'?number(line.loaded)+' / ':'')+units+'</span><span aria-hidden="true">›</span></button></li>';
+  }
+  function fieldDeskCard(list){
+   const status=list.lines.map(line=>fieldStatus(list,line)),ready=status.filter(([,tone])=>tone==='action').length;
+   const finished=status.filter(([,tone])=>tone==='done').length;
+   const issue=status.some(([,tone])=>tone==='issue');
+   const tone=state.history?'done':issue?'issue':ready?'action':'idle';
+   const [fallback]=deliveryStatus(list);
+   const label=state.history?'Completed':issue?'Short load reported':ready?ready+' '+(ready===1?'item':'items')+' ready to load':fallback;
+   return '<button type="button" class="dd-field-desk" data-tone="'+tone+'" data-dd-open="'+esc(list.id)+'"><span><strong>'+esc(list.customerName)+'</strong>'
+    +etdMarkup(list)+'<b>Desk '+esc(list.desk.number)+' · '+esc(label)+'</b><small>'+finished+' of '+list.lines.length+' items loaded</small></span><span aria-hidden="true">›</span></button>';
   }
   function render(){
    if(!activePage())return;
@@ -158,13 +183,19 @@
    if(!state.month)state.month=months[0]||period(new Date().toISOString());
    const active=state.history?source.filter(list=>period(list.completedAt||list.updatedAt||list.sentAt)===state.month):source,selected=active.find(list=>list.id===state.selected);
    const caption=document.getElementById("whCompanyCaption")?.textContent;
-   let html='<section class="dd-workspace"><div class="dd-heading"><div><h2>'+(state.history?'Delivery History 发货历史':'Delivery Task 发货任务')+'</h2>'+(caption?'<p class="dd-company-caption">'+esc(caption)+'</p>':'')+'</div>';
-   if(state.history)html+='<label class="dd-month-label">Month <input type="month" data-dd-month value="'+esc(state.month)+'"></label>';
-   else if(active.length)html+='<select data-dd-select aria-label="Customer and Desk"><option value="">All Desks 全部任务</option>'+active.map(list=>'<option value="'+esc(list.id)+'" '+(list.id===state.selected?'selected':'')+'>'+esc(list.customerName)+' · Desk '+list.desk.number+'</option>').join('')+'</select>';
+   const field=compactDelivery.matches;
+   let html='<section class="dd-workspace'+(field?' dd-field-workspace':'')+'"><div class="dd-heading"><div><h2>'+(state.history&&!field?'Delivery History 发货历史':'Delivery Task 发货任务')+'</h2>'+(caption?'<p class="dd-company-caption">'+esc(caption)+'</p>':'')+'</div>';
+   if(state.history&&(!field||!selected))html+='<label class="dd-month-label">Month <input type="month" data-dd-month value="'+esc(state.month)+'"></label>';
+   else if(!field&&active.length)html+='<select data-dd-select aria-label="Customer and Desk"><option value="">All Desks 全部任务</option>'+active.map(list=>'<option value="'+esc(list.id)+'" '+(list.id===state.selected?'selected':'')+'>'+esc(list.customerName)+' · Desk '+list.desk.number+'</option>').join('')+'</select>';
    html+='</div>'+[state.notice,state.readNotice].filter(Boolean).map(text=>'<p class="dd-notice" role="status">'+esc(text)+'</p>').join('');
+   if(field&&!selected){
+    const openCount=state.lists.filter(list=>list.status!=='CANCELLED'&&list.currentAuthorization!==false).length;
+    html+='<div class="dd-field-tabs"><button type="button" data-dd-tab="active" aria-pressed="'+!state.history+'">In Progress · '+openCount+'</button><button type="button" data-dd-tab="history" aria-pressed="'+state.history+'">Completed · '+state.completedLists.filter(list=>period(list.completedAt||list.updatedAt||list.sentAt)===state.month).length+'</button></div>';
+   }
    if(!state.loaded)html+='<p class="dd-empty">Loading Desk tasks… 正在读取任务</p>';
    else if(!selected){
     const cards=active.map(list=>{
+     if(field)return fieldDeskCard(list);
      const shipment=list.currentDesk?.shipment??list.desk.shipment;
      const status=deliveryStatus(list);
      const opened=list.sentAt?age(list.sentAt):"";
@@ -174,25 +205,30 @@
     html+='<div class="dd-customers">'+(cards.join('')||'<p class="dd-empty">No tasks 暂无任务</p>')+'</div>';
    }
    else{
-    const shipment=selected.currentDesk?.shipment??selected.desk.shipment;
+    const shipment=deskShipment(selected);
     const loadedLines=selected.lines.filter(line=>line.loadedConfirmedAt&&line.loaded>0);
     const loadedCartons=loadedLines.reduce((sum,line)=>sum+line.loaded,0);
     const allocatedCartons=selected.lines.reduce((sum,line)=>sum+(line.resolution?.maximum??line.quantity??0),0);
-    const loadedCbm=loadedLines.every(line=>Number.isFinite(line.cbm)&&line.cbm>0)?loadedLines.reduce((sum,line)=>sum+line.loaded*line.cbm,0):null;
+    const loadedCbm=loadedLines.every(line=>hasCbm(line.cbm))?loadedLines.reduce((sum,line)=>sum+line.loaded*line.cbm,0):null;
     const elapsed=selected.sentAt&&!state.history?age(selected.sentAt):'';
     const totals='<dl class="dd-totals"><div><dt>Total CTN</dt><dd>'+number(allocatedCartons)+' <small>Alloc</small> · '+number(loadedCartons)+' <small>Loaded</small></dd></div><div><dt>Total CBM</dt><dd>'+(loadedCbm===null?'—':loadedCbm.toFixed(4))+' <small>Loaded</small></dd></div></dl>';
     const shipmentFields='<span>Logistics <b>'+esc(({LAND:'Land delivery',SEA_20FT:'Sea 20ft',SEA_40FT:'Sea 40ft',OTHER:'Other'})[shipment?.transport]||shipment?.transport||'—')+'</b></span><span>ETD <b>'+date(shipment?.date)+'</b></span><span>Last Gate In <b>'+esc(shipment?.lastGateIn?date(shipment.lastGateIn)+' '+shipment.lastGateIn.slice(11,16):'—')+'</b></span>';
     const status=deliveryStatus(selected);
     const detailsOpen=state.container.querySelector('.dd-logistics-details')?.open;
-    html+='<header class="dd-customer-header"><div class="dd-customer-title"><h3>'+esc(selected.customerName)+' <span>Desk '+selected.desk.number+'</span></h3>'+(compactDelivery.matches?'<small class="dd-desk-state">'+esc(status[0])+'</small>':elapsed?'<strong class="dd-task-age">Opened '+esc(elapsed)+'</strong>':'')+'</div><div class="dd-desk-overview">'+
-    (compactDelivery.matches?totals+'<details class="dd-logistics-details" '+(detailsOpen?'open':'')+'><summary>Desk details</summary><div class="dd-shipment">'+shipmentFields+'</div></details>':'<div class="dd-shipment">'+shipmentFields+'</div>'+totals)+'</div></header>';
+    if(field){
+     html+='<header class="dd-field-desk-header"><div><h3>'+esc(selected.customerName)+'</h3><span>Desk '+esc(selected.desk.number)+'</span>'+etdMarkup(selected)+'</div><button type="button" class="dd-field-close" data-dd-desk-close aria-label="Back to Desks">×</button></header>'
+      +'<dl class="dd-field-stats"><div><dt>Allocated</dt><dd>'+number(allocatedCartons)+' <small>CTN</small></dd></div><div><dt>Loaded</dt><dd>'+number(loadedCartons)+' <small>CTN</small></dd></div><div><dt>Loaded CBM</dt><dd>'+ (loadedCbm===null?'<span title="An item is missing CBM">—</span>':loadedCbm.toFixed(4))+'</dd></div></dl>';
+    }else{
+     html+='<header class="dd-customer-header"><div class="dd-customer-title"><h3>'+esc(selected.customerName)+' <span>Desk '+selected.desk.number+'</span></h3>'+(elapsed?'<strong class="dd-task-age">Opened '+esc(elapsed)+'</strong>':'')+'</div><div class="dd-desk-overview"><div class="dd-shipment">'+shipmentFields+'</div>'+totals+'</div></header>';
+    }
     const photoCount=selected.photos?.length||0;
     const locked=state.history||selected.awaitingDeskArchive||selected.batchComplete||selected.currentAuthorization===false;
     const photoAction=locked?'<small class="dd-photo-lock">'+(selected.awaitingDeskArchive?'Uploads locked · awaiting Support archive':'Uploads locked · completed')+'</small>':
      photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add '+(photoCount?'dd-operation-complete':'dd-operation-pending')+'"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
     html+='<div class="dd-container-photos"><strong>Container photos <span>'+photoCount+' / 30</span></strong>'+photoAction+'<div class="dd-photo-strip">'+(selected.photos||[]).map(photo=>{const preview=previews.get(photo.fileId);return preview?'<button type="button" data-dd-preview="'+esc(photo.fileId)+'" title="'+esc(stamp(photo.at))+'"><img src="'+esc(preview)+'" alt="Container photo"></button>':'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener" title="'+esc(stamp(photo.at))+'">▧</a>';}).join('')+'</div></div>';
-    if(compactDelivery.matches){
-     html+='<div class="dd-compact-list"><div class="dd-compact-grid dd-compact-head" aria-hidden="true"><span>Row</span><span>Image</span><span>Product</span><span>Alloc</span><span>Ready</span></div><ul>'+selected.lines.map((line,index)=>compactLine(selected,line,index)).join('')+'</ul></div>';
+    if(field){
+     html+='<ul class="dd-field-items">'+selected.lines.map((line,index)=>fieldLine(selected,line,index)).join('')+'</ul>'
+      +'<details class="dd-logistics-details" '+(detailsOpen?'open':'')+'><summary>Desk details</summary><div class="dd-shipment">'+shipmentFields+'<span>P.I.C. <b>'+esc(selected.sentBy||'—')+'</b></span><span>'+esc(status[0])+'</span></div></details>';
     }else{
     html+='<div class="dd-table-scroll"><table class="dd-task-table"><thead><tr>'+['No.','Image','Descriptions','Alloc Qty','Loaded Qty','P.I.C','Line CBM','Expiry','Message'].map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>';
     html+=selected.lines.map((line,index)=>{const pending=pendingFor(selected.id,line.taskId),confirmed=Boolean(line.loadedConfirmedAt),maximum=line.resolution?.maximum??line.quantity,difference=confirmed&&(line.resolution?.issue??line.loaded!==maximum),message=window.departmentMessages?.cell?.({...line,id:line.chatContexts?.[0]?.id||line.taskId},'','SUPPORT','DELIVERY')||'',failed=state.failed.get(selected.id+'|'+line.taskId);
@@ -201,7 +237,7 @@
      const waiting=awaitingSupport?'<small class="dd-muted">Awaiting Support</small>':
       !locked&&readinessFor(line,selected)==='WAITING_STOCK'?'<small class="dd-muted">Waiting for stock</small>':'';
      const loaded=confirmed?pill(line.loaded,loadComplete(line,maximum)?'dd-operation-complete':difference?'dd-qty-problem':'dd-qty-done'):'<span class="dd-load-icon" aria-hidden="true">⇧</span>';
-     return '<tr><td class="dd-row-no">'+String(index+1).padStart(3,'0')+'</td><td class="dd-product-image">'+image(line)+'</td><td class="dd-description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small>'+openingPickMarkup(line)+'</td><td class="dd-number">'+(maximum?pill(maximum,'dd-qty-done'):'<span class="dd-muted">Pending</span>')+'</td><td class="dd-number">'+(canLoad?'<button type="button" class="dd-loaded-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" aria-label="Confirm Loaded '+esc(line.name)+'">'+loaded+'</button>':confirmed?loaded:maximum?pill(line.loaded,'dd-qty-pending'):'<span class="dd-muted">Pending</span>')+waiting+(pending?'<small>Saving…</small>':'')+(failed?'<small class="dd-input-error">'+esc(failed.error)+'</small>':'')+'</td><td class="dd-pic"><span>'+esc(selected.sentBy||'—')+'</span><small>'+esc(stamp(selected.sentAt))+'</small></td><td class="dd-number">'+number(Number.isFinite(line.cbm)?line.cbm*(confirmed?line.loaded:maximum):null)+'</td><td class="dd-expiry">'+(state.history||selected.awaitingDeskArchive?expiryDay(line.expiryDate):'<button type="button" class="'+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" aria-label="Edit expiry '+esc(line.name)+'" '+(state.queue.length?'disabled':'')+'>'+(line.expiryDate?expiryDay(line.expiryDate):'✎')+'</button>')+'</td><td>'+message+'</td></tr>';}).join('');
+     return '<tr><td class="dd-row-no">'+String(index+1).padStart(3,'0')+'</td><td class="dd-product-image">'+image(line)+'</td><td class="dd-description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small>'+openingPickMarkup(line)+'</td><td class="dd-number">'+(maximum?pill(maximum,'dd-qty-done'):'<span class="dd-muted">Pending</span>')+'</td><td class="dd-number">'+(canLoad?'<button type="button" class="dd-loaded-action dd-operation-pending" data-dd-load="'+esc(line.taskId)+'" aria-label="Confirm Loaded '+esc(line.name)+'">'+loaded+'</button>':confirmed?loaded:maximum?pill(line.loaded,'dd-qty-pending'):'<span class="dd-muted">Pending</span>')+waiting+(pending?'<small>Saving…</small>':'')+(failed?'<small class="dd-input-error">'+esc(failed.error)+'</small>':'')+'</td><td class="dd-pic"><span>'+esc(selected.sentBy||'—')+'</span><small>'+esc(stamp(selected.sentAt))+'</small></td><td class="dd-number">'+(hasCbm(line.cbm)?number(line.cbm*(confirmed?line.loaded:maximum)):cbmMarkup(line.cbm))+'</td><td class="dd-expiry">'+(state.history||selected.awaitingDeskArchive?expiryDay(line.expiryDate):'<button type="button" class="'+(line.expiryDate?'dd-operation-complete':'dd-operation-pending')+'" data-dd-expiry="'+esc(line.taskId)+'" aria-label="Edit expiry '+esc(line.name)+'" '+(state.queue.length?'disabled':'')+'>'+(line.expiryDate?expiryDay(line.expiryDate):'✎')+'</button>')+'</td><td>'+message+'</td></tr>';}).join('');
     html+='</tbody></table></div>';
     }
    }
@@ -210,6 +246,7 @@
    state.container.querySelector(".dd-image-preview")?.remove();
    state.container.innerHTML=html+'</section>';
    for(const thumbnail of state.container.querySelectorAll(".dd-zoom-image")){
+    if(field)continue;
     thumbnail.onpointermove=event=>{
      if(event.pointerType!=="mouse"||!thumbnail.complete||!thumbnail.naturalWidth)return;
      let preview=state.container.querySelector(".dd-image-preview");
@@ -227,15 +264,9 @@
    state.container.querySelector('[data-dd-select]')?.addEventListener('change',event=>{state.selected=event.target.value;render();});
    state.container.querySelector('[data-dd-month]')?.addEventListener('change',event=>{state.month=event.target.value;state.selected='';render();});
    state.container.querySelectorAll('[data-dd-open]').forEach(button=>button.onclick=()=>{state.selected=button.dataset.ddOpen;render();});
-   state.container.querySelectorAll('[data-dd-expand]').forEach(button=>button.onclick=()=>{
-    const key=selected.id+'|'+button.dataset.ddExpand;
-    state.expanded=state.expanded===key?'':key;
-    for(const other of state.container.querySelectorAll('[data-dd-expand]')){
-     const open=other===button&&state.expanded===key;
-     other.setAttribute('aria-expanded',String(open));
-     document.getElementById(other.getAttribute('aria-controls')).hidden=!open;
-    }
-   });
+   state.container.querySelectorAll('[data-dd-tab]').forEach(button=>button.onclick=()=>setDeliveryMode(button.dataset.ddTab==='history'));
+   state.container.querySelector('[data-dd-desk-close]')?.addEventListener('click',()=>{const key=state.selected;state.selected='';render();focusDeliveryControl('ddOpen',key);});
+   state.container.querySelectorAll('[data-dd-item]').forEach(button=>button.onclick=()=>openFieldItem(selected,button.dataset.ddItem));
    state.container.querySelectorAll('[data-dd-load]').forEach(button=>button.onclick=()=>open(selected,selected.lines.find(line=>line.taskId===button.dataset.ddLoad)));
    state.container.querySelectorAll('[data-dd-expiry]').forEach(button=>button.onclick=()=>openExpiry(selected,selected.lines.find(line=>line.taskId===button.dataset.ddExpiry)));
    state.container.querySelectorAll('[data-dd-preview]').forEach(button=>button.onclick=()=>openPhoto(previews.get(button.dataset.ddPreview)));
@@ -262,44 +293,135 @@
     if(generation===state.generation){changed=error.message!==state.readNotice||!state.readyUnavailable;state.readyUnavailable=true;state.readNotice=error.message;}
    }finally{if(generation===state.generation){state.reading=false;if(changed&&!busy())render();}}
   }
-  function modal(title,body,confirm){
+  function modal(title,body,confirm,returnToItem){
+   dialog.classList.remove('dd-field-dialog');
    dialog.setAttribute('aria-label',title);dialog.innerHTML='<header><strong>'+esc(title)+'</strong><button type="button" data-dd-close aria-label="Close">×</button></header><div class="dd-modal-body">'+body+'<p id="dd-error" role="alert"></p></div><footer><button type="button" data-dd-close>Cancel 取消</button><button type="button" id="dd-confirm" class="dd-action">Confirm 确认</button></footer>';
-   dialog.querySelectorAll('[data-dd-close]').forEach(button=>button.onclick=()=>dialog.close());dialog.querySelector('#dd-confirm').onclick=confirm;if(!dialog.open)dialog.showModal();
+   dialog.querySelectorAll('[data-dd-close]').forEach(button=>button.onclick=returnToItem||(()=>dialog.close()));
+   dialog.oncancel=returnToItem?event=>{event.preventDefault();returnToItem();}:null;
+   dialog.querySelector('#dd-confirm').onclick=confirm;if(!dialog.open)dialog.showModal();
+  }
+  function loadReasons(retained,line,showLegend=false){
+   const picked=retained?.reasonCodes||line.reasonCodes||[];
+   const choices=Object.entries(reasonNames).map(([value,label])=>'<label><input type="checkbox" value="'+value+'" '+(picked.includes(value)?'checked':'')+'>'+label+'</label>').join('');
+   return showLegend?'<fieldset class="dd-reasons" hidden><legend>Short load reason 少装原因</legend>'+choices+'</fieldset>':'<div class="dd-reasons" hidden>'+choices+'</div>';
+  }
+  function submitLoad(list,line,maximum,available){
+   const input=dialog.querySelector('#dd-loaded-input'),loaded=Number(input.value),codes=Array.from(dialog.querySelectorAll('.dd-reasons input:checked'),node=>node.value),error=dialog.querySelector('#dd-error');
+   if(!input.value.trim()||!Number.isSafeInteger(loaded)||loaded<line.loaded||loaded>available){error.textContent='Enter cumulative Loaded within '+line.loaded+'–'+available+' CTN.';return;}
+   if(loaded!==maximum&&!codes.length){error.textContent='Select a shortfall reason 请选择少装原因';return;}
+   queue(list,line,{loaded,reasonCodes:loaded===maximum?[]:codes,note:'',...(line.openingPickVersion?{openingPickVersion:line.openingPickVersion}:{})});
+  }
+  function focusDeliveryControl(key,id){
+   const button=[...state.container.querySelectorAll('button')].find(item=>item.dataset[key]===id);
+   button?.focus();
+  }
+  function setDeliveryMode(history){
+   state.history=history;state.selected='';render();refresh(true);
+  }
+  function updateFieldItem(command){
+   if(!fieldItem||!dialog.open||fieldItem.listId!==command.listId||fieldItem.taskId!==command.taskId)return;
+   const list=state.lists.find(row=>row.id===command.listId);
+   if(list?.lines.some(line=>line.taskId===command.taskId))openFieldItem(list,command.taskId,command.action==='DESK_LOAD'&&command.confirmed);
+  }
+  function openFieldItem(list,taskId,justSaved=false){
+   const index=list.lines.findIndex(line=>line.taskId===taskId);
+   if(index<0)return;
+   const line=list.lines[index],maximum=line.resolution?.maximum??line.quantity,available=Math.min(maximum,line.loaded+line.readyQuantity);
+   const [statusLabel,tone]=fieldStatus(list,line),pending=pendingFor(list.id,taskId),failed=state.failed.get(list.id+'|'+taskId);
+   const editable=!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
+   const loadable=editable&&!state.readyUnavailable&&canLoadLine(line)&&!pending&&!justSaved;
+   const hasSaved=Boolean(line.loadedConfirmedAt)&&!loadable;
+   const waiting=statusLabel==='Awaiting Support';
+   fieldItem={listId:list.id,taskId};
+   editing=loadable?{listId:list.id,taskId,action:'DESK_LOAD'}:null;
+   const navigation=(id,name,target)=>'<button type="button" class="dd-field-arrow dd-field-'+id+'" data-dd-direction="'+id+'" aria-label="'+name+'" '+(target?'':'disabled')+'></button>';
+   const expiry=editable?'<button type="button" class="dd-field-expiry" data-dd-field-expiry '+(state.queue.length?'disabled':'')+'>'
+    +esc(line.expiryDate?expiryDay(line.expiryDate):'Edit expiry')+'</button>':expiryDay(line.expiryDate);
+   const photos=(line.photos||[]).map(photo=>'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener">'+esc(photo.name||'View photo')+'</a>').join('');
+   const saving=pending?.uncertain?'Retry same save':pending?'Saving…':hasSaved?'Saved':'';
+   const entry=loadable||saving?'<label for="dd-loaded-input" class="dd-field-qty-label">Total Loaded 累计实装</label><div class="dd-field-quantity">'
+     +'<div class="dd-field-number"><input type="number" id="dd-loaded-input" inputmode="numeric" placeholder=" " min="'+line.loaded+'" max="'+available+'" step="1" value="'+esc(loadable&&failed?.action==='DESK_LOAD'?failed.draft.loaded:pending?.draft?.loaded??(hasSaved?line.loaded:''))+'" '+(loadable?'':'disabled')+'><small>CTN</small></div>'
+     +'<button type="button" class="dd-field-save'+(hasSaved&&!pending?' dd-field-saved':'')+'" data-dd-field-save '+(pending?.uncertain?'': 'disabled')+'>'+esc(saving||'Save')+'</button></div>'
+     +(loadable?loadReasons(failed?.action==='DESK_LOAD'?failed.draft:null,line,true):''):'';
+   dialog.classList.add('dd-field-dialog');
+   dialog.setAttribute('aria-label',line.name||'Delivery item');
+   dialog.innerHTML='<header><div><strong>'+esc(list.customerName)+'</strong><span>Desk '+esc(list.desk.number)+'</span>'+etdMarkup(list)+'</div><button type="button" class="dd-field-close" data-dd-field-close aria-label="Back to items">×</button></header>'
+    +'<div class="dd-field-item"><header class="dd-field-index"><b>Item '+(index+1)+' of '+list.lines.length+'</b><small data-tone="'+tone+'">'+esc(statusLabel)+'</small></header>'
+    +'<div class="dd-field-image-nav">'+navigation('previous','Previous item',list.lines[index-1])+'<div class="dd-field-image">'+image(line)+'</div>'+navigation('next','Next item',list.lines[index+1])+'</div>'
+    +'<div class="dd-field-item-name"><strong>'+esc(line.name)+'</strong>'+(line.packing?' <span>'+esc(line.packing)+'</span>':'')+'</div><div class="dd-field-barcode">'+esc(line.barcode)+'</div>'
+    +'<dl class="dd-field-stats"><div><dt>Target 应装</dt><dd>'+number(waiting?null:maximum)+'</dd></div><div><dt>Loaded 已装</dt><dd>'+number(line.loaded)+'</dd></div><div><dt>Remaining 待装</dt><dd>'+number(waiting?null:Math.max(0,maximum-line.loaded))+'</dd></div></dl>'
+    +(waiting?'<p class="dd-field-wait">Support must confirm the remaining cartons before loading.</p>':'')
+    +'<dl class="dd-field-extra"><div><dt>Expiry 有效日期</dt><dd>'+expiry+'</dd></div><div><dt>CBM / CTN 每箱体积</dt><dd>'+cbmMarkup(line.cbm)+'</dd></div></dl>'
+    +(!state.history&&!hasCbm(line.cbm)?'<p class="dd-field-cbm-note"><strong>CBM missing.</strong> Measure carton L × W × H (cm) and send to the Pointbase administrator.</p>':'')
+    +openingPickMarkup(line)+(photos?'<details class="dd-saved-photos"><summary>Line photos</summary>'+photos+'</details>':'')
+    +entry+'<p id="dd-error" role="alert">'+esc(failed?.error||pending?.error||'')+'</p>'
+    +'<div class="dd-field-discard" hidden><p>Save or discard your changes before leaving this item.</p><button type="button" data-dd-keep>Keep editing</button><button type="button" data-dd-discard>Discard changes</button></div></div>';
+   if(!dialog.open)dialog.showModal();
+   dialog.scrollTop=0;
+   const input=dialog.querySelector('#dd-loaded-input'),save=dialog.querySelector('[data-dd-field-save]');
+   let dirty=Boolean(loadable&&failed?.action==='DESK_LOAD');
+   const discard=dialog.querySelector('.dd-field-discard');
+   function leave(next){
+    if(!dirty){next();return;}
+    discard.hidden=false;
+    discard.querySelector('[data-dd-keep]').onclick=()=>{discard.hidden=true;input.focus();};
+    discard.querySelector('[data-dd-discard]').onclick=next;
+    discard.querySelector('[data-dd-keep]').scrollIntoView({block:'nearest'});
+    discard.querySelector('[data-dd-keep]').focus();
+   }
+   const close=()=>leave(()=>{fieldItem=null;editing=null;dialog.close();focusDeliveryControl('ddItem',taskId);refresh();});
+   dialog.oncancel=event=>{event.preventDefault();close();};
+   dialog.querySelector('[data-dd-field-close]').onclick=close;
+   dialog.querySelector('[data-dd-direction="previous"]').onclick=()=>leave(()=>openFieldItem(list,list.lines[index-1].taskId));
+   dialog.querySelector('[data-dd-direction="next"]').onclick=()=>leave(()=>openFieldItem(list,list.lines[index+1].taskId));
+   const expiryButton=dialog.querySelector('[data-dd-field-expiry]');
+   if(expiryButton)expiryButton.onclick=()=>leave(()=>openExpiry(list,line,()=>openFieldItem(list,taskId)));
+   if(loadable){
+    const reasons=dialog.querySelector('.dd-reasons');
+    const update=()=>{save.disabled=!input.value.trim();reasons.hidden=!input.value.trim()||Number(input.value)===maximum;};
+    input.oninput=()=>{dirty=true;discard.hidden=true;update();};
+    reasons.onchange=()=>{dirty=true;};
+    save.onclick=()=>submitLoad(list,line,maximum,available);
+    update();
+   }else if(pending?.uncertain&&state.queue[0]===pending){
+    save.onclick=()=>{pending.uncertain=false;openFieldItem(list,taskId);pump();};
+   }
+   dialog.querySelector('[data-dd-field-close]').focus({preventScroll:true});
   }
   function open(list,line){
    if(state.history||!list||!line||list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false||state.readyUnavailable||!canLoadLine(line)||pendingFor(list.id,line.taskId))return;
    const retained=state.failed.get(list.id+'|'+line.taskId)?.draft;editing={listId:list.id,taskId:line.taskId,action:'DESK_LOAD'};const maximum=line.resolution?.maximum??line.quantity;
    const available=Math.min(maximum,line.loaded+line.readyQuantity);
-   modal('Loaded Qty 实装数量','<strong>'+esc(line.name)+'</strong>'+openingPickMarkup(line)+'<p class="dd-allocation-hint">Alloc '+number(maximum)+' CTN'+(available<maximum?' · Available '+number(available):'')+'</p><label>Loaded<input type="number" id="dd-loaded-input" min="'+line.loaded+'" max="'+available+'" step="1" value="'+(retained?.loaded??available)+'"></label><div class="dd-reasons" hidden>'+Object.entries(reasonNames).map(([value,label])=>'<label><input type="checkbox" value="'+value+'" '+((retained?.reasonCodes||line.reasonCodes)?.includes(value)?'checked':'')+'>'+label+'</label>').join('')+'</div>',()=>{
-    const input=dialog.querySelector('#dd-loaded-input'),loaded=Number(input.value),codes=Array.from(dialog.querySelectorAll('.dd-reasons input:checked'),node=>node.value),error=dialog.querySelector('#dd-error');
-    if(!input.value.trim()||!Number.isSafeInteger(loaded)||loaded<line.loaded||loaded>available){error.textContent='Enter cumulative Loaded within '+line.loaded+'–'+available+' CTN.';return;}
-    if(loaded!==maximum&&!codes.length){error.textContent='Select a shortfall reason 请选择少装原因';return;}
-    queue(list,line,{loaded,reasonCodes:loaded===maximum?[]:codes,note:'',...(line.openingPickVersion?{openingPickVersion:line.openingPickVersion}:{})});
-   });
+   modal('Loaded Qty 实装数量','<strong>'+esc(line.name)+'</strong>'+openingPickMarkup(line)+'<p class="dd-allocation-hint">Alloc '+number(maximum)+' CTN'+(available<maximum?' · Available '+number(available):'')+'</p><label>Loaded<input type="number" id="dd-loaded-input" min="'+line.loaded+'" max="'+available+'" step="1" value="'+(retained?.loaded??available)+'"></label>'+loadReasons(retained,line),()=>submitLoad(list,line,maximum,available));
    const input=dialog.querySelector('#dd-loaded-input');input.oninput=()=>dialog.querySelector('.dd-reasons').hidden=Number(input.value)===maximum;input.oninput();input.select();
   }
   function expiryInputDate(value){
    const match=/^(\d{2})\/(\d{2})\/(\d{2})$/.exec(value);
    return match?'20'+match[3]+'-'+match[2]+'-'+match[1]:'';
   }
-  function openExpiry(list,line){
+  function openExpiry(list,line,returnToItem){
    if(state.history||list?.awaitingDeskArchive||!line||state.queue.length)return;editing={listId:list.id,taskId:line.taskId,action:'DESK_EXPIRY'};
    const draftExpiry=state.failed.get(list.id+'|'+line.taskId)?.draft.expiryDate||line.expiryDate;
    modal('Expiry 有效日期','<label class="dd-expiry-entry">DD / MM / YY<input id="dd-expiry-input" inputmode="numeric" maxlength="8" placeholder="DD/MM/YY" value="'+(draftExpiry?draftExpiry.slice(8)+'/'+draftExpiry.slice(5,7)+'/'+draftExpiry.slice(2,4):'')+'"></label>',()=>{
     const iso=expiryInputDate(dialog.querySelector('#dd-expiry-input').value);
     if(iso===(line.expiryDate||''))return;
     if(!iso||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso){dialog.querySelector('#dd-error').textContent='Enter a valid DD/MM/YY date.';return;}queue(list,line,{expiryDate:iso});
-   });
+   },returnToItem);
    const input=dialog.querySelector('#dd-expiry-input'),button=dialog.querySelector('#dd-confirm');
    const update=()=>{const iso=expiryInputDate(input.value);button.disabled=!iso||iso===line.expiryDate||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso;};
    input.oninput=event=>{const value=event.target.value.replace(/\D/g,'').slice(0,6);event.target.value=value.slice(0,2)+(value.length>2?'/'+value.slice(2,4):'')+(value.length>4?'/'+value.slice(4):'');update();};
    update();input.focus();
   }
   function openPhoto(url){
+   dialog.oncancel=null;dialog.classList.remove('dd-field-dialog');
    dialog.setAttribute('aria-label','Container photo');dialog.innerHTML='<header><strong>Container photo 整柜照片</strong><button type="button" data-dd-close aria-label="Close photo">×</button></header><img class="dd-photo-full" src="'+esc(url)+'" alt="Container photo">';dialog.querySelector('[data-dd-close]').onclick=()=>dialog.close();if(!dialog.open)dialog.showModal();
   }
   function queue(list,line,draft){
-   const action=editing.action;state.generation++;state.reading=false;state.failed.delete(list.id+'|'+line.taskId);state.queue.push({listId:list.id,taskId:line.taskId,authorized:line.quantity,membershipVersion:line.membershipVersion||'',action,requestId:crypto.randomUUID(),draft,packet:null,uncertain:false});dialog.close();editing=null;state.notice='Saving… You can continue with another item. 正在保存，可继续其他产品。';render();pump();
+   const action=editing.action;state.generation++;state.reading=false;state.failed.delete(list.id+'|'+line.taskId);
+   const command={listId:list.id,taskId:line.taskId,authorized:line.quantity,membershipVersion:line.membershipVersion||'',action,requestId:crypto.randomUUID(),draft,packet:null,uncertain:false};
+   state.queue.push(command);editing=null;
+   if(fieldItem)updateFieldItem(command);else dialog.close();
+   state.notice='Saving… You can continue with another item. 正在保存，可继续其他产品。';render();pump();
   }
   async function addPhotos(list,files){
    if(!files.length||preparing||state.queue.length||state.history||list.awaitingDeskArchive||list.batchComplete||list.currentAuthorization===false)return;
@@ -352,6 +474,7 @@
     if(!saved?.desk||result.company!==state.company||saved.company!==state.company||saved.id!==command.listId||result.id!==command.listId||result.requestId!==command.requestId||command.action==='DESK_LOAD'&&saved.lines.find(row=>row.taskId===command.taskId)?.loaded!==command.draft.loaded||command.action==='DESK_EXPIRY'&&saved.lines.find(row=>row.taskId===command.taskId)?.expiryDate!==command.draft.expiryDate||command.action==='DESK_PHOTOS'&&command.draft.photos.some(photo=>!saved.photos?.some(item=>item.sha256===photo.sha256)))throw Error('Delivery receipt is unconfirmed. Retry the same save.');
     if(command.action==='DESK_PHOTOS')for(const photo of command.draft.photos){const item=saved.photos.find(row=>row.sha256===photo.sha256);previews.set(item.fileId,'data:'+photo.mimeType+';base64,'+photo.base64);}
     state.lists=state.lists.map(row=>row.id===saved.id?{...saved,lines:row.lines.map(previous=>{const line=saved.lines.find(item=>item.taskId===previous.taskId)||previous;const loadedNow=command.action==='DESK_LOAD'&&line.taskId===command.taskId;const remaining=Math.max(0,(line.requestedQuantity??line.quantity)-(line.resolution?.removed||0)-line.loaded);const readiness=loadedNow?{state:remaining?'REVIEW':line.loaded>0?'LOADED':'CLOSED',remaining,ready:false}:previous.readiness;return {...line,readiness,readyQuantity:Math.max(0,(previous.readyQuantity||0)-Math.max(0,line.loaded-(previous.loaded||0))),chatContexts:previous.chatContexts||[]};}),currentAuthorization:row.currentAuthorization,currentDesk:row.currentDesk}:row);state.queue.shift();
+    command.confirmed=true;
     const progress=command.photoProgress;
     if(!progress)state.notice='Saved 保存成功';
     else if(progress.confirmed<progress.total)state.notice='Photos confirmed '+progress.confirmed+'/'+progress.total+' · Uploading… 正在保存';
@@ -368,7 +491,7 @@
      state.queue=[];state.notice+=' Input retained. Reopen the affected row after refresh.';
     }else{command.uncertain=true;command.error=error.message;}
    }
-   finally{state.running=false;render();if(state.queue.length&&!state.queue[0].uncertain)pump();}
+   finally{state.running=false;render();updateFieldItem(command);if(state.queue.length&&!state.queue[0].uncertain)pump();}
   }
   compactDelivery.addEventListener('change',()=>{if(!busy())render();});
   document.getElementById('company')?.addEventListener('change',event=>{if(state.queue.length||preparing){event.stopImmediatePropagation();event.target.value=state.company;state.notice='Confirm pending saves before changing company.';render();}},true);

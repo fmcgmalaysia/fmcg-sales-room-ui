@@ -76,6 +76,7 @@ test('Warehouse reads the matching batch order and historical snapshot separatel
   readSupportDeskLocks:()=>[oldInvoice],readSupportDesks:()=>states,currentSupportDeskState:(_,state)=>state,
   PURCHASE_COLLECTIONS:{NCT:{activity:'a'}},requestPurchaseDocument:async()=>{},createPackingListOperations:()=>{},
   createShortloadResolutionOperations:()=>{},packingAvailability:()=>[],projectWarehouseDeliveryList:list=>list,
+  readWarehouseProductIndex:async()=>({products:new Map()}),
   indexWarehouseCbm:()=>new Map(),validCbm:()=>false,deskLineReadiness:()=>({state:'REVIEW'})
  });
  const result=await readPackingWorkroom('NCT',{packingDepartment:'WAREHOUSE',staffName:'W'});
