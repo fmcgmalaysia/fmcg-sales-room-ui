@@ -253,16 +253,21 @@
   .outdoor-incoming-view .outdoor-incoming-card:focus-visible { outline: 2px solid var(--field-ink); outline-offset: 2px; }
   .outdoor-incoming-view .outdoor-incoming-card .incoming-card-content { gap: 3px; }
   .outdoor-incoming-view .outdoor-incoming-card .incoming-po { margin: 0; }
-  .outdoor-incoming-view .outdoor-incoming-card .incoming-po b { font-size: clamp(18px, 5vw, 22px); font-weight: 850; }
   .outdoor-incoming-view .outdoor-incoming-card :is(.incoming-po b, .incoming-transport, .incoming-chevron) { color: inherit; }
-  .outdoor-incoming-view .outdoor-incoming-card :is(.incoming-card-content > strong, .incoming-transport, .incoming-outdoor-status) { font-size: 15px; font-weight: 750; line-height: 1.28; }
+  .outdoor-incoming-view .outdoor-incoming-card :is(.incoming-transport, .incoming-outdoor-status) { font-size: 15px; font-weight: 750; line-height: 1.28; }
+  .warehouse-workroom :is(.outdoor-incoming-card,.receiving-history-card) .incoming-card-content > strong {
+    font-size: clamp(18px, 5vw, 22px); font-weight: 850; line-height: 1.18;
+  }
+  .warehouse-workroom :is(.outdoor-incoming-card,.receiving-history-card) .incoming-po b {
+    font-size: 15px; font-weight: 650; line-height: 1.26;
+  }
   .outdoor-incoming-view .outdoor-incoming-card .incoming-outdoor-status { margin-top: 4px; }
   .outdoor-incoming-view .outdoor-incoming-card .warehouse-completion :is(.warehouse-completion-badge,time) { padding: 0; background: transparent; color: inherit; font-size: inherit; }
   .outdoor-incoming-view .outdoor-incoming-card .incoming-chevron svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8px; }
 
   .warehouse-workroom #entry.outdoor-receipt[open] { width: min(540px,100%); max-width: 100%; max-height: calc(100dvh - 8px); }
-  .warehouse-workroom #entry.outdoor-receipt .dialog-header strong { font-size: 19px; }
-  .warehouse-workroom #entry.outdoor-receipt #entryPo { font-size: 16px; font-weight: 650; }
+  .warehouse-workroom #entry.incoming-receipt .dialog-header #entrySupplier { font-size: clamp(20px, 5.6vw, 24px); font-weight: 850; }
+  .warehouse-workroom #entry.incoming-receipt .dialog-header #entryPo { font-size: 15px; font-weight: 650; }
   .warehouse-workroom #entry.outdoor-receipt #entryReview { font-size: 15px; }
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="overview"] :is(#entryLines,#receiptDetails,#saveReceipt),
   .warehouse-workroom #entry.outdoor-receipt[data-field-receipt-screen="items"] :is(#entryLines,#receiptDetails,#saveReceipt),
