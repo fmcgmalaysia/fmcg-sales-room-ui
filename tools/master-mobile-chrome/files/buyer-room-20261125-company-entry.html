@@ -831,16 +831,25 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
     position:static;grid-row:2;grid-template-rows:var(--selection-filter-row);align-items:center
   }
   .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filters{grid-area:1/1/2/2}
-  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-limit-row{grid-area:1/2/2/3;min-height:0;margin:0}
+  .touch-buyer #myView>.page-head>.selection-limit-row{grid-area:2/1/3/-1;min-height:0;margin:0;justify-self:start}
+  .touch-buyer #myView>.page-head>.selection-limit-row .limit-popover{left:0;right:auto}
+  .touch-buyer #myView>.page-head>.selection-limit-row .limit-popover:before{left:5px;right:auto}
+  .touch-buyer #myView .buyer-selection-tools>#browse{grid-area:1/2/2/3;justify-self:end}
   .touch-buyer #myView .selection-order-summary{grid-row:3;gap:5px 8px}
   .touch-buyer #myView .toolbar-search #mySearch{font-size:12px}
   .touch-buyer #myView .selection-order-summary .toolbar-search{grid-area:1/1/2/-1;max-width:none;margin:0}
-  .touch-buyer #myView>.page-head>#browse,
+  .touch-buyer #myView #browse,
   .touch-buyer #myView .selection-order-summary #submitOrder{height:32px;min-height:32px;padding-inline:8px;font-size:11px;font-weight:700}
-  .touch-buyer #myView>.page-head>#browse .plus{width:14px;height:14px;flex-basis:14px}
+  .touch-buyer #myView #browse .plus{width:14px;height:14px;flex-basis:14px}
   .touch-buyer #myView #currentPanel .row.head{top:calc(var(--top) + var(--selection-order-space,90px))}
   .touch-buyer #myView #currentPanel .grid .row{grid-template-columns:27px 40px minmax(0,1fr) minmax(61px,20%) 44px}
   .touch-buyer #myView #currentPanel .grid .row>.selection-qty-cell{padding-inline:0}
+}
+@media(max-width:360px){
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .buyer-selection-tools{column-gap:4px}
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filter{padding-inline:2px}
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filter b{margin-left:1px;font-size:11px}
+  .touch-buyer #myView .buyer-selection-tools>#browse .plus{display:none}
 }
 </style>
 </head>
@@ -1126,7 +1135,19 @@ function placeSelectionSearch() {
   const host = state.listMode === 'removed' ? $('myView').querySelector('.selection-toolbar') : summary;
   if (search.parentElement !== host) host.insertBefore(search, host === summary ? summary.lastElementChild : null);
 }
-function showListMode(mode){state.listMode=mode==='removed'?'removed':'current';document.body.classList.toggle('removed-history-active',state.listMode==='removed');$('currentPanel').classList.toggle('active',state.listMode==='current');$('removedPanel').classList.toggle('active',state.listMode==='removed');document.querySelectorAll('[data-list-mode]').forEach(x=>{const active=x.dataset.listMode===state.listMode;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active))});if(state.listMode==='removed')document.querySelectorAll('[data-selection-filter]').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false');x.setAttribute('aria-pressed','false')});placeSelectionSearch();updateSelectionSearchPlaceholder();if(state.listMode==='removed')closeExportMenus();state.listMode==='current'?renderMy():renderRemoved()}
+function placeSelectionMobileControls() {
+  const view = $('myView');
+  const heading = view.querySelector('.page-head');
+  const tools = view.querySelector('.buyer-selection-tools');
+  const limit = view.querySelector('.selection-limit-row');
+  const catalogue = $('browse');
+  const mobile = mobileSelection.matches && state.listMode === 'current';
+  const limitHost = mobile ? heading : tools;
+  const catalogueHost = mobile ? tools : heading;
+  if (catalogue.parentElement !== catalogueHost) catalogueHost.append(catalogue);
+  if (limit.parentElement !== limitHost) limitHost.append(limit);
+}
+function showListMode(mode){state.listMode=mode==='removed'?'removed':'current';document.body.classList.toggle('removed-history-active',state.listMode==='removed');$('currentPanel').classList.toggle('active',state.listMode==='current');$('removedPanel').classList.toggle('active',state.listMode==='removed');document.querySelectorAll('[data-list-mode]').forEach(x=>{const active=x.dataset.listMode===state.listMode;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active))});if(state.listMode==='removed')document.querySelectorAll('[data-selection-filter]').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false');x.setAttribute('aria-pressed','false')});placeSelectionSearch();placeSelectionMobileControls();updateSelectionSearchPlaceholder();if(state.listMode==='removed')closeExportMenus();state.listMode==='current'?renderMy():renderRemoved()}
 function ctnPrice(x){return num(x.vipPriceCtn)||(num(x.vipPriceEa)*num(x.ea))}
 function historyUnitsPerCarton(line){const current=state.my.find(item=>String(item.id)===String(line.itemId));if(num(current?.ea)>0)return num(current.ea);const factors=[...String(line.packingSize||'').matchAll(/[x×]\s*(\d+(?:\.\d+)?)/gi)].map(match=>num(match[1])).filter(value=>value>0);return factors.length?factors.reduce((total,value)=>total*value,1):0}
 function historyPcPrice(line,ctn){if(num(line.lockedPricePc)>0)return num(line.lockedPricePc);const units=historyUnitsPerCarton(line);return units&&ctn?ctn/units:0}
@@ -1442,6 +1463,7 @@ function summary(){const ordered=state.my.filter(x=>isOrderable(x)&&num(x.orderQ
 const selectionImageDialog=$('selectionImageDialog'),selectionImage=$('selectionImage');
 const selectionRemoveDialog=$('selectionRemoveDialog');
 const mobileSelection=matchMedia('(max-width:880px)');
+placeSelectionMobileControls();
 const mobileQtySheet=$('mobileQtySheet'),mobileQtyInput=$('mobileQtyInput');
 const selectionRows=$('myRows');
 let mobileQtyItemId='',mobileQtyCustomer='';
@@ -1599,6 +1621,7 @@ selectionImageDialog.addEventListener('close',()=>{
   selectionImage.removeAttribute('src');
 });
 mobileSelection.addEventListener('change',event=>{
+  placeSelectionMobileControls();
   closeSelectionRemove();
   clearSwipeFeedback(selectionSwipe);
   selectionSwipe=null;
