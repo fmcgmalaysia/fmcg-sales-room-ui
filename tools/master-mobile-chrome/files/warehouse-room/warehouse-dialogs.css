@@ -9,6 +9,67 @@
   --warehouse-dialog-action: 34px;
 }
 
+@media (max-width: 700px) {
+  .warehouse-stock-list main .stock-image { width: 66px; padding-inline: 6px; }
+  .warehouse-stock-list .stock-thumbnail { width: 54px; height: 54px; object-fit: contain; background: #fff; }
+  .warehouse-stock-list main [data-stock-row] > td { padding-block: 8px; }
+  .warehouse-stock-list main [data-stock-row] .product { font-size: 14px; font-weight: 700; line-height: 1.2; }
+  .warehouse-stock-list main [data-stock-row] .product:hover { text-decoration: none; }
+  .warehouse-stock-list main [data-stock-row] .product small { font-size: 11px; font-weight: 700; }
+  .warehouse-stock-list main [data-stock-row] .product .warehouse-stock-barcode { font-weight: 500; }
+  .warehouse-stock-list .warehouse-stock-count { display: block; font-size: 21px; font-weight: 800; line-height: 1.1; }
+  .warehouse-stock-list .warehouse-stock-count-compact { font-size: 13px; }
+  .warehouse-stock-list main .warehouse-stock-on-hand small { font-size: 10px; font-weight: 600; }
+  .warehouse-stock-list main .warehouse-stock-on-hand .unknown { display: block; white-space: normal; font-size: 11px; line-height: 1.25; }
+  .warehouse-stock-list .warehouse-stock-detail { font-size: 13px; }
+  .warehouse-stock-list button.warehouse-stock-issue-action {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; min-height: 44px; margin-top: 6px; padding: 6px 10px;
+    border: 1px solid #a6bed3; border-radius: 7px; background: #fff;
+    color: #163451; font: inherit; font-weight: 700; text-align: start;
+  }
+  .warehouse-workroom #warehouseStockIssues { color: #183349; }
+  .warehouse-workroom #warehouseStockIssues .stock-body { padding: 10px; }
+  .warehouse-workroom #warehouseStockIssues .warehouse-issue-tools { flex-wrap: wrap; margin-bottom: 8px; }
+  .warehouse-workroom #warehouseStockIssues :is(.stock-tools button, footer button) {
+    min-height: 44px; font: inherit; font-size: 13px; font-weight: 700; border-radius: 7px;
+  }
+  .warehouse-workroom #warehouseStockIssues [data-report]:enabled { background: #ffad25; color: #101923; border-color: #e19016; }
+  .warehouse-issue-product { margin: 0 0 8px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+  .warehouse-workroom #warehouseStockIssues .warehouse-issue-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+    margin-bottom: 10px; border: 1px solid #b8cce0; border-radius: 9px; background: #e8eff6;
+  }
+  .warehouse-workroom #warehouseStockIssues .warehouse-issue-tabs button {
+    min-height: 44px; padding: 4px; border: 0; border-radius: 6px;
+    color: #163451; background: transparent; font: inherit; font-size: 14px; font-weight: 700;
+  }
+  .warehouse-workroom #warehouseStockIssues .warehouse-issue-tabs [aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px #17314f21; }
+  .warehouse-issue-cards { display: grid; gap: 8px; }
+  .warehouse-workroom #warehouseStockIssues button.warehouse-issue-card {
+    display: block; width: 100%; padding: 10px; border: 1px solid #e3aab4; border-radius: 8px;
+    background: #fff1f3; color: #183349; font: inherit; text-align: start;
+  }
+  .warehouse-workroom #warehouseStockIssues button.warehouse-issue-card[data-stage="disposal"] { background: #fff3db; border-color: #ecc684; }
+  .warehouse-workroom #warehouseStockIssues button.warehouse-issue-card[data-stage="completed"] { background: #ebf3ff; border-color: #b2cbea; }
+  .warehouse-issue-card > strong { display: block; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .warehouse-issue-kind { display: block; color: #a01537; font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+  [data-stage="disposal"] .warehouse-issue-kind { color: #845100; }
+  [data-stage="completed"] .warehouse-issue-kind { color: #205eae; }
+  .warehouse-issue-meta { display: block; color: #4e6376; margin-top: 3px; font-size: 11px; overflow-wrap: anywhere; }
+  .warehouse-issue-summary { display: grid; grid-template-columns: .9fr 1.25fr 1fr; gap: 6px; margin: 9px 0 0; }
+  .warehouse-issue-summary > div { min-width: 0; }
+  .warehouse-issue-summary dt { color: #4a6074; font-size: 10px; }
+  .warehouse-issue-summary dd { margin: 2px 0 0; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+  .warehouse-issue-summary > :first-child dd { font-size: 15px; }
+  .warehouse-workroom #warehouseStockIssues .warehouse-issue-summary dd small { display: inline; font-size: 10px; }
+  .warehouse-workroom #warehouseStockIssues .stock-fields { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .warehouse-workroom #warehouseStockIssues .stock-fields label { font-size: 13px; font-weight: 700; }
+  .warehouse-workroom #warehouseStockIssues .stock-fields :is(input,select,textarea):not([type="checkbox"]):not([type="hidden"]) {
+    min-height: 44px; padding: 8px; border-radius: 7px; font-family: inherit; font-size: 16px;
+  }
+}
+
 .warehouse-menu-slot, .warehouse-item-summary, .warehouse-receipt-list-head { display: none; }
 .warehouse-workroom #entry :is(#entryBody,#entryPoReview,#entryFooter)[hidden] { display: none !important; }
 

@@ -15,6 +15,7 @@ const dialog=workspace||document.createElement('dialog');dialog.className=worksp
 let company='',data=null,pending=null,busy=false,readId='',timer,changed=false,form=null;
 const warehouseStockPhone=workspace&&window.matchMedia?.('(max-width:700px)');
 let parkedStock=null;
+let warehouseIssueSources=null, warehouseIssueStage='OPEN';
 const stockFormView=()=>parkedStock?.content||dialog;
 function stockProgress(text,failed=false){
  const banner=dialog.querySelector('[data-stock-progress]');
@@ -49,12 +50,71 @@ dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
 dialog.addEventListener('input',event=>{const field=event.target;if(field.name==='cents'&&field.type!=='hidden')field.dataset.moneyUnset=field.value.trim()?'0':'1';});
 dialog.addEventListener('focusout',event=>{const field=event.target;if(field.type==='hidden'||field.disabled||field.readOnly||!(field.name==='cents'||field.hasAttribute('data-cn')||field.hasAttribute('data-refund')))return;const raw=field.value.trim();if(!raw)field.value='0.00';else if(/^\d{1,10}(\.\d{1,2})?$/.test(raw))field.value=Number(raw).toFixed(2);});
 function read(){readId=crypto.randomUUID();parent.postMessage({type:'STOCK_READ_REQUEST',company,requestId:readId},'*');clearTimeout(timer);timer=setTimeout(()=>{error(stockCopy("Read is not confirmed. Please retry.",'读取尚未确认，请重试。'));dialog.querySelector('[data-reload]')?.removeAttribute('disabled');},30000);}
-function open(){if(busy||pending||parkedStock||document.querySelector('dialog[open]'))return;if(workspace&&form){error('Save or go back before refreshing. 请先保存或返回列表。');return;}company=companyValue();data=null;form=null;shell(stockCopy("<p>Loading…</p><button data-reload>Retry</button>",'<p>Loading 正在读取库存异常…</p><button data-reload>Retry 重试</button>'));dialog.querySelector('[data-reload]').onclick=read;if(!workspace)dialog.showModal();read();}
+function open(sourceIds){if(busy||pending||parkedStock||document.querySelector('dialog[open]'))return;if(workspace&&form){error('Save or go back before refreshing. 请先保存或返回列表。');return;}company=companyValue();data=null;form=null;
+ if(warehouseStockPhone?.matches){warehouseIssueSources=Array.isArray(sourceIds)&&sourceIds.length?new Set(sourceIds):null;warehouseIssueStage='OPEN';}
+ shell(stockCopy("<p>Loading…</p><button data-reload>Retry</button>",'<p>Loading 正在读取库存异常…</p><button data-reload>Retry 重试</button>'));dialog.querySelector('[data-reload]').onclick=read;if(!workspace)dialog.showModal();read();}
 if(!workspace)button.onclick=open;
 const awaitingDisposal=item=>item.resolution?.financeApproval?.outcome==='LOSS'&&item.resolution.financeApproval.goodsStatus==='PRESENT'&&!item.resolution.disposal;
 const pendingCase=item=>item.status!=='RESOLVED'||awaitingDisposal(item);
+const warehouseReportSources=()=>data.sources.filter(source=>source.availablePhysical>0
+ &&(!warehouseIssueSources||warehouseIssueSources.has(source.id)));
+function warehouseCaseRemaining(item){
+ const {quantity,resolution}=item, returns=resolution?.returns||[];
+ const validQty=value=>Number.isSafeInteger(value)&&value>=0;
+ if(!validQty(quantity)||!returns.every(row=>validQty(row.quantity)))return null;
+ const remaining=quantity-returns.reduce((sum,row)=>sum+row.quantity,0);
+ if(remaining<0)return null;
+ const approval=resolution?.financeApproval;
+ if(approval?.outcome==='RELEASED')return remaining===quantity?0:null;
+ if(approval?.outcome==='LOSS'&&approval.stockTakeConfirmed===true&&approval.quantity===quantity){
+  if(resolution.disposal)return resolution.disposal.quantity===quantity?0:null;
+  if(approval.goodsStatus==='DISPOSED')return 0;
+  if(approval.goodsStatus==='PRESENT')return remaining;
+ }
+ if(item.status==='RESOLVED'&&remaining)return null;
+ return remaining;
+}
+function warehouseCaseSummary(item){
+ const remaining=warehouseCaseRemaining(item), active=pendingCase(item);
+ const responsible=awaitingDisposal(item)?'Warehouse 仓库 · 待处置'
+  :item.owner==='ACCOUNT'?'Finance 财务':owners[item.owner]||'Pending review 待核对';
+ return '<dl class="warehouse-issue-summary"><div><dt>Remaining 剩余</dt><dd>'+ (remaining===null?'Review 待核对':remaining+' <small>CTN</small>')+'</dd></div>'
+  +(active?'<div><dt>Next 处理部门</dt><dd>'+esc(responsible)+'</dd></div>'
+   +'<div><dt>Due 到期</dt><dd>Not set 未设定</dd></div>':'')+'</dl>';
+}
+function warehouseIssueList(){
+ const cases=data.cases.filter(item=>!warehouseIssueSources||warehouseIssueSources.has(item.sourceTaskId));
+ const product=warehouseIssueSources&&(data.sources.find(source=>warehouseIssueSources.has(source.id))||cases[0]?.source);
+ const active=cases.filter(pendingCase), completed=cases.filter(item=>!pendingCase(item));
+ const items=warehouseIssueStage==='OPEN'?active:completed;
+ shell((product?.name?'<p class="warehouse-issue-product">'+esc(product.name)+'</p>':'')
+  +'<div class="stock-tools warehouse-issue-tools">'+(data.permissions.report&&warehouseReportSources().length
+  ?'<button type="button" data-report class="primary">Report issue 登记异常</button>':'')
+  +'<button type="button" data-reload>Refresh 刷新</button>'
+  +(warehouseIssueSources?'<button type="button" data-all-stock-issues>All products 全部商品</button>':'')+'</div>'
+  +'<div class="warehouse-issue-tabs" role="group" aria-label="Stock issue status">'
+  +'<button type="button" data-stock-stage="OPEN" aria-pressed="'+(warehouseIssueStage==='OPEN')+'">In Progress · '+active.length+'</button>'
+  +'<button type="button" data-stock-stage="COMPLETED" aria-pressed="'+(warehouseIssueStage==='COMPLETED')+'">Completed · '+completed.length+'</button></div>'
+  +'<div class="warehouse-issue-cards">'+items.map(item=>'<button type="button" class="warehouse-issue-card" data-case="'+esc(item.id)
+   +'" data-stage="'+(awaitingDisposal(item)?'disposal':pendingCase(item)?'open':'completed')+'"><span class="warehouse-issue-kind">'
+   +esc(awaitingDisposal(item)?'Awaiting disposal 待处置':kinds[item.kind]||'Stock issue 库存异常')+'</span>'
+   +'<strong>'+esc(item.source.name||'Product 待核对')+'</strong><span class="warehouse-issue-meta">'
+   +esc([item.source.packing,item.source.barcode].filter(Boolean).join(' · '))+'</span>'
+   +warehouseCaseSummary(item)+'</button>').join('')
+  +(items.length?'':'<p>No stock issues 暂无库存异常</p>')+'</div>');
+ dialog.querySelector('[data-report]')?.addEventListener('click',()=>edit('QUARANTINE'));
+ dialog.querySelector('[data-reload]').onclick=read;
+ dialog.querySelector('[data-all-stock-issues]')?.addEventListener('click',()=>{warehouseIssueSources=null;list();});
+ dialog.querySelectorAll('[data-stock-stage]').forEach(control=>control.onclick=()=>{
+  if(parkedStock||warehouseIssueStage===control.dataset.stockStage)return;
+  warehouseIssueStage=control.dataset.stockStage;list();
+  dialog.querySelector('[data-stock-stage][aria-pressed="true"]')?.focus({preventScroll:true});
+ });
+ dialog.querySelectorAll('[data-case]').forEach(el=>{el.disabled=Boolean(parkedStock);el.onclick=()=>caseView(el.dataset.case);});
+}
 function stockTakeMonth(){const date=new Date(Date.now()+8*60*60*1000),last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0));if(date.getUTCDate()!==last.getUTCDate())date.setUTCDate(0);return date.toISOString().slice(0,7);}
 function list(){form=null;if(!workspace)dialog.style.width='800px';const open=data.cases.filter(pendingCase);button.innerHTML=menuLabel+(open.length?'<span class="stock-count">'+open.length+'</span>':'');
+ if(warehouseStockPhone?.matches){warehouseIssueList();return;}
  shell('<div class="stock-tools">'+(data.permissions.report?stockCopy("<button data-report class=\"primary\">Report issue</button>",'<button data-report class="primary">Report issue 登记异常</button>'):'')+stockCopy("<button data-reload>Refresh</button><select id=\"stockFilter\" aria-label=\"Stock case status\"><option value=\"OPEN\">Open</option><option value=\"ALL\">All</option></select></div><div id=\"stockRows\"></div>",'<button data-reload>Refresh 刷新</button><select id="stockFilter" aria-label="Stock case status"><option value="OPEN">Open 未解决</option><option value="ALL">All 全部记录</option></select></div><div id="stockRows"></div>'));
  dialog.querySelector('[data-report]')?.addEventListener('click',()=>edit('QUARANTINE'));
  dialog.querySelector('[data-reload]').onclick=read;dialog.querySelector('#stockFilter').onchange=rows;rows();
@@ -69,12 +129,18 @@ function caseView(id){const item=data.cases.find(item=>item.id===id),state=item.
  if(data.permissions.close)choices.push('CLOSE');}
  if(data.permissions.report&&awaitingDisposal(item))choices.push('DISPOSE');
  const entries=[{title:stockCopy("Reported",'Reported 登记'),reason:item.reason,at:item.at,by:item.by},state.decision&&{title:stockCopy("Supplier decision ·",'Supplier decision 采购决定 · ')+state.decision.value,...state.decision},state.adminApproval&&{title:stockCopy("Admin approval",'Admin approval 管理员批准'),...state.adminApproval},state.varianceApproval&&{title:stockCopy("Variance approval",'Variance approval 差额批准'),...state.varianceApproval},...(state.returns||[]).map(row=>({title:stockCopy("Returned ",'Returned 退回 ')+row.quantity+' CTN',...row})),...(state.replacements||[]).map(row=>({title:stockCopy("Replacement ",'Replacement 换货 ')+row.quantity+' CTN',...row})),state.financeApproval&&{title:stockCopy("Finance checked",'Finance checked 财务核对'),...state.financeApproval},state.disposal&&{title:stockCopy('Disposal confirmed','Disposal confirmed 已处置'),...state.disposal}].filter(Boolean);
- shell(identity(item)+'<p class="stock-note">'+item.quantity+' CTN · '+esc(kinds[item.kind])+stockCopy("<br>Responsible",'<br>Responsible 责任：')+esc(awaitingDisposal(item)?stockCopy('Warehouse · awaiting disposal','Warehouse 货仓待处置'):item.status==='RESOLVED'?stockCopy("Resolved",'Resolved 已核对'):owners[item.owner]||item.owner)+'</p><div class="stock-tools" style="flex-wrap:wrap">'+choices.map(action=>'<button data-action="'+action+'">'+esc(action==='CLOSE'&&!state.adminApproval&&(!state.decision||state.decision.value==='PENDING')?stockCopy('Month-end Stock Take','Month-end Stock Take 月底盘点'):actions[action])+'</button>').join('')+'</div><div class="stock-history">'+entries.map(entry=>'<p><b>'+esc(entry.title)+'</b><small>'+stamp(entry.at)+' · by '+esc(entry.by)+'</small>'+esc(entry.reason||'')+(entry.stockTakeConfirmed?'<small>'+esc(entry.period)+' · '+entry.quantity+' CTN'+(accountEnglish&&Number.isSafeInteger(entry.cents)?' · MYR '+money(entry.cents):'')+' · '+esc(entry.goodsStatus==='PRESENT'?stockCopy('Awaiting disposal','Awaiting disposal 待处置'):stockCopy('Disposed','Disposed 已处置'))+'</small>':'')+'</p>').join('')+'</div>',stockCopy("<button data-back>Back</button>",'<button data-back>Back 返回</button>'));dialog.querySelector('[data-back]').onclick=list;dialog.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>edit(el.dataset.action,item));}
+ shell(identity(item)+(warehouseStockPhone?.matches?warehouseCaseSummary(item):'')+'<p class="stock-note">'+item.quantity+' CTN · '+esc(kinds[item.kind])+stockCopy("<br>Responsible",'<br>Responsible 责任：')+esc(awaitingDisposal(item)?stockCopy('Warehouse · awaiting disposal','Warehouse 货仓待处置'):item.status==='RESOLVED'?stockCopy("Resolved",'Resolved 已核对'):owners[item.owner]||item.owner)+'</p><div class="stock-tools" style="flex-wrap:wrap">'+choices.map(action=>'<button data-action="'+action+'">'+esc(action==='CLOSE'&&!state.adminApproval&&(!state.decision||state.decision.value==='PENDING')?stockCopy('Month-end Stock Take','Month-end Stock Take 月底盘点'):actions[action])+'</button>').join('')+'</div><div class="stock-history">'+entries.map(entry=>'<p><b>'+esc(entry.title)+'</b><small>'+stamp(entry.at)+' · by '+esc(entry.by)+'</small>'+esc(entry.reason||'')+(entry.stockTakeConfirmed?'<small>'+esc(entry.period)+' · '+entry.quantity+' CTN'+(accountEnglish&&Number.isSafeInteger(entry.cents)?' · MYR '+money(entry.cents):'')+' · '+esc(entry.goodsStatus==='PRESENT'?stockCopy('Awaiting disposal','Awaiting disposal 待处置'):stockCopy('Disposed','Disposed 已处置'))+'</small>':'')+'</p>').join('')+'</div>',stockCopy("<button data-back>Back</button>",'<button data-back>Back 返回</button>'));dialog.querySelector('[data-back]').onclick=list;dialog.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>edit(el.dataset.action,item));}
 const field=(label,name,type='text',value='')=>'<label for="stock-'+name+'">'+label+'</label><input id="stock-'+name+'" name="'+name+'" type="'+type+'" value="'+esc(name==='cents'&&!value?'0.00':value)+'" '+(name==='cents'&&!value?'data-money-unset="1" ':'')+(type==='number'?'min="0" step="0.01"':'')+' required>';
 const select=(label,name,options)=>'<label for="stock-'+name+'">'+label+'</label><select id="stock-'+name+'" name="'+name+'">'+options.map(([value,title])=>'<option value="'+esc(value)+'">'+esc(title)+'</option>').join('')+'</select>';
 function allocations(item){const finance=item.finance,others=(finance.stockCases||[]).filter(value=>value.id!==item.id).map(value=>value.resolution?.financeApproval).filter(Boolean).concat(finance.quantityClaims||[]);return stockCopy("<p class=\"wide stock-note\">Allocate amounts to this case. CN and refunds cannot be reused.</p>",'<p class="wide stock-note">填写本宗异常分配金额；相同 CN 退款不得重复使用。</p>')+finance.documents.map(doc=>{const confirmed=finance.amounts.find(row=>row.fileId===doc.fileId&&row.sha256===doc.sha256),used=others.flatMap(row=>row.cnAllocations||[]).filter(row=>row.fileId===doc.fileId).reduce((sum,row)=>sum+row.cents,0);return confirmed?'<label>CN '+esc(doc.number)+stockCopy("<small>Available RM ",'<small>Available 可用 RM ')+money(confirmed.cents-used)+'</small></label><input type="number" min="0" step="0.01" value="0.00" data-cn="'+esc(doc.fileId)+'">':'';}).join('')+finance.refunds.map(payment=>{const used=others.flatMap(row=>row.refundAllocations||[]).filter(row=>row.paymentId===payment.id).reduce((sum,row)=>sum+row.cents,0);return stockCopy("<label>Refund ",'<label>Refund 已收退款 ')+esc(payment.reference)+stockCopy("<small>Available RM",'<small>Available 可用 RM ')+money(payment.cents-used)+'</small></label><input type="number" min="0" step="0.01" value="0.00" data-refund="'+esc(payment.id)+'">';}).join('');}
 function edit(action,item){form={action,id:item?.id};if(!workspace)dialog.style.width='560px';let fields='';const state=item?.resolution||{};
- if(action==='QUARANTINE')fields=select(stockCopy("Stock source",'Stock source 库存来源'),'sourceTaskId',data.sources.filter(row=>row.availablePhysical>0).map(row=>[row.id,[row.barcode,row.po,row.supplierName].filter(Boolean).join(' · ')]))+select(stockCopy("Issue",'Issue 问题'),'kind',Object.entries(kinds))+field(stockCopy("Affected CTN",'Affected CTN 箱数'),'quantity','number')+stockCopy("<p class=\"wide stock-note\">Record issues found after receiving. Quarantined cartons cannot be dispatched. Original receipts remain.</p>",'<p class="wide stock-note">本功能登记收货后发现的问题。隔离箱数不可发给客户；原始签收记录保留。</p>');
+ if(action==='QUARANTINE'){
+  const scoped=warehouseStockPhone?.matches&&warehouseIssueSources;
+  const sources=(scoped?warehouseReportSources():data.sources.filter(row=>row.availablePhysical>0))
+   .map(row=>[row.id,[row.barcode,row.po,row.supplierName].filter(Boolean).join(' · ')]);
+  if(scoped&&sources.length>1)sources.unshift(['','Select source 选择库存来源']);
+  fields=select(stockCopy("Stock source",'Stock source 库存来源'),'sourceTaskId',sources)+select(stockCopy("Issue",'Issue 问题'),'kind',Object.entries(kinds))+field(stockCopy("Affected CTN",'Affected CTN 箱数'),'quantity','number')+stockCopy("<p class=\"wide stock-note\">Record issues found after receiving. Quarantined cartons cannot be dispatched. Original receipts remain.</p>",'<p class="wide stock-note">本功能登记收货后发现的问题。隔离箱数不可发给客户；原始签收记录保留。</p>');
+ }
  if(action==='DECIDE')fields=select(stockCopy("Solution",'Solution 处理方式'),'decision',[['PENDING',stockCopy("Awaiting supplier",'Awaiting supplier 等供应商回复')],['REFUND',stockCopy("CN + Refund",'CN + Refund CN及退款')],['CREDIT',stockCopy("CN + Next purchase",'CN + Next purchase CN下次扣账')],['REPLACE',stockCopy("Replacement",'Replacement 补货换货')]])+select(stockCopy("Goods",'Goods 原货处理'),'disposition',[['RETURN',stockCopy("Return to supplier",'Return to supplier 退给供应商')],['SUPPLIER_NO_RETURN',stockCopy("Supplier does not require return",'Supplier does not require return 供应商无需退回')]])+field(stockCopy("Supplier reference",'Supplier reference 回复依据'),'supplierReference')+field(stockCopy("Replacement date",'Replacement date 换货日期'),'expectedDate','date');
  if(['RETURN','REPLACEMENT'].includes(action))fields=field(stockCopy("This movement",'This movement 本次箱数'),'quantity','number')+field(stockCopy("Reference",'Reference 单号'),'reference')+(action==='REPLACEMENT'?stockCopy("<label for=\"stock-acceptedGood\">Goods inspected</label><input id=\"stock-acceptedGood\" name=\"acceptedGood\" type=\"checkbox\">",'<label for="stock-acceptedGood">Goods inspected 验收合格</label><input id="stock-acceptedGood" name="acceptedGood" type="checkbox">'):'');
  if(action==='APPROVE_VARIANCE')fields=field(stockCopy("Amount MYR",'Amount MYR 金额'),'cents','number');
@@ -92,6 +158,7 @@ function edit(action,item){form={action,id:item?.id};if(!workspace)dialog.style.
  shell((item?identity(item):'')+'<b>'+esc(actions[action])+'</b><form id="stockForm" class="stock-fields" style="margin-top:12px">'+fields+'</form>',stockCopy("<button data-back>Back</button><button data-save class=\"primary\">Save</button>",'<button data-back>Back 返回</button><button data-save class="primary">Save 保存</button>'));dialog.querySelector('[data-back]').onclick=()=>{if(busy||pending){close();return;}if(item)caseView(item.id);else list();};dialog.querySelector('[data-save]').onclick=save;dialog.querySelector('#stockForm').onsubmit=event=>{event.preventDefault();save();};
  if(action==='QUARANTINE'){
   const source=dialog.querySelector('[name=sourceTaskId]'),kind=dialog.querySelector('[name=kind]');
+  if(warehouseStockPhone?.matches&&warehouseIssueSources)source.required=true;
   const refresh=()=>{const opening=data.sources.find(row=>row.id===source.value)?.po==='';for(const option of kind.options)option.disabled=opening&&option.value!=='INTERNAL_DAMAGE';if(opening)kind.value='INTERNAL_DAMAGE';};
   source.onchange=refresh;refresh();
  }

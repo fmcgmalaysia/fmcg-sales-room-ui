@@ -750,7 +750,7 @@ $('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEvent
 $('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receiptNeedsRefresh=false;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};
 const warehouseViewKey='master.warehouse.view';
 const warehouseViewButtons=Array.from(document.querySelectorAll('nav[aria-label="Warehouse navigation"] [data-view]'));
-function switchWarehouseView(button,deliveryHistory=false){
+function switchWarehouseView(button,deliveryHistory=false,stockSources=null){
  const packing=window.warehousePackingTab,stockIssues=window.masterStockExceptions;
  const dialogOpen=document.querySelector('dialog[open]')||window.warehouseStockTab?.isBusy();
  const legacyBusy=window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy();
@@ -778,13 +778,21 @@ function switchWarehouseView(button,deliveryHistory=false){
   receiptNeedsRefresh=false;
   request(true);
  }else if(view==='issues'){
-  if(!mobileIncoming?.matches||!stockIssues?.hasDraft())request();
+  if(!mobileIncoming?.matches||!stockIssues?.hasDraft()){
+   if(stockSources)stockIssues?.open(stockSources);
+   else request();
+  }
  }else if(leavingStock&&view!=='stock')request();
  else if(view==='receiving'&&!readRequest)request();
  else if(view==='receiving')refreshIncoming();
  return true;
 }
 warehouseViewButtons.forEach(button=>button.onclick=()=>switchWarehouseView(button));
+window.addEventListener('warehouse-stock-open-issues',({detail})=>{
+ if(view!=='stock'||!mobileIncoming?.matches||detail?.company!==company)return;
+ const destination=warehouseViewButtons.find(button=>button.dataset.view==='issues');
+ if(destination)switchWarehouseView(destination,false,detail.sourceIds);
+});
 document.addEventListener('DOMContentLoaded',()=>{
  let rememberedView;
  try{rememberedView=sessionStorage.getItem(warehouseViewKey);}catch{}

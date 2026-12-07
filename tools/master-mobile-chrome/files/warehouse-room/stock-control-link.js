@@ -12,7 +12,7 @@
       openingLotRequests.clear();
       frame = document.createElement('iframe');
       frame.title = 'Warehouse Stock List 库存清单';
-      frame.src = 'stock-control.html?v=20261206-opening-stock-lots&embedded=warehouse&company=' + company;
+      frame.src = 'stock-control.html?v=20261207-warehouse-mobile-stock-ownership-v1&embedded=warehouse&company=' + company;
       frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
       container.replaceChildren(frame);
     },
@@ -26,6 +26,14 @@
     if (frame?.isConnected && event.source === frame.contentWindow && event.origin === origin) {
       if (message.company !== company) return;
       if (message.type === 'WAREHOUSE_OPENING_LOTS_REFRESH') { window.warehouseStockTab.refresh(); return; }
+      if (message.type === 'WAREHOUSE_STOCK_OPEN_ISSUES') {
+        const ids = message.sourceIds;
+        if (Array.isArray(ids) && ids.length && ids.length <= 500 &&
+          ids.every(id => typeof id === 'string' && id.length > 0 && id.length <= 255)) {
+          window.dispatchEvent(new CustomEvent('warehouse-stock-open-issues', { detail: { company, sourceIds: ids } }));
+        }
+        return;
+      }
       if (message.type === 'STOCK_CONTROL_LAYOUT') {
         if (Number.isFinite(message.height)) frame.style.height = Math.max(560, Math.min(20000, Math.ceil(message.height))) + 'px';
         if (typeof message.busy === 'boolean') busy = message.busy;

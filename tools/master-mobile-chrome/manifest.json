@@ -1,5 +1,5 @@
 {
-  "version": "20261207-warehouse-mobile-list-quantities-v5",
+  "version": "20261207-warehouse-mobile-stock-ownership-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -92,7 +92,7 @@
     "master-shared/department-messages.css": "b0e3454777cf22fb86b2e5af7ec0593dffe6afadbc8c967cb6c53c2fc2d12ba2",
     "master-shared/department-messages.js": "76207d64835dbd6cfe09f81ba34ebbd6f5a970722ae38506a48f09f41a9f8ff6",
     "master-shared/desk-delivery.css": "9c60235b2073b9ae12f8ab1fac276fdb808b10461e796d20aa64737edfec06c1",
-    "master-shared/desk-delivery.js": "53abf669c9fcda4f1d85f6894ab564b8edced56574016d4740a46c97f5cfcde5",
+    "master-shared/desk-delivery.js": "ccd60b27ce6ec475ef87b2fe4c9c74a02418ad02ead5b8ce0d2d35dfe744873d",
     "master-shared/fixed-header.js": "4142e6b4be92eae6db38540273da3b80cc5f0e51202f499bd8bd5d3cbfa8a369",
     "master-shared/fmcg-mobile-room-header.css": "d8fd38dd9b301deb4456d65779602a5a0792c395630baffef2ed0d115c878046",
     "master-shared/master-mobile-chrome.css": "0f54e68cdb3a9128dfc74a0a67511233210722ed08ff208ce80f423401026588",
@@ -171,7 +171,7 @@
     "warehouse-room/app.js": "bb561a896a6cd86e888b25e4d6e4b5993e697f6eeeac1c647bd47b9f9a9724b2",
     "warehouse-room/dispatch.js": "a8a5eab45d224e44d46b421a77328614ab0de5fb88a0867e7e1fdf1cd2cd3804",
     "warehouse-room/image-hover.js": "a6a38de427feffc6d3ce1806b368f6d37ce4c0e2bf65c04d1aba780fb20d5193",
-    "warehouse-room/index.html": "e1abc1261a3b607bf482d2d6e825d66749b9322be0ec8e35970c250184ffa5c5",
+    "warehouse-room/index.html": "41d36a164122bb601ea691a57dded76c7886474616632cf77d67ddbb188d6089",
     "warehouse-room/mobile-incoming.css": "ab9df8643a61ee0789e720e70caba835d963c9069246414fbee0846bec406472",
     "warehouse-room/stock-control-app.js": "74fce42bf866d345309be8cd5e38b2827347852add669729678ba050cc52ffce",
     "warehouse-room/stock-control-embedded.css": "b41684c07669aaf5bf872c20314e3442d757564199cc495032ce315ef911ae4c",
@@ -181,7 +181,7 @@
     "warehouse-room/stock-control.html": "5f006c00dac255a0cd4a5f5f7da7d5b942e15842dc5e759ce0360799f3bfac7b",
     "warehouse-room/stock-tab-preview.html": "292f4ba89dc40fb5459906a88cdb66e064ed02981c5001283d27cb53be91ec7f",
     "warehouse-room/style.css": "0542496f3b870e6a61a1dab9c2dab11c569e062299cdaf4e8e1bd30e99666935",
-    "warehouse-room/warehouse-dialogs.css": "1282054826db2a4b67823b69eae746bc40381d698c54689ff871c53a18b6e609",
+    "warehouse-room/warehouse-dialogs.css": "6c2b55a86ffe137c41ea5b4e880c2ac40e902015a139af5dd1bf4d1b3e0280f8",
     "warehouse-room/warehouse-title-menu.js": "5f878aef2540e0bda8e3d7302fdb2d59354e00909eef9cc426e621ef686ce5dc",
     "warehouse-room/workroom.css": "56768dbdafafe6a7116eb53416177648345416390a6b63d75207363a57b3e3f8",
     "warehouse-room/workroom.js": "d3e6cb920f1a70b0c0e8ab505e26fd72af4e770f792204ddea31b425bdc06b40",
@@ -189,8 +189,12 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "warehouse-room/index.html": "41d36a164122bb601ea691a57dded76c7886474616632cf77d67ddbb188d6089",
-    "master-shared/desk-delivery.js": "ccd60b27ce6ec475ef87b2fe4c9c74a02418ad02ead5b8ce0d2d35dfe744873d",
-    "warehouse-room/warehouse-dialogs.css": "6c2b55a86ffe137c41ea5b4e880c2ac40e902015a139af5dd1bf4d1b3e0280f8"
+    "warehouse-room/index.html": "813cb4adecf2b6b23227aa0a7fd1c149d4f69550020ef76bed8ae68196f9adfc",
+    "warehouse-room/app.js": "c66655e85f4215c20fcc428537da298fd5195cdd0d9c98cea26d8e3e5f8b92e3",
+    "warehouse-room/warehouse-dialogs.css": "57f6de20c874726ac98b5baffd537995d0172ec3b49131a56f9e9c019a625344",
+    "warehouse-room/stock-control-app.js": "ba0a8adb8cf458146d6aabae03e95b97633dc39428c4ed60a040fc1804985df9",
+    "warehouse-room/stock-control-link.js": "7903c16fa5e48e9f51e9432a05fd1da9579a45d54567b0c5a0f753e5d2336d00",
+    "warehouse-room/stock-control.html": "adba2ccc186f3f3c6e9488621f7bed73e3876460f68621e0fcb78f736d330cb0",
+    "master-shared/stock-exceptions.js": "97fbaa7b942ba1db30791e64577d4244983bb2d426c47e9f3f6197d1333639e2"
   }
 }

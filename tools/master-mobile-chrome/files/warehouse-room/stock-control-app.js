@@ -130,10 +130,13 @@
     return '<div class="warehouse-stock-detail">' + (orders
       ? '<strong>' + (confirmed ? 'Customer Reservation 客户备货' : 'Order demand 客户需求量') + '</strong>' + orders : '')
       + (!confirmed && orders ? line('Usable stock reserved 已留可用货', row.reservedUsable) : '')
-      + (row.available !== 0 ? line('Free stock 可供新订单', row.available) : '')
-      + (row.isolated !== 0 ? line('On hold 暂停发货', row.isolated) : '')
+      + (row.available !== 0 ? line(row.available > 0 ? company + ' · Free Stock 公司可调度' : 'Available stock 可调度库存', row.available) : '')
+      + (row.isolated !== 0 ? line('Quarantined 隔离库存', row.isolated) : '')
       + (row.awaitingDisposal > 0 ? line('Awaiting disposal 待处置', row.awaitingDisposal) : '')
       + (row.reviewRequired ? '<small class="unknown">Review Required 待核对</small>' : '')
+      + (params.get('embedded') === 'warehouse' && row.sources.some(source => source.sourceTaskId)
+        ? '<button type="button" class="warehouse-stock-issue-action" data-stock-issue-product="' + esc(row.key)
+          + '">Stock Issues 库存异常 <span aria-hidden="true">›</span></button>' : '')
       + '</div>';
   }
 
@@ -156,8 +159,11 @@
         const expanded = expandedProduct === row.key, detailsId = 'warehouse-stock-detail-' + (appendFrom + index);
         return '<tr data-stock-row="' + esc(row.key) + '"><td class="stock-image">' + productImage(row) + '</td>'
           + '<td><button type="button" class="product" data-key="' + esc(row.key) + '" aria-expanded="' + expanded
-          + '" aria-controls="' + detailsId + '">' + esc(row.name) + '<small>' + esc(row.packing) + '</small></button></td>'
-          + '<td class="num">' + amount(row.onHand) + '</td></tr>'
+          + '" aria-controls="' + detailsId + '">' + esc(row.name) + '<small>' + esc(row.packing)
+          + '</small><small class="warehouse-stock-barcode">' + esc(row.barcode) + '</small></button></td>'
+          + '<td class="num warehouse-stock-on-hand"><span class="warehouse-stock-count'
+          + (row.onHand >= 10000 ? ' warehouse-stock-count-compact' : '') + '">' + amount(row.onHand) + '</span>'
+          + (Number.isSafeInteger(row.onHand) ? '<small>CTN</small>' : '') + '</td></tr>'
           + '<tr class="warehouse-stock-child" id="' + detailsId + '"' + (expanded ? '' : ' hidden') + '><td colspan="3">'
           + (expanded ? mobileDetails(row) : '') + '</td></tr>';
       }
@@ -254,6 +260,15 @@
     mobileStock?.addEventListener('change', () => { thumbnailPreview.hidden = true; });
   }
   $('stock-rows').onclick = event => {
+    const issue = event.target.closest('[data-stock-issue-product]');
+    if (issue) {
+      const product = data?.items.find(item => item.key === issue.dataset.stockIssueProduct);
+      if (!product || !mobileStock?.matches || !matchesShownCriteria()) return;
+      const sourceIds = [...new Set(product.sources.map(source => source.sourceTaskId).filter(Boolean))];
+      if (sourceIds.length) parent.postMessage({ type: 'WAREHOUSE_STOCK_OPEN_ISSUES', company, sourceIds },
+        location.origin === 'null' ? '*' : location.origin);
+      return;
+    }
     const button = event.target.closest('[data-key],[data-reserved],[data-stock-row]');
     if (!button) return;
     const row = data?.items.find(item => item.key === (button.dataset.key ?? button.dataset.reserved ?? button.dataset.stockRow));
