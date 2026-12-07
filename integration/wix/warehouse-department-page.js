@@ -4,7 +4,7 @@ import { handleTaskChat } from 'public/taskChatBridge.js';
 import { handlePackingList } from 'public/packingListBridge.js';
 import { getDepartmentMessages, saveDepartmentMessage } from 'backend/stockExceptions.web';
 import { getWarehouseStockIssues as getStockExceptions, saveWarehouseStockIssue as saveStockException } from 'backend/warehouseStockIssues.web';
-import { getWarehouseOrders, getWarehouseReceiptStatus, saveWarehouseReceipt, attachWarehouseReceiptPhoto, saveWarehousePreparation, captureWarehouseCbm } from 'backend/warehouseReceiving.web';
+import { getWarehouseOrders, getWarehouseReceiptStatus, saveWarehouseReceipt, attachWarehouseReceiptPhoto, checkIncomingCartonVolumes, saveWarehousePreparation, captureWarehouseCbm } from 'backend/warehouseReceiving.web';
 import { authentication, currentMember } from 'wix-members-frontend';
 
 async function stockReadStatus(error) {
@@ -57,6 +57,13 @@ $w.onReady(()=>{
       catch(error){room.postMessage({type:'STOCK_CONTROL_READ_RESULT',company:message.company,requestId:message.requestId,ok:false,error:error?.message||'Stock could not be read. 库存读取未完成。',readStatus:await stockReadStatus(error)});}return;
     }
     if(['TASK_CHAT_LIST_REQUEST','TASK_CHAT_PAGE_REQUEST','TASK_CHAT_SAVE_REQUEST'].includes(message.type)&&await handleTaskChat(message,'WAREHOUSE',result=>room.postMessage(result)))return;
+    if(message.type==='WAREHOUSE_INCOMING_CBM_CHECK'){
+      const {company,requestId}=message;
+      if(!['NCT','GHR'].includes(company)||typeof requestId!=='string'||requestId.length>100||JSON.stringify(message).length>500)return;
+      try{const result=await checkIncomingCartonVolumes(company);room.postMessage({type:'WAREHOUSE_INCOMING_CBM_CHECKED',company,requestId,captured:result.captured||0});}
+      catch(_){room.postMessage({type:'WAREHOUSE_INCOMING_CBM_CHECKED',company,requestId,captured:0});}
+      return;
+    }
     if(message.type==='WAREHOUSE_CBM_REQUEST'){
       if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||JSON.stringify(message).length>1000)return;
       try{const result=await captureWarehouseCbm(message.company,message.requestId,message.taskId);room.postMessage({type:'WAREHOUSE_CBM_RESULT',company:message.company,requestId:message.requestId,ok:true,result});}
@@ -118,5 +125,5 @@ $w.onReady(()=>{
       room.postMessage(response);
     }
   });
-  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-mobile-list-quantities-v5';
+  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-incoming-cbm-v1';
 });

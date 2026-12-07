@@ -10,6 +10,7 @@ import { readCustomerShortNames } from 'backend/customerNamesClient.js';
 import { projectWarehouseCustomerReadiness } from 'backend/warehouseCustomerReadiness.js';
 import { projectPreparation, createPreparationOperations } from 'backend/warehousePreparation.js';
 import { indexWarehouseCbm, warehouseCbm, createWarehouseCbmCapture } from 'backend/warehouseCbm.js';
+import { incomingCbmBaseline, incomingCbmView, recordIncomingCbm } from 'backend/warehouseIncomingCbm.js';
 import { capturePointbaseCosts } from 'backend/pointbaseCostClient.js';
 import { requestPurchaseDocument } from 'backend/purchaseDocumentClient.js';
 import { projectWarehouseReceivingOrder } from 'backend/warehouseDeliveryView.js';
@@ -21,14 +22,29 @@ const store={
   remove:(collection,id)=>wixData.remove(collection,id,{suppressAuth:true})
 };
 async function staffContext(company,action='VIEW'){return getManagedDepartmentContext('WAREHOUSE',company,action);}
-async function readWarehouseData(company,staff,includePreparation=true){
+async function readWarehouseData(company,staff,includePreparation=true,checkCbm=false){
   const names=PURCHASE_COLLECTIONS[company];if(!names)throw Error('Select NCT or GHR.');
   const [orders,tasks,activity,suppliers,records]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers'),store.all('PurchaseOrders')]);
   const workspace=projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
   const cbmEvidence=includePreparation?indexWarehouseCbm(activity):null;
   const receiptHistoryReview=[];
   const projected=projectWarehouseOrders({company,purchaseOrders:projectPurchaseOrders({company,workspace,records}),tasks:workspace.tasks,activity,receiptHistoryReview});
-  return {orders:projected,receiptHistoryReview,customerLines:projectWarehouseCustomerReadiness(workspace),deliveryTasks:includePreparation?projectPreparation({...workspace,activity}).map(item=>{const task=workspace.tasks.find(t=>t.id===item.taskId);return {...item,sourceLineId:task?.sourceLineId,cbmPerCtn:task?warehouseCbm(company,task,cbmEvidence):null};}):[]};
+  let receivingOrders = projected;
+  let captured = 0;
+  let missingCbm = new Map();
+  if (!includePreparation && (projected.length || checkCbm)) {
+    const history = await incomingCbmBaseline(company, projected, activity, names.activity, store, checkCbm);
+    const incoming = incomingCbmView(company, projected, workspace.tasks, activity, history);
+    receivingOrders = incoming.orders;
+    missingCbm = incoming.missing;
+    if (checkCbm && incoming.missing.size) {
+      const barcodes = [...new Set([...incoming.missing.values()].map(task => task.barcode))];
+      const records = await capturePointbaseCosts(barcodes);
+      captured = await recordIncomingCbm(company, incoming.missing, records, names.activity, store,
+        async () => (await readWarehouseData(company,staff,false)).missingCbm);
+    }
+  }
+  return {missingCbm,captured,orders:receivingOrders,receiptHistoryReview,customerLines:projectWarehouseCustomerReadiness(workspace),deliveryTasks:includePreparation?projectPreparation({...workspace,activity}).map(item=>{const task=workspace.tasks.find(t=>t.id===item.taskId);return {...item,sourceLineId:task?.sourceLineId,cbmPerCtn:task?warehouseCbm(company,task,cbmEvidence):null};}):[]};
 }
 async function readOrders(company,staff){return (await readWarehouseData(company,staff)).orders;}
 const operations=createWarehouseOperations({store,names:PURCHASE_COLLECTIONS,readOrders,documentService:requestPurchaseDocument});
@@ -59,6 +75,21 @@ export const saveWarehousePreparation=webMethod(Permissions.SiteMember,async(com
  if(['PACK','LOAD'].includes(input?.action))return {ok:false,requestId,retryable:false,error:'Warehouse use Delivery Task authorized by Support Desk. The old preparation entry is retired.'};
  try{return await savePreparation({company,staff:{...staff,canPrepareWarehouse:true},requestId,input});}
  catch(error){if(error?.message===PROCUREMENT_SAVE_PENDING)return {ok:false,requestId,retryable:true,error:PROCUREMENT_SAVE_PENDING};const message=String(error?.message||''),safe=message.startsWith('Warehouse ');return {ok:false,requestId,retryable:!safe||/unconfirmed|processing/.test(message),error:safe?message:'Warehouse save is unconfirmed. Retry the same save.'};}
+});
+
+// The automatic check is separate from the read and from quantity/photo saves.
+const recentCbmChecks = new Map();
+export const checkIncomingCartonVolumes=webMethod(Permissions.SiteMember,async company=>{
+  if(!['NCT','GHR'].includes(company))throw Error('Select NCT or GHR.');
+  const staff=await staffContext(company,'EDIT');
+  const last=recentCbmChecks.get(company);
+  if(last && (last.running || Date.now()-last.at<60000))return {checked:false};
+  const check={running:true,at:Date.now()};
+  recentCbmChecks.set(company,check);
+  try {
+    const {captured}=await readWarehouseData(company,staff,false,true);
+    return {checked:true,captured};
+  } finally {check.running=false;check.at=Date.now();}
 });
 
 const captureCbm=createWarehouseCbmCapture({store,names:PURCHASE_COLLECTIONS,readData:readWarehouseData,captureCosts:capturePointbaseCosts});

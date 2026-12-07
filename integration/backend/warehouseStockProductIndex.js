@@ -1,6 +1,10 @@
 import wixData from 'wix-data';
 import { capturePointbaseCosts } from 'backend/pointbaseCostClient.js';
-import { readFulfilmentContext } from 'backend/customerFulfilmentService.js';
+import { projectPurchaseOrders } from 'backend/purchaseOrderWorkflow.js';
+import { projectWarehouseOrders } from 'backend/warehouseReceiving.js';
+import { incomingCbmBaseline, incomingCbmView, recordIncomingCbm } from 'backend/warehouseIncomingCbm.js';
+import { PURCHASE_COLLECTIONS } from 'backend/purchaseProjection.js';
+import { fulfilmentStore, readFulfilmentContext } from 'backend/customerFulfilmentService.js';
 import { projectStockCard } from 'backend/stockCardProjection.js';
 
 const collection = 'WarehouseProductIndex';
@@ -27,12 +31,13 @@ function parsePointbaseProduct(barcode, result) {
   return { category, sortId };
 }
 
-async function readPointbaseProducts(barcodes) {
+async function readPointbaseProducts(barcodes, sourceRecords) {
   if (!barcodes.length) return [];
   const records = await capturePointbaseCosts(barcodes);
   if (barcodes.some(barcode => !records[barcode] || records[barcode].costIssues?.some(code => sourceFailure.test(code)))) {
     throw Error('Pointbase product metadata source could not be fully read.');
   }
+  if (sourceRecords) Object.assign(sourceRecords, records);
   return barcodes.map(barcode => [barcode, parsePointbaseProduct(barcode, records[barcode])]);
 }
 
@@ -40,11 +45,39 @@ export async function refreshWarehouseProductIndex() {
   // The job runs server-side. It reads both company workspaces without acting as a staff member.
   const contexts = await Promise.all(['NCT', 'GHR'].map(company => readFulfilmentContext(company, {}, { includeSuppliers: false, activityRead: undefined })));
   const barcodes = [...new Set(contexts.flatMap(productsInUse))].sort();
-  const products = await readPointbaseProducts(barcodes);
+  const sourceRecords = Object.create(null);
+  const products = await readPointbaseProducts(barcodes, sourceRecords);
   const payload = JSON.stringify(products);
   if (Buffer.byteLength(payload, 'utf8') > 360000) throw Error('Warehouse product index size requires review.');
   const refreshedAt = new Date();
   await wixData.save(collection, { _id: identifier, payload, refreshedAt }, dataOptions);
+  const withPurchase = contexts.filter(context => context.tasks.some(task => task.po));
+  const purchaseOrders = withPurchase.length ? await fulfilmentStore.all('PurchaseOrders') : [];
+  async function unresolved(context, records) {
+    const { company, tasks, activity } = context;
+    const orders = projectWarehouseOrders({ company, tasks, activity, receiptHistoryReview: [],
+      purchaseOrders: projectPurchaseOrders({ company, workspace: context, records }) });
+    const history = await incomingCbmBaseline(company, orders, activity, PURCHASE_COLLECTIONS[company].activity, fulfilmentStore, true);
+    return incomingCbmView(company, orders, tasks, activity, history).missing;
+  }
+  const checks = await Promise.allSettled(contexts.map(async context => {
+    const {company, activity} = context, ledger = PURCHASE_COLLECTIONS[company].activity;
+    if (!withPurchase.includes(context)) {
+      await incomingCbmBaseline(company, [], activity, ledger, fulfilmentStore, true);
+      return;
+    }
+    const missing = await unresolved(context, purchaseOrders);
+    const additional = [...new Set([...missing.values()].map(task => task.barcode))].filter(barcode => !sourceRecords[barcode]);
+    const records = additional.length ? {...sourceRecords, ...await capturePointbaseCosts(additional)} : sourceRecords;
+    await recordIncomingCbm(company, missing, records, ledger, fulfilmentStore, async () => {
+      const [fresh, orders] = await Promise.all([
+        readFulfilmentContext(company, {}, {includeSuppliers:false}), fulfilmentStore.all('PurchaseOrders')
+      ]);
+      return unresolved(fresh, orders);
+    });
+  }));
+  const failed = checks.find(check => check.status === 'rejected');
+  if (failed) throw failed.reason;
   return { products: products.length, matched: products.filter(([, metadata]) => metadata).length, refreshedAt };
 }
 

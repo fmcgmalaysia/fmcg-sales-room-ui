@@ -113,7 +113,9 @@ test('existing schedule indexes an open order before stock arrives, snapshot-onl
     query() { return { eq() { return this; }, limit() { return this; }, async find() { return { items: [saved] }; } }; }
   };
   const api = load('warehouseStockProductIndex.js', {
-    wixData, Buffer, readFulfilmentContext: async () => ({ tasks }), projectStockCard: () => ({ items: stock }),
+    wixData, Buffer, readFulfilmentContext: async company => ({ company, tasks, activity: [] }),
+    PURCHASE_COLLECTIONS: {NCT:{activity:'NCTActivity'},GHR:{activity:'GHRActivity'}}, fulfilmentStore:{},
+    incomingCbmBaseline: async (_company, orders) => {assert.equal(orders.length,0);return new Set();}, projectStockCard: () => ({ items: stock }),
     capturePointbaseCosts: async codes => {
       captures++;
       return Object.fromEntries(Array.from(codes, code => [code, {
