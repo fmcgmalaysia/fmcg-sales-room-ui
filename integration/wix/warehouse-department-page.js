@@ -118,5 +118,5 @@ $w.onReady(()=>{
       room.postMessage(response);
     }
   });
-  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-mobile-list-quantities-v2';
+  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-mobile-list-quantities-v3';
 });

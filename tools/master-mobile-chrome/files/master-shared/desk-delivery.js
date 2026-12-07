@@ -164,7 +164,7 @@
    const [label,tone,icon]=fieldStatus(list,line),pending=pendingFor(list.id,line.taskId);
    const quantity=line.resolution?.maximum??line.quantity;
    const cartons=number(quantity);
-   const target=tone==='support'&&quantity===0&&line.resolution?.maximum==null?'—':cartons;
+   const target=tone==='support'&&quantity===0&&line.resolution?.resolved!==true?'—':cartons;
    const loaded=line.loadedConfirmedAt&&line.loaded>0?number(line.loaded):'';
    const units=state.history||!hasQuantityGuide
     ?'<span class="dd-field-units" aria-label="Target '+cartons+' CTN"><strong>'+cartons+'</strong><small>CTN</small></span>'
