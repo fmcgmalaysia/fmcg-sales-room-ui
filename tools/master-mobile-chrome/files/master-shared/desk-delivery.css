@@ -75,7 +75,7 @@ nav .wh-history-menu{position:relative;display:inline-block;margin:0;align-self:
   :is(.dd-field-desk,.dd-field-line):enabled:is([data-tone="action"],[data-tone="idle"]) { background:var(--dd-amber); color:#161005; }
   :is(.dd-field-desk,.dd-field-line)[data-tone="done"] { background:var(--dd-blue); color:white; }
   :is(.dd-field-desk,.dd-field-line)[data-tone="issue"] { background:var(--dd-red); color:white; }
-  :is(.dd-field-desk,.dd-field-line):is([data-tone="support"],:disabled) { background:#e5edf4; color:var(--dd-ink); border-color:var(--dd-edge); }
+  :is(.dd-field-desk,.dd-field-line):is([data-tone="support"],:disabled,.dd-field-desk-waiting) { background:#e5edf4; color:var(--dd-ink); border-color:var(--dd-edge); }
   .dd-field-workspace :is(.dd-field-desk,.dd-field-line):disabled { opacity:1; cursor:default; }
   :is(.dd-field-desk,.dd-field-line):disabled > span:last-child { visibility:hidden; }
   .dd-field-desk { grid-template-columns:minmax(0,1fr) auto; gap:10px; min-height:112px; padding:12px 14px; }
@@ -83,8 +83,11 @@ nav .wh-history-menu{position:relative;display:inline-block;margin:0;align-self:
   .dd-field-desk > span:first-child > strong { font-size:18px; line-height:1.17; overflow-wrap:anywhere; }
   .dd-field-desk > span:first-child > b { font-size:14px; font-weight:750; }
   .dd-field-desk > span:first-child > small { font-size:13px; }
+  .dd-field-view-order { min-height:44px; padding:6px 9px; border:1px solid #9cb6cc; border-radius:8px; background:#f9fcff; color:#1d486b; font-size:13px; font-weight:750; cursor:pointer; }
+  .dd-field-view-order span { display:block; }
   :is(.dd-field-desk,.dd-field-line) > span:last-child { font-size:24px; line-height:1; }
   .dd-field-etd { width:max-content; max-width:100%; display:inline-flex; flex-wrap:wrap; gap:5px 7px; align-items:center; padding:5px 7px; border-radius:6px; background:#173953; color:white; font-size:15px; font-weight:700; line-height:1.1; }
+  .dd-field-desk-waiting .dd-field-etd { width:auto; box-sizing:border-box; }
   .dd-field-etd > small { font-size:11px; color:white; }
   .dd-field-etd time { padding-inline-start:6px; border-inline-start:1px solid #8ba3b7; color:inherit; font-size:12px; font-weight:600; }
   .dd-field-desk[data-tone="issue"] .dd-field-etd { background:white; color:#83112b; }

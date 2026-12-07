@@ -171,7 +171,7 @@
     +'<small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
     +'<span class="dd-field-units" aria-label="Target '+units+'">'+units+'</span><span aria-hidden="true">›</span></button></li>';
   }
-  function fieldDeskCard(list){
+  function fieldDeskStatus(list){
    const status=list.lines.map(line=>fieldStatus(list,line)),ready=status.filter(([,tone])=>tone==='action').length;
    const issue=status.some(([,tone])=>tone==='issue');
    const [fallback]=deliveryStatus(list);
@@ -179,8 +179,16 @@
    const tone=state.history?'done':issue?'issue':ready?'action':supportWait?'support':'idle';
    const waiting=tone==='support'||tone==='idle'&&['Waiting for stock','Pending allocation'].includes(fallback);
    const label=state.history?'Completed':issue?'Short load reported':ready?ready+' '+(ready===1?'item':'items')+' ready to load':fallback;
-   return '<button type="button" class="dd-field-desk" data-tone="'+tone+'" data-dd-open="'+esc(list.id)+'" '+(waiting?'disabled':'')+'><span><strong>'+esc(list.customerName)+'</strong>'
-    +etdMarkup(list)+'<b>Desk '+esc(list.desk.number)+' · '+esc(label)+'</b><small>Target 应装 <strong>'+number(targetCartons(list))+' CTN</strong></small></span><span aria-hidden="true">›</span></button>';
+   return {tone,waiting,label};
+  }
+  function fieldDeskCard(list){
+   const {tone,waiting,label}=fieldDeskStatus(list);
+   const id=esc(list.id);
+   const summary='<span><strong>'+esc(list.customerName)+'</strong>'+etdMarkup(list)
+    +'<b>Desk '+esc(list.desk.number)+' · '+esc(label)+'</b><small>Target 应装 <strong>'+number(targetCartons(list))+' CTN</strong></small></span>';
+   if(waiting)return '<div class="dd-field-desk dd-field-desk-waiting" data-tone="'+tone+'">'+summary
+    +'<button type="button" class="dd-field-view-order" data-dd-open="'+id+'"><span>View order</span> <span>查看订单</span></button></div>';
+   return '<button type="button" class="dd-field-desk" data-tone="'+tone+'" data-dd-open="'+id+'">'+summary+'<span aria-hidden="true">›</span></button>';
   }
   function render(){
    if(!activePage())return;
@@ -228,8 +236,9 @@
     }
     const photoCount=selected.photos?.length||0;
     const locked=state.history||selected.awaitingDeskArchive||selected.batchComplete||selected.currentAuthorization===false;
+    const readOnly=field&&fieldDeskStatus(selected).waiting;
     const photoAction=locked?'<small class="dd-photo-lock">'+(selected.awaitingDeskArchive?'Uploads locked · awaiting Support archive':'Uploads locked · completed')+'</small>':
-     photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add '+(photoCount?'dd-operation-complete':'dd-operation-pending')+'"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
+     readOnly?'':photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add '+(photoCount?'dd-operation-complete':'dd-operation-pending')+'"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
     html+='<div class="dd-container-photos"><strong>Container photos <span>'+photoCount+' / 30</span></strong>'+photoAction+'<div class="dd-photo-strip">'+(selected.photos||[]).map(photo=>{const preview=previews.get(photo.fileId);return preview?'<button type="button" data-dd-preview="'+esc(photo.fileId)+'" title="'+esc(stamp(photo.at))+'"><img src="'+esc(preview)+'" alt="Container photo"></button>':'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener" title="'+esc(stamp(photo.at))+'">▧</a>';}).join('')+'</div></div>';
     if(field){
      html+='<ul class="dd-field-items">'+selected.lines.map((line,index)=>fieldLine(selected,line,index)).join('')+'</ul>'
@@ -333,7 +342,8 @@
    if(index<0)return;
    const line=list.lines[index],maximum=line.resolution?.maximum??line.quantity,available=Math.min(maximum,line.loaded+line.readyQuantity);
    const [statusLabel,tone]=fieldStatus(list,line),pending=pendingFor(list.id,taskId),failed=state.failed.get(list.id+'|'+taskId);
-   const editable=!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
+   const readOnly=fieldDeskStatus(list).waiting;
+   const editable=!readOnly&&!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
    const loadable=editable&&!state.readyUnavailable&&canLoadLine(line)&&!pending&&!justSaved;
    const hasSaved=Boolean(line.loadedConfirmedAt)&&!loadable;
    const waiting=statusLabel==='Awaiting Support';
@@ -344,7 +354,7 @@
     +esc(line.expiryDate?expiryDay(line.expiryDate):'Edit expiry')+'</button>':expiryDay(line.expiryDate);
    const photos=(line.photos||[]).map(photo=>'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener">'+esc(photo.name||'View photo')+'</a>').join('');
    const saving=pending?.uncertain?'Retry same save':pending?'Saving…':hasSaved?'Saved':'';
-   const entry=loadable||saving?'<label for="dd-loaded-input" class="dd-field-qty-label">Total Loaded 累计实装</label><div class="dd-field-quantity">'
+   const entry=!readOnly&&(loadable||saving)?'<label for="dd-loaded-input" class="dd-field-qty-label">Total Loaded 累计实装</label><div class="dd-field-quantity">'
      +'<div class="dd-field-number"><input type="number" id="dd-loaded-input" inputmode="numeric" placeholder=" " min="'+line.loaded+'" max="'+available+'" step="1" value="'+esc(loadable&&failed?.action==='DESK_LOAD'?failed.draft.loaded:pending?.draft?.loaded??(hasSaved?line.loaded:''))+'" '+(loadable?'':'disabled')+'><small>CTN</small></div>'
      +'<button type="button" class="dd-field-save'+(hasSaved&&!pending?' dd-field-saved':'')+'" data-dd-field-save '+(pending?.uncertain?'': 'disabled')+'>'+esc(saving||'Save')+'</button></div>'
      +(loadable?loadReasons(failed?.action==='DESK_LOAD'?failed.draft:null,line,true):''):'';
@@ -388,7 +398,7 @@
     reasons.onchange=()=>{dirty=true;};
     save.onclick=()=>submitLoad(list,line,maximum,available);
     update();
-   }else if(pending?.uncertain&&state.queue[0]===pending){
+   }else if(save&&pending?.uncertain&&state.queue[0]===pending){
     save.onclick=()=>{pending.uncertain=false;openFieldItem(list,taskId);pump();};
    }
    dialog.querySelector('[data-dd-field-close]').focus({preventScroll:true});
