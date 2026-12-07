@@ -118,5 +118,5 @@ $w.onReady(()=>{
       room.postMessage(response);
     }
   });
-  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-outdoor-delivery-v3';
+  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-outdoor-delivery-v4';
 });
