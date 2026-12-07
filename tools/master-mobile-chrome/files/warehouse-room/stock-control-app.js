@@ -14,9 +14,9 @@
   const mobileStock = showProductImages ? matchMedia('(max-width: 700px)') : null;
   const categoryControl = document.querySelector('.warehouse-stock-categories');
   let stockCategory = '', categoryUnavailable = false, expandedProduct = null;
-  const productImage = row => /^https:\/\/[^\s<>"']+$/i.test(row.productImageUrl || '')
+  const productImage = (row, phone = false) => /^https:\/\/[^\s<>"']+$/i.test(row.productImageUrl || '')
     ? '<img class="stock-thumbnail" loading="lazy" referrerpolicy="no-referrer" src="' + esc(row.productImageUrl) + '" alt="">'
-    : '—';
+    : phone ? '<span class="stock-thumbnail warehouse-stock-no-photo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4 M12 11v11"/></svg></span>' : '—';
   const amount = value => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString('en-GB') : '<span class="unknown">' + label('Review Required', '待核对') + '</span>';
   const issueLabels = { OWNERSHIP_NOT_CONFIRMED: 'Customer allocation requires review 客户分配需核对',
     RESERVED_STOCK_SHORTAGE: 'Customer claim exceeds usable stock 客户需求超过可用货物',
@@ -157,7 +157,8 @@
     const rows = items.slice(appendFrom).map((row, index) => {
       if (mobileStock?.matches) {
         const expanded = expandedProduct === row.key, detailsId = 'warehouse-stock-detail-' + (appendFrom + index);
-        return '<tr data-stock-row="' + esc(row.key) + '"><td class="stock-image">' + productImage(row) + '</td>'
+        return (appendFrom + index ? '<tr class="warehouse-stock-spacing" aria-hidden="true"><td colspan="3"></td></tr>' : '')
+          + '<tr data-stock-row="' + esc(row.key) + '"><td class="stock-image">' + productImage(row, true) + '</td>'
           + '<td><button type="button" class="product" data-key="' + esc(row.key) + '" aria-expanded="' + expanded
           + '" aria-controls="' + detailsId + '">' + esc(row.name) + '<small>' + esc(row.packing)
           + '</small><small class="warehouse-stock-barcode">' + esc(row.barcode) + '</small></button></td>'

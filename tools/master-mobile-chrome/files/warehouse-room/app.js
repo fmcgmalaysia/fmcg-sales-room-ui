@@ -86,12 +86,14 @@ compactWarehouseTitle?.addEventListener('change',placeIncomingCompanyCaption);
 function render(){
  document.body.classList.toggle('receiving-history-view',view==='history');
  document.body.classList.toggle('outdoor-incoming-view',view==='receiving');
- document.body.classList.toggle('warehouse-mobile-task-title',view==='receiving'||view==='customers');
+ document.body.classList.toggle('warehouse-mobile-task-title',
+  ['receiving','customers','history','stock','issues'].includes(view));
  placeIncomingCompanyCaption();const narrowIncoming=view==='receiving'&&Boolean(mobileIncoming?.matches);$('search').hidden=narrowIncoming;
  const title=$('title');
- title.dataset.taskIcon=view==='receiving'?'incoming':view==='customers'&&!window.warehousePackingTab?.state?.history?'outgoing':'';
+ title.dataset.taskIcon=({receiving:'incoming',history:'incoming',customers:'outgoing',stock:'stock',issues:'issues'})[view]||'';
  if(view==='stock')title.textContent='Stock List 库存清单';
  if(view==='issues')title.textContent='Stock Issues 库存异常';
+ if(view==='history')title.textContent=mobileIncoming?.matches?'Incoming History 收货历史':'Receiving History 收货历史';
  if(view==='customers')title.textContent=window.warehousePackingTab?.state?.history?'Delivery History 发货历史':'Delivery Task 发货任务';
  const issues=view==='issues';$('warehouseStockIssues').hidden=!issues;$('tables').hidden=issues;if(issues){document.querySelector('.title-row').hidden=true;document.querySelector('.filters').hidden=true;$('track').hidden=true;$('notice').hidden=true;$('taskSignals').hidden=true;return;}const packing=Boolean(view==='customers'&&window.warehousePackingTab),legacyTasks=packing?deliveryTasks.filter(row=>row.prepared||row.loaded>0||row.photos?.length):deliveryTasks;window.warehouseWorkroom?.setData({orders:rows,deliveryTasks:legacyTasks},company,{render,refresh:request});document.querySelector('.title-row').hidden=view==='stock'||packing;$('taskSignals').hidden=view==='stock'||packing;if(view==='stock'||packing)$('notice').hidden=true;$('track').hidden=view==='dispatch'||view==='stock'||packing;document.querySelector('.filters').hidden=view==='dispatch'||view==='stock'||packing;if(packing){window.warehousePackingTab.render($('tables'),company,legacyTasks.length?window.warehouseWorkroom?.delivery()||'':'');window.warehouseWorkroom?.hydrate();return;}if(view==='stock'){window.warehouseStockTab.render($('tables'),company);return;}if(view==='dispatch'){window.warehouseDispatch.render($('tables'),company);return;}window.masterTaskSignals?.mount($('taskSignals'),'WAREHOUSE',{orders:rows},entry=>{if(!saving)openEntry(entry.id);});const current=month(new Date());
  const receivingOnly=view==='receiving',statusFilter=document.querySelector('.receiving-status-filter');statusFilter.hidden=!receivingOnly;
@@ -765,14 +767,18 @@ function switchWarehouseView(button,deliveryHistory=false,stockSources=null){
  window.warehouseWorkroom?.resetFilter();
  document.querySelectorAll('[data-view]').forEach(item=>item.classList.toggle('active',item===button));
  if(view==='customers'){
-  if(deliveryHistory)packing?.openHistory();
-  else packing?.openActive();
+  if(deliveryHistory&&packing?.state?.company===company)packing.openHistory();
+  else if(!deliveryHistory)packing?.openActive();
  }
  $('month').hidden=view!=='history';
  $('customer').hidden=true;
  $('customerQty').hidden=true;
- $('title').textContent=view==='dispatch'?'Customer Dispatch 客户发货':view==='customers'?'Delivery Tasks 发货任务':view==='history'?'Receiving History 收货历史':'Incoming Tasks 入库任务';
+ if(view==='dispatch')$('title').textContent='Customer Dispatch 客户发货';
  render();
+ if(view==='customers'&&deliveryHistory&&packing&&!packing.state?.history){
+  packing.openHistory();
+  $('title').textContent='Delivery History 发货历史';
+ }
  const refreshReceipt=receiptNeedsRefresh&&(view==='receiving'||view==='history');
  if(refreshReceipt&&!saving){
   receiptNeedsRefresh=false;
