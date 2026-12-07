@@ -143,6 +143,7 @@
    return '<span class="dd-ready-icon" data-readiness="'+status+'" role="img" aria-label="'+label+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+readinessPaths[status]+'"/></svg></span>';
   }
   const loadComplete=(line,maximum)=>Boolean(line.loadedConfirmedAt&&maximum>0&&line.loaded>=maximum&&!hasUnallocatedRemainder(line)&&!line.resolution?.issue&&!line.resolution?.pending);
+  const targetCartons=list=>list.lines.reduce((sum,line)=>sum+(line.resolution?.maximum??line.quantity??0),0);
   function openingPickMarkup(line){
    return (line.openingPickLots||[]).map(lot=>'<small>Batch <strong>'+esc(lot.number)+'</strong> · Expiry '+esc(lot.expiryDate)+' · '+number(lot.quantity)+' CTN</small>').join('');
   }
@@ -151,7 +152,7 @@
    if(line.resolution?.issue||!line.resolution?.resolved&&line.loadedConfirmedAt&&line.loaded<maximum&&line.reasonCodes?.length)return ['Short load reported','issue','REVIEW'];
    if(loadComplete(line,maximum))return ['Loaded','done','LOADED'];
    const status=readinessFor(line,list);
-   if(status==='AWAITING_ALLOCATION')return ['Awaiting Support','idle',status];
+   if(status==='AWAITING_ALLOCATION')return ['Awaiting Support','support',status];
    if(status==='READY'){
     if(!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false&&canLoadLine(line))return ['Ready to load','action',status];
     return ['Check stock','idle','REVIEW'];
@@ -162,20 +163,24 @@
    const [label,tone,icon]=fieldStatus(list,line),pending=pendingFor(list.id,line.taskId);
    const quantity=line.resolution?.maximum??line.quantity;
    const units=number(quantity)+' CTN';
-   return '<li><button type="button" class="dd-field-line" data-tone="'+tone+'" data-dd-item="'+esc(line.taskId)+'" aria-haspopup="dialog">'
+   const waiting=tone==='support'||icon==='WAITING_STOCK';
+   return '<li><button type="button" class="dd-field-line" data-tone="'+tone+'" data-dd-item="'+esc(line.taskId)+'" aria-haspopup="dialog" '+(waiting?'disabled':'')+'>'
     +'<span class="dd-field-row">'+String(index+1).padStart(3,'0')+'</span><span class="dd-field-thumb">'+image(line)+'</span>'
-    +'<span class="dd-field-product"><strong>'+esc(line.name)+'</strong><small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
-    +'<span class="dd-field-units">'+(tone==='issue'?number(line.loaded)+' / ':'')+units+'</span><span aria-hidden="true">›</span></button></li>';
+    +'<span class="dd-field-product"><strong>'+esc(line.name)+'</strong>'
+    +(line.packing?'<small class="dd-field-packing">'+esc(line.packing)+'</small>':'')
+    +'<small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
+    +'<span class="dd-field-units" aria-label="Target '+units+'">'+units+'</span><span aria-hidden="true">›</span></button></li>';
   }
   function fieldDeskCard(list){
    const status=list.lines.map(line=>fieldStatus(list,line)),ready=status.filter(([,tone])=>tone==='action').length;
-   const finished=status.filter(([,tone])=>tone==='done').length;
    const issue=status.some(([,tone])=>tone==='issue');
-   const tone=state.history?'done':issue?'issue':ready?'action':'idle';
    const [fallback]=deliveryStatus(list);
+   const supportWait=fallback==='Awaiting Support'||fallback==='Awaiting Support archive';
+   const tone=state.history?'done':issue?'issue':ready?'action':supportWait?'support':'idle';
+   const waiting=tone==='support'||tone==='idle'&&['Waiting for stock','Pending allocation'].includes(fallback);
    const label=state.history?'Completed':issue?'Short load reported':ready?ready+' '+(ready===1?'item':'items')+' ready to load':fallback;
-   return '<button type="button" class="dd-field-desk" data-tone="'+tone+'" data-dd-open="'+esc(list.id)+'"><span><strong>'+esc(list.customerName)+'</strong>'
-    +etdMarkup(list)+'<b>Desk '+esc(list.desk.number)+' · '+esc(label)+'</b><small>'+finished+' of '+list.lines.length+' items loaded</small></span><span aria-hidden="true">›</span></button>';
+   return '<button type="button" class="dd-field-desk" data-tone="'+tone+'" data-dd-open="'+esc(list.id)+'" '+(waiting?'disabled':'')+'><span><strong>'+esc(list.customerName)+'</strong>'
+    +etdMarkup(list)+'<b>Desk '+esc(list.desk.number)+' · '+esc(label)+'</b><small>Target 应装 <strong>'+number(targetCartons(list))+' CTN</strong></small></span><span aria-hidden="true">›</span></button>';
   }
   function render(){
    if(!activePage())return;
@@ -208,7 +213,7 @@
     const shipment=deskShipment(selected);
     const loadedLines=selected.lines.filter(line=>line.loadedConfirmedAt&&line.loaded>0);
     const loadedCartons=loadedLines.reduce((sum,line)=>sum+line.loaded,0);
-    const allocatedCartons=selected.lines.reduce((sum,line)=>sum+(line.resolution?.maximum??line.quantity??0),0);
+    const allocatedCartons=targetCartons(selected);
     const loadedCbm=loadedLines.every(line=>hasCbm(line.cbm))?loadedLines.reduce((sum,line)=>sum+line.loaded*line.cbm,0):null;
     const elapsed=selected.sentAt&&!state.history?age(selected.sentAt):'';
     const totals='<dl class="dd-totals"><div><dt>Total CTN</dt><dd>'+number(allocatedCartons)+' <small>Alloc</small> · '+number(loadedCartons)+' <small>Loaded</small></dd></div><div><dt>Total CBM</dt><dd>'+(loadedCbm===null?'—':loadedCbm.toFixed(4))+' <small>Loaded</small></dd></div></dl>';
@@ -217,7 +222,7 @@
     const detailsOpen=state.container.querySelector('.dd-logistics-details')?.open;
     if(field){
      html+='<header class="dd-field-desk-header"><div><h3>'+esc(selected.customerName)+'</h3><span>Desk '+esc(selected.desk.number)+'</span>'+etdMarkup(selected)+'</div><button type="button" class="dd-field-close" data-dd-desk-close aria-label="Back to Desks">×</button></header>'
-      +'<dl class="dd-field-stats"><div><dt>Allocated</dt><dd>'+number(allocatedCartons)+' <small>CTN</small></dd></div><div><dt>Loaded</dt><dd>'+number(loadedCartons)+' <small>CTN</small></dd></div><div><dt>Loaded CBM</dt><dd>'+ (loadedCbm===null?'<span title="An item is missing CBM">—</span>':loadedCbm.toFixed(4))+'</dd></div></dl>';
+      +'<dl class="dd-field-stats"><div><dt>Target 应装</dt><dd>'+number(allocatedCartons)+' <small>CTN</small></dd></div><div><dt>Loaded CBM</dt><dd>'+ (loadedCbm===null?'<span title="An item is missing CBM">—</span>':loadedCbm.toFixed(4))+'</dd></div></dl>';
     }else{
      html+='<header class="dd-customer-header"><div class="dd-customer-title"><h3>'+esc(selected.customerName)+' <span>Desk '+selected.desk.number+'</span></h3>'+(elapsed?'<strong class="dd-task-age">Opened '+esc(elapsed)+'</strong>':'')+'</div><div class="dd-desk-overview"><div class="dd-shipment">'+shipmentFields+'</div>'+totals+'</div></header>';
     }
@@ -228,7 +233,7 @@
     html+='<div class="dd-container-photos"><strong>Container photos <span>'+photoCount+' / 30</span></strong>'+photoAction+'<div class="dd-photo-strip">'+(selected.photos||[]).map(photo=>{const preview=previews.get(photo.fileId);return preview?'<button type="button" data-dd-preview="'+esc(photo.fileId)+'" title="'+esc(stamp(photo.at))+'"><img src="'+esc(preview)+'" alt="Container photo"></button>':'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener" title="'+esc(stamp(photo.at))+'">▧</a>';}).join('')+'</div></div>';
     if(field){
      html+='<ul class="dd-field-items">'+selected.lines.map((line,index)=>fieldLine(selected,line,index)).join('')+'</ul>'
-      +'<details class="dd-logistics-details" '+(detailsOpen?'open':'')+'><summary>Desk details</summary><div class="dd-shipment">'+shipmentFields+'<span>P.I.C. <b>'+esc(selected.sentBy||'—')+'</b></span><span>'+esc(status[0])+'</span></div></details>';
+      +'<details class="dd-logistics-details" '+(detailsOpen?'open':'')+'><summary>Desk details</summary><div class="dd-shipment">'+shipmentFields+'<span>Loaded 已装 <b>'+number(loadedCartons)+' CTN</b></span><span>P.I.C. <b>'+esc(selected.sentBy||'—')+'</b></span><span>'+esc(status[0])+'</span></div></details>';
     }else{
     html+='<div class="dd-table-scroll"><table class="dd-task-table"><thead><tr>'+['No.','Image','Descriptions','Alloc Qty','Loaded Qty','P.I.C','Line CBM','Expiry','Message'].map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>';
     html+=selected.lines.map((line,index)=>{const pending=pendingFor(selected.id,line.taskId),confirmed=Boolean(line.loadedConfirmedAt),maximum=line.resolution?.maximum??line.quantity,difference=confirmed&&(line.resolution?.issue??line.loaded!==maximum),message=window.departmentMessages?.cell?.({...line,id:line.chatContexts?.[0]?.id||line.taskId},'','SUPPORT','DELIVERY')||'',failed=state.failed.get(selected.id+'|'+line.taskId);
