@@ -162,14 +162,14 @@
   function fieldLine(list,line,index){
    const [label,tone,icon]=fieldStatus(list,line),pending=pendingFor(list.id,line.taskId);
    const quantity=line.resolution?.maximum??line.quantity;
-   const units=number(quantity)+' CTN';
+   const cartons=number(quantity);
    const waiting=tone==='support'||icon==='WAITING_STOCK';
    return '<li><button type="button" class="dd-field-line" data-tone="'+tone+'" data-dd-item="'+esc(line.taskId)+'" aria-haspopup="dialog" '+(waiting?'disabled':'')+'>'
-    +'<span class="dd-field-row">'+String(index+1).padStart(3,'0')+'</span><span class="dd-field-thumb">'+image(line)+'</span>'
+    +'<span class="dd-field-media"><span class="dd-field-row">'+String(index+1).padStart(3,'0')+'</span><span class="dd-field-thumb">'+image(line)+'</span></span>'
     +'<span class="dd-field-product"><strong>'+esc(line.name)+'</strong>'
     +(line.packing?'<small class="dd-field-packing">'+esc(line.packing)+'</small>':'')
     +'<small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
-    +'<span class="dd-field-units" aria-label="Target '+units+'">'+units+'</span><span aria-hidden="true">›</span></button></li>';
+    +'<span class="dd-field-units" aria-label="Target '+cartons+' CTN"><strong>'+cartons+'</strong><small>CTN</small></span><span class="dd-field-chevron" aria-hidden="true">›</span></button></li>';
   }
   function fieldDeskStatus(list){
    const status=list.lines.map(line=>fieldStatus(list,line)),ready=status.filter(([,tone])=>tone==='action').length;
