@@ -36,7 +36,7 @@ const operate=async request=>{
    },suppliers=createSharedSupplierOperations({store,brandOptions:getPointbaseBrands});
 const readPlannerWorkspace=async(company,staff)=>{
  const names=PURCHASE_COLLECTIONS[company];const [orders,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);
- return projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff});
+ return projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
 };
 const addSource=createPurchaseSourceOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});
 const decideQuantityCase=createQuantityCaseOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});

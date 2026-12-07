@@ -40,7 +40,7 @@ function confirmedLine(purchase, line, verifiedCosting) {
 
 export function createSettledPurchaseReferenceReader({ readRecentRecords, readWorkspace, projectPurchaseOrders,
   verifiedCosting, isLocked, now = () => new Date() }) {
-  return async function readSettledPurchaseReferences({ company, staff, products, customerId, workspace: prepared }) {
+  return async function readSettledPurchaseReferences({ company, staff, products, customerId = undefined, workspace: prepared = undefined }) {
     if (!companyIds.has(company) || !staff?.staffId) throw Error('Purchase reference access could not be confirmed.');
     if (!products.length) return [];
     const asOf = now();

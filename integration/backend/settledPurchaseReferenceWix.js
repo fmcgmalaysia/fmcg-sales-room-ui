@@ -7,7 +7,7 @@ import wixData from 'wix-data';
 import { createSettledPurchaseReferenceReader } from 'backend/settledPurchaseReference.js';
 
 const readOptions = { suppressAuth: true, consistentRead: true };
-const validProduct = ({ barcode, ea } = {}) => typeof barcode === 'string' && /^[0-9]{6,22}$/.test(barcode) &&
+const validProduct = ({ barcode, ea } = { barcode: '', ea: 0 }) => typeof barcode === 'string' && /^[0-9]{6,22}$/.test(barcode) &&
   Number.isSafeInteger(ea) && ea > 0;
 const productKey = ({ barcode, ea }) => `${barcode}|${ea}`;
 
