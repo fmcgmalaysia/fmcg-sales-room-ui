@@ -7,6 +7,8 @@
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
 <meta name="buyer-mobile-order-build" content="20261201-selection-scroll-tools-v1">
 <meta name="buyer-selection-search-build" content="20261206-selection-search-arrows-v2">
+<meta name="buyer-selection-limit-build" content="20261206-selection-limit-disclosure-v1">
+<meta name="buyer-selection-search-icons-build" content="20261206-selection-search-arrow-icons-v2">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -764,8 +766,9 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 #selectionSearch .selection-search-field:focus-within{border-color:#5b9270;outline:2px solid #d6e8dc}
 #mySearchSteps{display:flex;flex:none;gap:4px}
 #mySearchSteps[hidden]{display:none}
-#mySearchSteps button{width:30px;height:30px;padding:0;border:1px solid #bacbd9;border-radius:4px;background:#fff;color:#214e75;font-size:16px;cursor:pointer}
-#mySearchSteps button:disabled{color:#8596a4;cursor:default}
+#mySearchSteps button{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #bacbd9;border-radius:4px;background:#fff;color:#214e75;cursor:pointer}
+#mySearchSteps button svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mySearchSteps button:disabled{color:#63778a;cursor:default}
 #mySearchSteps button:not(:disabled):is(:hover,:focus-visible){background:#e2f0e7;border-color:#5b9270}
 #mySearchSteps button:focus-visible{outline:2px solid #12883e;outline-offset:1px}
 #mySearch::-webkit-search-cancel-button{display:none}
@@ -894,7 +897,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
       <div class="buyer-selection-tools"><div class="list-tabs-bar selection-toolbar"><div class="selection-filters" role="tablist" aria-label="Filter My Selection"><button class="selection-filter active" id="currentTab" type="button" data-list-mode="current" data-selection-filter="all" role="tab" aria-selected="true" aria-pressed="true">All <b id="currentCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="food" role="tab" aria-selected="false" aria-pressed="false">Food <b id="foodCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="nonfood" role="tab" aria-selected="false" aria-pressed="false">Non-food <b id="nonFoodCount">0</b></button><button class="selection-filter removed-filter" id="removedTab" type="button" data-list-mode="removed" role="tab" aria-selected="false">Removed <b id="removedCount">0</b></button></div></div>
       <div class="selection-limit-row"><div class="showing" id="myShowing" aria-live="polite">Loading your company workspace…</div><span class="limit-note"><button class="limit-lock" id="limitInfoButton" type="button" aria-label="How selection limits and V.I.P quotations work" aria-expanded="false" aria-controls="limitInfo"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg></button><b id="selectionSummaryCount">0</b> of <b id="selectionLimit">100</b> <span class="limit-unit">selected</span><span class="limit-popover" id="limitInfo" role="dialog" aria-label="Selection limit information" hidden><strong>How V.I.P quotations and selection limits work</strong><p>After you select products, we will provide V.I.P prices within 24 hours. You can then download the product details and current quotation.</p><ul class="limit-tiers"><li><span>New account</span><b>100 SKUs</b></li><li><span>Contact Customer Service</span><b>Up to 300 SKUs</b></li><li><span>After your first completed transaction</span><b>500 SKUs automatically</b></li><li><span>Highest account access</span><b>700 SKUs</b></li></ul></span></span><span class="selection-progress" aria-hidden="true"><i id="selectionProgress"></i></span></div>
       </div>
-      <div class="selection-order-summary" id="selectionOrderSummary" aria-label="Search and order summary"><div class="metric"><label>Total CTN</label><strong id="sumCtn">0 CTN</strong></div><div class="metric"><label>CBM</label><strong id="sumCbm">0.0000</strong></div><div class="metric"><label>Amount</label><strong id="sumAmount">—</strong></div><div class="toolbar-search" id="selectionSearch"><div class="selection-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" aria-describedby="mySearchStatus" autocomplete="off"><button id="mySearchClear" type="button" aria-label="Clear product search" hidden>×</button></div><span id="mySearchStatus" role="status"></span><div id="mySearchSteps" role="group" aria-label="Search matches"><button id="mySearchPrev" type="button" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled>↑</button><button id="mySearchNext" type="button" aria-label="Next match" title="Next match (Enter)" disabled>↓</button></div></div><div class="order-submit"><button class="btn primary" id="submitOrder">Review Request</button></div></div>
+      <div class="selection-order-summary" id="selectionOrderSummary" aria-label="Search and order summary"><div class="metric"><label>Total CTN</label><strong id="sumCtn">0 CTN</strong></div><div class="metric"><label>CBM</label><strong id="sumCbm">0.0000</strong></div><div class="metric"><label>Amount</label><strong id="sumAmount">—</strong></div><div class="toolbar-search" id="selectionSearch"><div class="selection-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" aria-describedby="mySearchStatus" autocomplete="off"><button id="mySearchClear" type="button" aria-label="Clear product search" hidden>×</button></div><span id="mySearchStatus" role="status"></span><div id="mySearchSteps" role="group" aria-label="Search matches"><button id="mySearchPrev" type="button" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5v-9m-4 4 4-4 4 4"/></svg></button><button id="mySearchNext" type="button" aria-label="Next match" title="Next match (Enter)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9m-4-4 4 4 4-4"/></svg></button></div></div><div class="order-submit"><button class="btn primary" id="submitOrder">Review Request</button></div></div>
       <div class="list-panel active" id="currentPanel"><div class="table-wrap"><div class="grid"><div class="row head"><div class="selection-row-number">No.</div><div>Image</div><div>Products</div><div class="selection-note">Note</div><div>V.I.P Price</div><div>Added Time</div><div>Last Quoted</div><div class="selection-qty-head"><span class="desktop-order-label">Order</span><span class="mobile-order-label">Qty (CTN)</span></div><div class="selection-line-cbm">Line CBM</div><div class="selection-last-order" title="Most recent Sales Invoice for this product">Last Order</div><div class="remove-head">Remove</div></div><div id="myRows" class="empty">
         <div id="buyerSelectionLoading" class="selection-loading">
           <div class="selection-loading-status">
@@ -1177,10 +1180,12 @@ discardCompanyQuantities.setAttribute('aria-labelledby', 'discardCompanyQuantiti
 discardCompanyQuantities.innerHTML = '<h2 id="discardCompanyQuantitiesTitle">Unsaved quantities</h2><p>Stay to save your changes, or discard the unsaved changes and switch companies.</p><div class="buyer-company-choices"><button type="button" data-keep-quantities>Stay and edit quantities</button><button type="button" data-discard-quantities>Discard and switch</button></div>';
 document.body.append(discardCompanyQuantities);
 const companyDialogs=[...document.querySelectorAll('dialog.buyer-company-dialog')];
+const selectionLimitDisclosure=$('limitInfo');
 const companyDialogObserver=new MutationObserver(() => {
-  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:companyDialogs.some(dialog=>dialog.open)});
+  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:!selectionLimitDisclosure.hidden||companyDialogs.some(dialog=>dialog.open)});
 });
 for(const dialog of companyDialogs)companyDialogObserver.observe(dialog,{attributeFilter:['open']});
+companyDialogObserver.observe(selectionLimitDisclosure,{attributeFilter:['hidden']});
 
 document.addEventListener('buyer-company-switch-request', event => {
   if (!quantityEditsBlocked()) return;
@@ -1750,7 +1755,11 @@ window.addEventListener('scroll',()=>{
   }
   selectionScrollPosition=position;
 },{passive:true});
-function setLimitInfo(open){$('limitInfo').hidden=!open;$('limitInfoButton').setAttribute('aria-expanded',String(open))}
+function setLimitInfo(open){
+  if(selectionLimitDisclosure.hidden===!open)return;
+  selectionLimitDisclosure.hidden=!open;
+  $('limitInfoButton').setAttribute('aria-expanded',String(open));
+}
 $('limitInfoButton').onclick=event=>{event.stopPropagation();setLimitInfo($('limitInfo').hidden)};
 $('accountAddUser').onclick=()=>{const form=$('accountUserForm'),opening=form.hidden;form.hidden=!opening;$('accountAddUser').setAttribute('aria-expanded',String(opening));$('accountUserFormStatus').textContent='';if(opening)$('accountNewUserName').focus()};$('accountCancelUser').onclick=()=>{$('accountUserForm').reset();$('accountUserForm').hidden=true;$('accountAddUser').setAttribute('aria-expanded','false');$('accountUserFormStatus').textContent=''};$('accountUserForm').onsubmit=e=>{e.preventDefault();const button=$('accountSaveUser'),status=$('accountUserFormStatus');button.disabled=true;status.className='account-form-status';status.textContent='Submitting request…';post('BUYER_ROOM_USER_REQUEST',{requestId:crypto.randomUUID(),payload:{name:$('accountNewUserName').value.trim(),email:$('accountNewUserEmail').value.trim(),mobile:$('accountNewUserMobile').value.trim()}})};
 function openAccountNotification(notification){showView('account');const row=document.querySelector(`[data-account-user="${CSS.escape(String(notification.targetUserId||''))}"]`);if(row){row.classList.add('account-row-focus');row.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>row.classList.remove('account-row-focus'),2500)}post('BUYER_ROOM_NOTIFICATIONS_READ',{eventIds:[notification.eventId]});notification.read=true;updateNotificationBadge();$('quoteNotifications').hidden=true;$('quoteBell').setAttribute('aria-expanded','false')}
