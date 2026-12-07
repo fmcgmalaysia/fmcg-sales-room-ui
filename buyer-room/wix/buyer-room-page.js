@@ -6,7 +6,7 @@ import { local, session } from 'wix-storage-frontend';
 import { authentication } from 'wix-members-frontend';
 import wixRealtimeFrontend from 'wix-realtime-frontend';
 import { getBuyerCompanies, getCurrentBuyerContext } from 'backend/catalogueAuth.web';
-import { recordBuyerSelectionDownloadRequest } from 'backend/catalogueAuth.web';
+import { recordBuyerSelectionDownloadRequest, getBuyerOrderSubmissionStatus, clearBuyerOrderDrafts } from 'backend/catalogueAuth.web';
 import { loadBuyerCompanyAccess, buyerCompanyPath, selectedBuyerCompanyId } from 'public/buyerCompanyNavigation.js';
 
 let assistCustomerId = '';
@@ -74,6 +74,7 @@ $w.onReady(async function () {
   async function denyCompanyAccess() {
     companyAccess = { companies: [], blocked: true, denied: true };
     buyerOrderStorageKey = '';
+    activeBuyerOrder = '';
     workspaceReadEpoch++;
     historyFiles.clear();
     downloadButton.disable();
@@ -101,6 +102,13 @@ $w.onReady(async function () {
   let orderSubmissionInFlight = false;
   let confirmedOrderRequest = null;
   const orderRequestId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  let activeBuyerOrder = '';
+  let orderStatusCheck;
+  let orderDraftCleanup;
+  let reportedOrderId = '';
+  const waitForOrder = delay => new Promise(resolve => setTimeout(resolve, delay));
+  const sameOrderScope = (key, scope) => key === buyerOrderStorageKey &&
+    JSON.stringify(scope) === JSON.stringify(buyerScope()) && !companyAccess?.blocked;
   function readOrderRequest(key) {
     if (!key) return null;
     try {
@@ -111,6 +119,88 @@ $w.onReady(async function () {
   function forgetOrderRequest(key, requestId) {
     if (readOrderRequest(key)?.requestId !== requestId) return;
     try { session.removeItem(key); } catch (_) { /* A later retry uses the original request ID. */ }
+  }
+  function rememberedRequest(key) {
+    if (!key) return activeBuyerOrder;
+    try {
+      const id = local.getItem(key + ':pending');
+      return activeBuyerOrder || (orderRequestId.test(id || '') ? id : readOrderRequest(key)?.requestId || '');
+    } catch (_) { return activeBuyerOrder || readOrderRequest(key)?.requestId || ''; }
+  }
+  function setRememberedRequest(key, id) {
+    activeBuyerOrder = id;
+    if (!key) return;
+    try {
+      if (id) local.setItem(key + ':pending', id);
+      else local.removeItem(key + ':pending');
+    } catch (_) { /* The current page still holds the request identifier. */ }
+  }
+  function clearConfirmedDrafts(key, requestId, scope) {
+    if (orderDraftCleanup) return orderDraftCleanup;
+    orderDraftCleanup = (async () => {
+      let offset = 0;
+      let failures = 0;
+      for (;;) {
+        if (!sameOrderScope(key, scope)) return;
+        try {
+          const result = await clearBuyerOrderDrafts(requestId, offset, scope);
+          if (!result?.ok || result.retry) throw new Error('Draft cleanup still pending.');
+          failures = 0;
+          if (result.nextOffset === null) break;
+          if (!Number.isSafeInteger(result.nextOffset) || result.nextOffset <= offset) throw new Error('Invalid cleanup progress.');
+          offset = result.nextOffset;
+        } catch (_) {
+          if (++failures > 3) {
+            frame.postMessage({ type: 'BUYER_ROOM_ORDER_CLEANUP', requestId, pending: true });
+            return;
+          }
+          await waitForOrder(failures * 800);
+        }
+      }
+      if (!sameOrderScope(key, scope)) return;
+      await refreshWorkspace(true);
+      if (!sameOrderScope(key, scope)) return;
+      forgetOrderRequest(key, requestId);
+      if (rememberedRequest(key) === requestId) setRememberedRequest(key, '');
+      frame.postMessage({ type: 'BUYER_ROOM_ORDER_CLEANUP', requestId, pending: false });
+    })().catch(error => console.error('Confirmed Buyer Room order draft cleanup', error))
+      .finally(() => { orderDraftCleanup = null; });
+    return orderDraftCleanup;
+  }
+  function reportBuyerOrder(result, requestId, key, scope) {
+    if (!sameOrderScope(key, scope)) return;
+    confirmedOrderRequest = { key, requestId };
+    if (reportedOrderId !== requestId) {
+      reportedOrderId = requestId;
+      frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', ...result, requestId, cleanupPending: true,
+        message: 'Order received by Sales Room.' });
+    }
+    void clearConfirmedDrafts(key, requestId, scope);
+  }
+  function checkBuyerOrder(requestId, automatic) {
+    const key = buyerOrderStorageKey;
+    const scope = buyerScope();
+    if (!orderRequestId.test(requestId)) return;
+    if (requestId !== rememberedRequest(key)) {
+      frame.postMessage({ type: 'BUYER_ROOM_ORDER_STATUS', requestId, checking: false });
+      return;
+    }
+    if (orderStatusCheck) return;
+    orderStatusCheck = (async () => {
+      for (const delay of automatic ? [0, 1500, 3500, 6500] : [0]) {
+        if (delay) await waitForOrder(delay);
+        if (!sameOrderScope(key, scope) || requestId !== rememberedRequest(key)) return;
+        const result = await getBuyerOrderSubmissionStatus(requestId, scope).catch(() => null);
+        if (result?.ok && result.orderId) {
+          reportBuyerOrder(result, requestId, key, scope);
+          return;
+        }
+      }
+      if (sameOrderScope(key, scope) && requestId === rememberedRequest(key) && !orderDraftCleanup) {
+        frame.postMessage({ type: 'BUYER_ROOM_ORDER_STATUS', requestId, checking: false });
+      }
+    })().finally(() => { orderStatusCheck = null; });
+    frame.postMessage({ type: 'BUYER_ROOM_ORDER_STATUS', requestId, checking: true });
   }
   const campaignStorageKey = 'buyerWaitingCampaignLastV1';
   let waitingCampaignIndex;
@@ -210,8 +300,8 @@ $w.onReady(async function () {
     }
     if (historyCustomerId !== result.context.customerId) { historyFiles.clear(); historyCustomerId = result.context.customerId; }
     const { customerId, actorType, actorUserId } = result.context;
-    buyerOrderStorageKey = actorType === 'CUSTOMER_USER' && actorUserId
-      ? 'buyerOrderRequestV1:' + JSON.stringify([customerId, actorUserId]) : '';
+    const orderActor = actorUserId || (['STAFF', 'ADMIN'].includes(actorType) ? result.context.email : '');
+    buyerOrderStorageKey = orderActor ? 'buyerOrderRequestV1:' + JSON.stringify([customerId, orderActor]) : '';
     if (assistCustomerId) session.setItem('catalogueAssistCustomerId', result.context.customerId);
     // Quantity and its audit fields do not appear in the My Selection Excel.
     const currentSelectionKey = JSON.stringify((result.myList || []).map(({ orderQtyCtn, qtyEditedAt, qtyEditedBy, updatedAt, lastEditedBy, ...selection }) => selection));
@@ -237,7 +327,8 @@ $w.onReady(async function () {
       myList: result.myList || [],
       removed: result.removed || [],
       orders: result.orders || [],
-      pendingOrderRequestId: readOrderRequest(buyerOrderStorageKey)?.requestId || '',
+      pendingOrderRequestId: rememberedRequest(buyerOrderStorageKey),
+      orderConfirmationRecovery: true,
       ordersNextCursor: result.ordersNextCursor || ''
     }});
     prepareSelectionDownload();
@@ -281,9 +372,16 @@ $w.onReady(async function () {
     if (companyAccess?.blocked && !['BUYER_ROOM_READY', 'BUYER_ROOM_REQUEST_DATA', 'BUYER_ROOM_LOADING_CAMPAIGN_SHOWN'].includes(message.type)) return;
     if (message.type === 'BUYER_ROOM_ORDER_ACK') {
       if (message.requestId && message.requestId === confirmedOrderRequest?.requestId) {
-        forgetOrderRequest(confirmedOrderRequest.key, confirmedOrderRequest.requestId);
+        if (confirmedOrderRequest.legacy) {
+          forgetOrderRequest(confirmedOrderRequest.key, message.requestId);
+          if (rememberedRequest(confirmedOrderRequest.key) === message.requestId) setRememberedRequest(confirmedOrderRequest.key, '');
+        }
         confirmedOrderRequest = null;
       }
+      return;
+    }
+    if (message.type === 'BUYER_ROOM_CHECK_ORDER_STATUS') {
+      checkBuyerOrder(message.requestId || '', message.automatic === true);
       return;
     }
     if (['BUYER_ROOM_SELECTION_IMAGE_STATE', 'BUYER_ROOM_COMPANY_DIALOG_STATE', 'BUYER_ROOM_ACCOUNT_MENU_STATE'].includes(message.type) && typeof message.open === 'boolean') {
@@ -404,8 +502,9 @@ $w.onReady(async function () {
         frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', requestId, ok: false, recoveryUnavailable: true, message: 'The saved request is no longer available. Check Track Orders.' });
         return;
       }
-      if (saved && saved.requestId !== requestId) {
-        frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', requestId, ok: false, pendingOrderRequestId: saved.requestId });
+      const pendingId = rememberedRequest(key);
+      if (pendingId && pendingId !== requestId) {
+        frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', requestId, ok: false, pendingOrderRequestId: pendingId });
         return;
       }
       const request = saved || {
@@ -414,23 +513,30 @@ $w.onReady(async function () {
       if (key && !saved && orderRequestId.test(requestId)) {
         try { session.setItem(key, JSON.stringify(request)); } catch (_) { /* Retry remains available while the page is open. */ }
       }
+      if (orderRequestId.test(requestId)) setRememberedRequest(key, requestId);
       orderSubmissionInFlight = true;
+      const scope = buyerScope();
       let result;
       try {
-        result = await submitBuyerOrder(request.lines, buyerScope(), requestId, request.customerPoNumber);
+        result = await submitBuyerOrder(request.lines, scope, requestId, request.customerPoNumber, message.confirmationRecovery === true);
         if (!result?.ok || !result.orderId) throw new Error(result?.message || 'Order could not be confirmed.');
       } catch (error) {
         const detail = error?.message || 'Order could not be confirmed.';
         if (/^(Enter a P\.O\. number of up to 100 characters\.|Enter at least one order quantity\.|Order lines are invalid\. Please refresh the order form\.|Invalid order line\.|One or more products are unavailable for ordering\. Refresh My Selection\.|All ordered products must have a released V\.I\.P price\.|All ordered products require EA and unit price data before submission\.)$/.test(detail)) {
           forgetOrderRequest(key, requestId);
+          if (rememberedRequest(key) === requestId) setRememberedRequest(key, '');
         }
-        frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', requestId, ok: false, pendingOrderRequestId: readOrderRequest(key)?.requestId || '', message: detail });
+        frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', requestId, ok: false, pendingOrderRequestId: rememberedRequest(key), message: detail });
         if (companyAccess?.scoped && /no longer available|not linked/.test(detail)) await denyCompanyAccess();
         return;
       } finally {
         orderSubmissionInFlight = false;
       }
-      confirmedOrderRequest = { key, requestId };
+      if (message.confirmationRecovery === true) {
+        reportBuyerOrder(result, requestId, key, scope);
+        return;
+      }
+      confirmedOrderRequest = { key, requestId, legacy: true };
       frame.postMessage({ type: 'BUYER_ROOM_ORDER_RESULT', ...result, requestId, message: result.warning || 'Order request sent to Sales Room.' });
       try { await refreshWorkspace(true); }
       catch (error) { console.error('Buyer order confirmed; workspace readback failed', error); }

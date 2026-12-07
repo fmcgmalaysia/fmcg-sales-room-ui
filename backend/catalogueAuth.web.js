@@ -891,7 +891,7 @@ export async function removeUnavailableBuyerSelections() {
 }
 
 function nextOrderId(customerId, requestId) { return 'ORD-' + normalize(customerId).replace(/[^A-Z0-9-]/gi, '').toUpperCase() + '-' + requestId.replace(/-/g, '').toUpperCase(); }
-export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (requestedLines, assistCustomerId = '', requestId = '', customerPoNumber = '') => {
+export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (requestedLines, assistCustomerId = '', requestId = '', customerPoNumber = '', deferDraftReset = false) => {
   const buyer = await resolveBuyerContext(assistCustomerId, 'SEND_ORDER_REQUEST');
   if (typeof customerPoNumber !== 'string' || /[\r\n\x00-\x1f]/.test(customerPoNumber) || customerPoNumber.trim().length > 100) throw new Error('Enter a P.O. number of up to 100 characters.');
   const buyerPo = customerPoNumber.trim();
@@ -914,7 +914,7 @@ export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (request
   if (unfinished) throw new Error('A previous order request is still being saved. Retry that request before sending another.');
   if (stored) {
     if (!Array.isArray(stored.pendingLines) || stored.pendingLines.length !== stored.lineCount) throw new Error('Incomplete order requires Sales Room review.');
-    return stored.additionVersion === 1 ? finishBuyerAddition(stored, buyer) : finishBuyerOrder(stored, buyer);
+    return stored.additionVersion === 1 ? finishBuyerAddition(stored, buyer, deferDraftReset) : finishBuyerOrder(stored, buyer, deferDraftReset);
   }
   if (requests.length > buyer.selectionLimit) throw new Error('Order lines are invalid. Please refresh the order form.');
   const list = (await workspaceItems(buyer, true)).filter(item => !item.removed);
@@ -935,38 +935,23 @@ export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (request
   const confirmedAt = new Date().toISOString();
   const order = { orderId: id, requestId: submissionId, requestFingerprint, ...(buyerPo ? { customerPoNumber: buyerPo } : {}), additionVersion: 1, customerId: buyer.customerId, companyName: buyer.companyName, currency: lines[0].currency, status: 'CREATING', isComplete: false, lineCount: lines.length, pendingLines: lines, source: buyer.actorType === 'STAFF' ? 'SALES ASSISTED' : 'BUYER ROOM', confirmedAt, confirmedBy: buyer.actorName || buyer.email, totalCartons: lines.reduce((sum, line) => sum + line.quantityCtn, 0), totalCbm: Number(lines.reduce((sum, line) => sum + line.totalCbm, 0).toFixed(4)), estimatedTotal: Number(lines.reduce((sum, line) => sum + line.lineAmount, 0).toFixed(2)) };
   const savedOrder = await putPayload(BUYER_ORDER_COLLECTION, id, order);
-  return finishBuyerAddition(payloadData(savedOrder), buyer);
+  return finishBuyerAddition(payloadData(savedOrder), buyer, deferDraftReset);
   });
 });
-async function finishBuyerOrder(order, buyer) {
+async function finishBuyerOrder(order, buyer, deferDraftReset = false) {
   const id = order.orderId;
   for (const line of order.pendingLines) await putPayload(BUYER_LINE_COLLECTION, id + '|' + line.lineId, { ...line, requestId: order.requestId, orderId: id, customerId: buyer.customerId, priceLockedAt: order.confirmedAt });
   const lineResult = await wixData.query(BUYER_LINE_COLLECTION).eq('orderId', id).limit(1000).find({ suppressAuth: true, consistentRead: true });
   if (lineResult.items.length !== order.lineCount) throw new Error('Order is still being saved. Please retry this same submission.');
   const auditId = 'OA-' + order.requestId;
-  await putPayload(BUYER_ORDER_AUDIT_COLLECTION, auditId, { auditId, requestId: order.requestId, action: 'BUYER_CONFIRMED_ORDER', orderId: id, customerId: buyer.customerId, at: order.confirmedAt, actorEmail: buyer.email, actorType: buyer.actorType });
+  const submittedDrafts = order.pendingLines.map(({ itemId, quantityCtn, qtyEditedAt, qtyEditedBy }) => ({ itemId, quantityCtn, qtyEditedAt, qtyEditedBy }));
+  await putPayload(BUYER_ORDER_AUDIT_COLLECTION, auditId, { auditId, requestId: order.requestId, action: 'BUYER_CONFIRMED_ORDER', orderId: id, customerId: buyer.customerId, at: order.confirmedAt, actorEmail: buyer.email, actorType: buyer.actorType, submittedDrafts });
   await putPayload(BUYER_ORDER_COLLECTION, id, { ...order, pendingLines: [], ...(order.additionVersion === 1 ? { additionPlan: null } : {}), isComplete: true, status: 'CONFIRMED' });
+  if (deferDraftReset === true) return { ok: true, orderId: id, status: 'CONFIRMED' };
   let resetFailures = 0;
-  for (const line of order.pendingLines) {
+  for (const line of submittedDrafts) {
     try {
-      await withBuyerWriteLock(buyerQuantityLockId(line.itemId), {
-        action: 'BUYER_QUANTITY_WRITE_LOCK', customerId: buyer.customerId
-      }, 'This order quantity is being updated. Please try again shortly.', async () => {
-        const row = await findOwnedItem(buyer, line.itemId);
-        if (row.data.removed) return;
-        const draftMatches = quantity(row.data.orderQtyCtn) === line.quantityCtn &&
-          normalize(row.data.qtyEditedAt) === normalize(line.qtyEditedAt) &&
-          normalize(row.data.qtyEditedBy) === normalize(line.qtyEditedBy);
-        await putPayload(BUYER_LIST_COLLECTION, row.record.title, {
-          ...row.data,
-          ...(draftMatches ? {
-            orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '',
-            updatedAt: order.confirmedAt, lastEditedBy: buyer.actorName || buyer.email
-          } : {}),
-          lastOrderId: id,
-          lastOrderedAt: order.confirmedAt
-        });
-      });
+      await clearSubmittedBuyerDraft(order, buyer, line);
     } catch (error) {
       resetFailures++;
       console.warn('Confirmed order quantity reset failed', { orderId: id, itemId: normalize(line.itemId), error: normalize(error?.message || error) });
@@ -974,6 +959,81 @@ async function finishBuyerOrder(order, buyer) {
   }
   return { ok: true, orderId: id, status: 'CONFIRMED', warning: resetFailures ? 'Order confirmed, but some quantities could not be cleared. Please check Order Form before submitting another order.' : '' };
 }
+
+async function clearSubmittedBuyerDraft(order, buyer, line, requireEditProof = false) {
+  const editTime = Date.parse(line.qtyEditedAt);
+  const confirmedTime = Date.parse(order.confirmedAt);
+  if (requireEditProof && (!Number.isFinite(editTime) || !Number.isFinite(confirmedTime) ||
+      editTime > confirmedTime || !normalize(line.qtyEditedBy))) return false;
+  return withBuyerWriteLock(buyerQuantityLockId(line.itemId), {
+    action: 'BUYER_QUANTITY_WRITE_LOCK', customerId: buyer.customerId
+  }, 'This order quantity is being updated. Please try again shortly.', async () => {
+    const row = await findOwnedItem(buyer, line.itemId);
+    if (row.data.removed || Date.parse(row.data.lastOrderedAt) > confirmedTime) return false;
+    const draftMatches = quantity(row.data.orderQtyCtn) === line.quantityCtn &&
+      normalize(row.data.qtyEditedAt) === normalize(line.qtyEditedAt) &&
+      normalize(row.data.qtyEditedBy) === normalize(line.qtyEditedBy);
+    if (!draftMatches && (requireEditProof || row.data.lastOrderId === order.orderId)) return false;
+    await putPayload(BUYER_LIST_COLLECTION, row.record.title, {
+      ...row.data,
+      ...(draftMatches ? { orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '',
+        ...(!requireEditProof ? { updatedAt: order.confirmedAt, lastEditedBy: buyer.actorName || buyer.email } : {}) } : {}),
+      lastOrderId: order.orderId,
+      lastOrderedAt: order.confirmedAt
+    });
+    return draftMatches;
+  });
+}
+
+async function buyerOrderForRecovery(assistCustomerId, requestId) {
+  const buyer = await resolveBuyerContext(assistCustomerId, 'SEND_ORDER_REQUEST');
+  const id = normalize(requestId);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Order request is invalid.');
+  const order = await readBuyerSubmission(buyer, id, nextOrderId(buyer.customerId, id));
+  return { buyer, order: order?.requestId === id ? order : null };
+}
+
+export const getBuyerOrderSubmissionStatus = webMethod(Permissions.SiteMember, async (requestId, assistCustomerId = '') => {
+  const { order } = await buyerOrderForRecovery(assistCustomerId, requestId);
+  return order?.isComplete
+    ? { ok: true, orderId: order.orderId, status: order.status }
+    : { ok: false, status: 'UNCONFIRMED' };
+});
+
+async function readSubmittedBuyerDrafts(order) {
+  const auditId = 'OA-' + order.requestId;
+  const audits = await wixData.query(BUYER_ORDER_AUDIT_COLLECTION).eq('title', auditId).limit(2)
+    .find({ suppressAuth: true, consistentRead: true });
+  const audit = payloadData(audits.items[0]);
+  if (audits.items.length !== 1 || audit.customerId !== order.customerId || audit.orderId !== order.orderId ||
+      audit.requestId !== order.requestId || audit.action !== 'BUYER_CONFIRMED_ORDER') return [];
+  if (Array.isArray(audit.submittedDrafts)) return audit.submittedDrafts;
+  // A historical receipt has no immutable draft snapshot. Use only exact original line evidence.
+  let expected;
+  try { expected = new Map(JSON.parse(String(order.requestFingerprint || '').split('|PO:')[0])); }
+  catch (_) { return []; }
+  const original = await wixData.query(BUYER_LINE_COLLECTION).eq('orderId', order.orderId).limit(1000)
+    .find({ suppressAuth: true, consistentRead: true });
+  const byItem = new Map();
+  for (const line of original.items.map(payloadData)) {
+    const itemId = normalize(line.itemId);
+    if (line.customerId !== order.customerId || line.requestId !== order.requestId ||
+        line.orderId !== order.orderId || !expected.has(itemId)) continue;
+    byItem.set(itemId, !byItem.has(itemId) && expected.get(itemId) === line.quantityCtn ? line : null);
+  }
+  return [...expected.keys()].map(itemId => byItem.get(itemId) || null);
+}
+
+export const clearBuyerOrderDrafts = webMethod(Permissions.SiteMember, async (requestId, offset = 0, assistCustomerId = '') => {
+  const { buyer, order } = await buyerOrderForRecovery(assistCustomerId, requestId);
+  if (!order?.isComplete || !Number.isSafeInteger(offset) || offset < 0) throw new Error('A confirmed order is required.');
+  const lines = await readSubmittedBuyerDrafts(order);
+  const batch = lines.slice(offset, offset + 8);
+  const results = await Promise.allSettled(batch.filter(Boolean).map(line => clearSubmittedBuyerDraft(order, buyer, line, true)));
+  const retry = results.some(result => result.status === 'rejected');
+  return { ok: true, retry, cleared: results.filter(result => result.status === 'fulfilled' && result.value).length,
+    nextOffset: retry ? offset : offset + batch.length < lines.length ? offset + batch.length : null };
+});
 
 async function buyerCustomerRecords(collection, customerId) {
   let page = await wixData.query(collection).eq('customerId', customerId).limit(1000).find({ suppressAuth: true, consistentRead: true });
@@ -992,7 +1052,7 @@ async function readBuyerSubmission(buyer, requestId, orderId, fingerprint) {
   if (!record) return null;
   const stored = payloadData(record);
   if (normalize(stored.customerId) !== buyer.customerId || normalize(stored.orderId) !== orderId) throw new Error('Order request conflict. Please contact Sales Room.');
-  if (stored.requestFingerprint && stored.requestFingerprint !== fingerprint) throw new Error('Order request conflict. Please refresh the order form.');
+  if (fingerprint !== undefined && stored.requestFingerprint && stored.requestFingerprint !== fingerprint) throw new Error('Order request conflict. Please refresh the order form.');
   return stored;
 }
 async function withBuyerSubmissionLock(buyer, requestId, readOrder, action) {
@@ -1129,7 +1189,7 @@ async function planBuyerAddition(order, buyer) {
     throw error;
   }
 }
-async function finishBuyerAddition(order, buyer) {
+async function finishBuyerAddition(order, buyer, deferDraftReset = false) {
   if (!order.additionPlan) order = await planBuyerAddition(order, buyer);
   for (const targetId of order.additionTargetOrderIds || []) await acquireBuyerAdditionLock(targetId, order, buyer);
   // Keep order locks on failure. Restore unaccepted changes and retry the saved absolute plan.
@@ -1150,7 +1210,7 @@ async function finishBuyerAddition(order, buyer) {
       else await wixData.insert(BUYER_ORDER_AUDIT_COLLECTION, { _id: line.audit.auditId, title: line.audit.auditId, payload: JSON.stringify(line.audit) }, { suppressAuth: true });
     }
   }
-  const result = await finishBuyerOrder(order, buyer);
+  const result = await finishBuyerOrder(order, buyer, deferDraftReset);
   await releaseConfirmedBuyerAdditionLocks(order, buyer);
   return result;
   } catch (error) {

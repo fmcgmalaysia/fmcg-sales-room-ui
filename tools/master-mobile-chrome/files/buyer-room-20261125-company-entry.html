@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
-<meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
+<meta name="buyer-order-recovery-build" content="20261207-buyer-order-confirmation-recovery-v2">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
 <meta name="buyer-mobile-order-build" content="20261201-selection-scroll-tools-v1">
 <meta name="buyer-selection-search-build" content="20261206-selection-search-arrows-v2">
@@ -1293,6 +1293,7 @@ function hideOrderWait(){$('orderWaitBg').classList.remove('show');$('orderWaitB
 function requestQuantityReview(){
   if(state.quantityReviewRequested||state.orderSubmitting||$('submitModalBg').classList.contains('show'))return;
   if(pendingOrderRequestId){showOrderRecovery();return}
+  if(cleanupPendingRequestId){startOrderStatusCheck(cleanupPendingRequestId);return}
   showOrderWait(true);
   state.quantityReviewRequested=true;
   document.querySelectorAll('#myRows [data-qty]').forEach(input=>{const item=state.my.find(x=>String(x.id)===input.dataset.qty);if(item&&isOrderable(item)&&!input.disabled&&!input.readOnly&&state.quantityDrafts.get(String(item.id))?.editing)confirmQuantityDraft(item,input,false)});
@@ -1801,11 +1802,12 @@ function closeExportMenus(){document.querySelectorAll('.export-wrap').forEach(w=
 function reviewDate(){return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date()).replaceAll('/','-')}
 function clearOrderSubmitError(){const box=$('orderSubmitError');box.hidden=true;box.textContent=''}
 function showOrderSubmitError(message){const detail=String(message||'Order could not be confirmed.');const uncertain=/\b(?:500|502|503|504)\b|timeout|timed out|network|failed to fetch/i.test(detail);const box=$('orderSubmitError');box.textContent=(uncertain?'Submission status not confirmed. Your request may already have been received. Check Track Orders before sending again.':'Request needs attention. Your entered quantities have been kept.')+'\n'+detail;box.hidden=false;box.focus()}
-let pendingOrderRequestId='', activeOrderRequestId='', receivedOrderRequestId='', orderResponseTimer;
+let pendingOrderRequestId='', activeOrderRequestId='', receivedOrderRequestId='', cleanupPendingRequestId='', orderResponseTimer;
+let orderConfirmationRecovery=false;
 const orderRecovery = document.createElement('dialog');
 orderRecovery.className='buyer-company-dialog';
 orderRecovery.setAttribute('aria-labelledby','orderRecoveryHeading');
-orderRecovery.innerHTML='<h2 id="orderRecoveryHeading">Resume order request</h2><p data-order-recovery-company></p><p data-order-recovery-detail></p><div class="buyer-company-choices"><button type="button" data-resume-order>Check and resume request</button><button type="button" data-order-recovery-close>Later</button></div>';
+orderRecovery.innerHTML='<h2 id="orderRecoveryHeading">Resume order request</h2><p data-order-recovery-company></p><p data-order-recovery-detail role="status"></p><div class="buyer-company-choices"><button type="button" data-resume-order>Check and resume request</button><button type="button" data-order-recovery-close>Later</button></div>';
 document.body.append(orderRecovery);
 const selectionOverlays=[selectionImageDialog,selectionRemoveDialog,mobileQtySheet,orderRecovery,$('submitModalBg'),$('orderWaitBg'),$('orderReceivedBg')];
 let selectionOverlayOpen=false;
@@ -1816,13 +1818,25 @@ const selectionOverlayObserver=new MutationObserver(()=>{
   post('BUYER_ROOM_SELECTION_IMAGE_STATE',{open});
 });
 for(const node of selectionOverlays)selectionOverlayObserver.observe(node,{attributes:true,attributeFilter:['open','class']});
-function showOrderRecovery(message=''){
+function showOrderRecovery(message='',checking=false){
   orderRecovery.querySelector('[data-order-recovery-company]').textContent=state.companyName;
-  orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'This request may already have been received. Continue with the same request to avoid sending it twice.';
+  const check=orderRecovery.querySelector('[data-resume-order]');
+  if(orderConfirmationRecovery){
+    orderRecovery.querySelector('#orderRecoveryHeading').textContent='Order status';
+    orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'The order is not yet confirmed. Please contact Sales if the status stays unchanged.';
+    check.textContent='Check status';
+    check.disabled=checking;
+  }else orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'This request may already have been received. Continue with the same request to avoid sending it twice.';
   if(!orderRecovery.open)orderRecovery.showModal();
+}
+function startOrderStatusCheck(requestId,automatic=false){
+  if(!requestId)return;
+  showOrderRecovery(requestId===receivedOrderRequestId?'Order received. Updating order quantities…':'Checking your order. Please do not send it again.',true);
+  post('BUYER_ROOM_CHECK_ORDER_STATUS',{requestId,automatic});
 }
 orderRecovery.querySelector('[data-order-recovery-close]').onclick=()=>orderRecovery.close();
 orderRecovery.querySelector('[data-resume-order]').onclick=()=>{
+  if(orderConfirmationRecovery){startOrderStatusCheck(pendingOrderRequestId||cleanupPendingRequestId);return}
   if(!pendingOrderRequestId||state.orderSubmitting)return;
   orderRecovery.close();
   sendOrderRequest('BUYER_ROOM_RESUME_ORDER',{requestId:pendingOrderRequestId});
@@ -1837,6 +1851,11 @@ function sendOrderRequest(type,request){
     if(!state.orderSubmitting)return;
     hideOrderWait();
     state.orderSubmitting=false;$('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
+    if(orderConfirmationRecovery){
+      pendingOrderRequestId=activeOrderRequestId;
+      startOrderStatusCheck(pendingOrderRequestId,true);
+      return;
+    }
     if(pendingOrderRequestId)showOrderRecovery();
     else if(state.pendingOrder){
       $('submitModalBg').classList.add('show');
@@ -1851,7 +1870,9 @@ function openOrderReview(){
   state.pendingOrder=ordered.map(x=>({itemId:x.id,quantityCtn:num(x.orderQtyCtn)}));
   const signature=JSON.stringify(state.pendingOrder);
   $('reviewPoNumber').value=state.orderAttempt?.signature===signature?(state.orderAttempt.customerPoNumber||''):'';
-  if(!state.orderAttempt||state.orderAttempt.signature!==signature)state.orderAttempt={signature,requestId:crypto.randomUUID()};
+  if(!state.orderAttempt||state.orderAttempt.signature!==signature)state.orderAttempt={
+    signature,requestId:crypto.randomUUID(),draftEdits:new Map(ordered.map(item=>[String(item.id),String(item.qtyEditedAt||'')]))
+  };
   clearOrderSubmitError();
   $('reviewPoNumber').readOnly=state.orderAttempt.customerPoNumber!==undefined;
   $('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
@@ -1871,7 +1892,7 @@ $('confirmSubmit').onclick=()=>{
   state.orderAttempt.customerPoNumber=customerPoNumber;
   $('reviewPoNumber').readOnly=true;
   clearOrderSubmitError();
-  sendOrderRequest('BUYER_ROOM_SUBMIT_ORDER',{lines:state.pendingOrder,requestId:state.orderAttempt.requestId,customerPoNumber:state.orderAttempt.customerPoNumber});
+  sendOrderRequest('BUYER_ROOM_SUBMIT_ORDER',{lines:state.pendingOrder,requestId:state.orderAttempt.requestId,customerPoNumber:state.orderAttempt.customerPoNumber,confirmationRecovery:orderConfirmationRecovery});
   $('submitModalBg').classList.remove('show');
 };
 $('trackMore').onclick=()=>{if(!state.ordersNextCursor||state.historyLoading)return;state.historyLoading=true;post('BUYER_ROOM_ORDER_PAGE',{cursor:state.ordersNextCursor});renderOrderTracking()};
@@ -1880,7 +1901,7 @@ $('closeReduction').onclick=closeReduction;
 $('submitReduction').onclick=()=>{const pending=state.pendingReduction;if(!pending||state.reductionSubmitting)return;const nextQty=Math.max(0,Math.floor(num($('reductionNewQty').value)));if(nextQty>=pending.currentQty){toast('Enter a quantity below the current requested quantity.');return}state.reductionSubmitting=true;$('submitReduction').disabled=true;$('submitReduction').textContent='Submitting…';post('BUYER_ROOM_REDUCE_ORDER',{orderId:pending.orderId,lineId:pending.lineId,newQuantityCtn:nextQty,requestId:crypto.randomUUID()})};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('submitModalBg').classList.remove('show');closeReduction();closeExportMenus();if(!state.orderSubmitting)state.pendingOrder=null}});
 let receivedReturnFocus=null;
-function openOrderReceived(orderId){const id=String(orderId||'').trim();if(!id)return;receivedReturnFocus=document.activeElement;$('receivedOrderReference').textContent='Order #'+(id.split('-').pop()||id).slice(0,8).toUpperCase();$('orderReceivedBg').classList.add('show');$('orderReceivedBg').setAttribute('aria-hidden','false');$('viewReceivedOrder').focus()}
+function openOrderReceived(orderId,confirmedBySales=false){const id=String(orderId||'').trim();if(!id)return;receivedReturnFocus=document.activeElement;$('orderReceivedTitle').textContent=confirmedBySales?'Sales Room received your order':'We’ve received your order!';const reference=$('receivedOrderReference');reference.textContent='Order #'+(id.split('-').pop()||id).slice(0,8).toUpperCase();reference.title=id;reference.setAttribute('aria-label','Order '+id);$('orderReceivedBg').classList.add('show');$('orderReceivedBg').setAttribute('aria-hidden','false');$('viewReceivedOrder').focus()}
 function closeOrderReceived(){const modal=$('orderReceivedBg');if(!modal.classList.contains('show'))return;modal.classList.remove('show');modal.setAttribute('aria-hidden','true');if(receivedReturnFocus?.isConnected)receivedReturnFocus.focus();receivedReturnFocus=null}
 $('closeOrderReceived').onclick=closeOrderReceived;
 $('orderReceivedBg').onclick=e=>{if(e.target===$('orderReceivedBg'))closeOrderReceived()};
@@ -1916,10 +1937,14 @@ window.addEventListener('message',e=>{
   if(m.type==='BUYER_ROOM_DATA'){
     applyData(m.data||{});
     if(e.source===window.parent&&m.data?.customerId){
+      orderConfirmationRecovery=m.data.orderConfirmationRecovery===true;
       const saved=m.data.pendingOrderRequestId===receivedOrderRequestId?'':m.data.pendingOrderRequestId||'';
       if(saved!==pendingOrderRequestId){
         pendingOrderRequestId=saved;
-        if(saved&&!state.orderSubmitting&&saved!==activeOrderRequestId)showOrderRecovery();
+        if(saved&&!state.orderSubmitting&&saved!==activeOrderRequestId){
+          if(orderConfirmationRecovery)startOrderStatusCheck(saved,true);
+          else showOrderRecovery();
+        }
         if(!saved&&orderRecovery.open)orderRecovery.close();
       }
     }
@@ -1958,7 +1983,8 @@ window.addEventListener('message',e=>{
   }
   if(m.type==='BUYER_ROOM_ORDER_REFRESH')requestOrderDetails(true);
   if(m.type==='BUYER_ROOM_ORDER_RESULT'){
-    if(m.requestId&&(e.source!==window.parent||m.requestId!==activeOrderRequestId))return;
+    if(m.requestId&&(e.source!==window.parent||
+      ![activeOrderRequestId,pendingOrderRequestId].includes(m.requestId)))return;
     clearTimeout(orderResponseTimer);
     hideOrderWait();
     state.orderSubmitting=false;$('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
@@ -1966,13 +1992,20 @@ window.addEventListener('message',e=>{
       pendingOrderRequestId='';activeOrderRequestId='';
       if(orderRecovery.open)orderRecovery.close();
       $('submitModalBg').classList.remove('show');
-      state.orderAttempt=null;for(const line of state.pendingOrder||[])state.quantityDrafts.delete(String(line.itemId));state.pendingOrder=null;addOrderNotification(m.orderId);
-      openOrderReceived(m.orderId);
+      cleanupPendingRequestId=m.cleanupPending&&m.requestId||'';
+      for(const line of state.pendingOrder||[]){
+        const id=String(line.itemId),draft=state.quantityDrafts.get(id);
+        if(!m.cleanupPending||draft&&!draft.editing&&!draft.error&&!draft.awaitingEcho&&
+          !state.pendingQuantities.has(id)&&String(draft.savedAt||'')===state.orderAttempt?.draftEdits?.get(id))state.quantityDrafts.delete(id);
+      }
+      state.orderAttempt=null;state.pendingOrder=null;addOrderNotification(m.orderId);
+      openOrderReceived(m.orderId,m.cleanupPending===true);
       if(m.requestId){receivedOrderRequestId=m.requestId;post('BUYER_ROOM_ORDER_ACK',{requestId:m.requestId})}
     }else if(m.pendingOrderRequestId){
       pendingOrderRequestId=m.pendingOrderRequestId;
       $('submitModalBg').classList.remove('show');
-      showOrderRecovery(m.message);
+      if(orderConfirmationRecovery)startOrderStatusCheck(pendingOrderRequestId,true);
+      else showOrderRecovery(m.message);
     }else if(m.recoveryUnavailable||!state.pendingOrder){
       pendingOrderRequestId='';activeOrderRequestId='';
       toast(m.message||'Check Track Orders before preparing another request.');
@@ -1981,6 +2014,18 @@ window.addEventListener('message',e=>{
       $('submitModalBg').classList.add('show');
       showOrderSubmitError(m.message);
     }
+  }
+  if(m.type==='BUYER_ROOM_ORDER_STATUS'&&e.source===window.parent&&
+    [pendingOrderRequestId,cleanupPendingRequestId].includes(m.requestId)){
+    if(cleanupPendingRequestId===m.requestId)showOrderRecovery(m.checking?'Order received. Updating order quantities…':'Order received. The order quantities are still updating.',m.checking===true);
+    else if(m.checking)showOrderRecovery('Checking your order. Please do not send it again.',true);
+    else showOrderRecovery();
+  }
+  if(m.type==='BUYER_ROOM_ORDER_CLEANUP'&&e.source===window.parent&&m.requestId===cleanupPendingRequestId){
+    if(!m.pending){
+      cleanupPendingRequestId='';
+      if(orderRecovery.open)orderRecovery.close();
+    }else if(orderRecovery.open)showOrderRecovery('Order received. The order quantities are still updating. You can check again later.');
   }
 });
 $('buyerSelectionRetry').addEventListener('click',()=>{
