@@ -71,13 +71,14 @@ export async function refreshWarehouseProductIndex() {
     const records = additional.length ? {...sourceRecords, ...await capturePointbaseCosts(additional)} : sourceRecords;
     await recordIncomingCbm(company, missing, records, ledger, fulfilmentStore, async () => {
       const [fresh, orders] = await Promise.all([
-        readFulfilmentContext(company, {}, {includeSuppliers:false}), fulfilmentStore.all('PurchaseOrders')
+        readFulfilmentContext(company, {}, { includeSuppliers: false, activityRead: undefined }), fulfilmentStore.all('PurchaseOrders')
       ]);
       return unresolved(fresh, orders);
     });
   }));
-  const failed = checks.find(check => check.status === 'rejected');
-  if (failed) throw failed.reason;
+  for (const check of checks) {
+    if (check.status === 'rejected') throw check.reason;
+  }
   return { products: products.length, matched: products.filter(([, metadata]) => metadata).length, refreshedAt };
 }
 
