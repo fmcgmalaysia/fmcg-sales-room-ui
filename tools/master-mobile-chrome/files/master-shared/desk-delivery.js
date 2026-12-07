@@ -152,7 +152,7 @@
    if(line.resolution?.issue||!line.resolution?.resolved&&line.loadedConfirmedAt&&line.loaded<maximum&&line.reasonCodes?.length)return ['Short load reported','issue','REVIEW'];
    if(loadComplete(line,maximum))return ['Loaded','done','LOADED'];
    const status=readinessFor(line,list);
-   if(status==='AWAITING_ALLOCATION')return ['Awaiting Support','support',status];
+   if(status==='AWAITING_ALLOCATION')return [line.readiness?.needsSupportDecision===true?'Awaiting Support Decision':'Pending allocation','support',status];
    if(status==='READY'){
     if(!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false&&canLoadLine(line))return ['Ready to load','action',status];
     return ['Check stock','idle','REVIEW'];
@@ -178,7 +178,10 @@
    const supportWait=fallback==='Awaiting Support'||fallback==='Awaiting Support archive';
    const tone=state.history?'done':issue?'issue':ready?'action':supportWait?'support':'idle';
    const waiting=tone==='support'||tone==='idle'&&['Waiting for stock','Pending allocation'].includes(fallback);
-   const label=state.history?'Completed':issue?'Short load reported':ready?ready+' '+(ready===1?'item':'items')+' ready to load':fallback;
+   const allocationLabel=fallback==='Awaiting Support'
+    ?(status.some(([label])=>label==='Awaiting Support Decision')?'Awaiting Support Decision':'Pending allocation')
+    :fallback;
+   const label=state.history?'Completed':issue?'Short load reported':ready?ready+' '+(ready===1?'item':'items')+' ready to load':allocationLabel;
    return {tone,waiting,label};
   }
   function fieldDeskCard(list){
@@ -341,12 +344,14 @@
    const index=list.lines.findIndex(line=>line.taskId===taskId);
    if(index<0)return;
    const line=list.lines[index],maximum=line.resolution?.maximum??line.quantity,available=Math.min(maximum,line.loaded+line.readyQuantity);
-   const [statusLabel,tone]=fieldStatus(list,line),pending=pendingFor(list.id,taskId),failed=state.failed.get(list.id+'|'+taskId);
+   const [statusLabel,tone,status]=fieldStatus(list,line),pending=pendingFor(list.id,taskId),failed=state.failed.get(list.id+'|'+taskId);
    const readOnly=fieldDeskStatus(list).waiting;
    const editable=!readOnly&&!state.history&&!list.awaitingDeskArchive&&!list.batchComplete&&list.currentAuthorization!==false;
    const loadable=editable&&!state.readyUnavailable&&canLoadLine(line)&&!pending&&!justSaved;
    const hasSaved=Boolean(line.loadedConfirmedAt)&&!loadable;
-   const waiting=statusLabel==='Awaiting Support';
+   const waiting=status==='AWAITING_ALLOCATION';
+   const waitingMessage=line.readiness?.needsSupportDecision===true
+    ?'Support must confirm the remaining cartons before loading.':'This item is waiting for allocation.';
    fieldItem={listId:list.id,taskId};
    editing=loadable?{listId:list.id,taskId,action:'DESK_LOAD'}:null;
    const navigation=(id,name,target)=>'<button type="button" class="dd-field-arrow dd-field-'+id+'" data-dd-direction="'+id+'" aria-label="'+name+'" '+(target?'':'disabled')+'></button>';
@@ -365,7 +370,7 @@
     +'<div class="dd-field-image-nav">'+navigation('previous','Previous item',list.lines[index-1])+'<div class="dd-field-image">'+image(line)+'</div>'+navigation('next','Next item',list.lines[index+1])+'</div>'
     +'<div class="dd-field-item-name"><strong>'+esc(line.name)+'</strong>'+(line.packing?' <span>'+esc(line.packing)+'</span>':'')+'</div><div class="dd-field-barcode">'+esc(line.barcode)+'</div>'
     +'<dl class="dd-field-stats"><div><dt>Target 应装</dt><dd>'+number(waiting?null:maximum)+'</dd></div><div><dt>Loaded 已装</dt><dd>'+number(line.loaded)+'</dd></div><div><dt>Remaining 待装</dt><dd>'+number(waiting?null:Math.max(0,maximum-line.loaded))+'</dd></div></dl>'
-    +(waiting?'<p class="dd-field-wait">Support must confirm the remaining cartons before loading.</p>':'')
+    +(waiting?'<p class="dd-field-wait">'+waitingMessage+'</p>':'')
     +'<dl class="dd-field-extra"><div><dt>Expiry 有效日期</dt><dd>'+expiry+'</dd></div><div><dt>CBM / CTN 每箱体积</dt><dd>'+cbmMarkup(line.cbm)+'</dd></div></dl>'
     +(!state.history&&!hasCbm(line.cbm)?'<p class="dd-field-cbm-note"><strong>CBM missing.</strong> Measure carton L × W × H (cm) and send to the Pointbase administrator.</p>':'')
     +openingPickMarkup(line)+(photos?'<details class="dd-saved-photos"><summary>Line photos</summary>'+photos+'</details>':'')

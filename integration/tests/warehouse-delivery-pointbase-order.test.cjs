@@ -10,13 +10,14 @@ function load(name, bindings, exports) {
   return vm.runInNewContext(source + '\n({' + exports.join(',') + '})', bindings);
 }
 
-function warehouseService({ products = new Map(), fail = false, invoice = false, count = 4 } = {}) {
+function warehouseService({ products = new Map(), fail = false, invoice = false, count = 4, tasks = [],
+  quantities = [], readiness = 'WAITING_STOCK', projectWarehouseDeliveryList = value => value } = {}) {
   const lines = Array.from({ length: count }, (_, i) => ({
-    taskId: 'T' + (i + 1), barcode: String(i + 1), quantity: 20, loaded: i === 0 ? 3 : 0, cbm: 0.0118
+    taskId: 'T' + (i + 1), barcode: String(i + 1), quantity: quantities[i] ?? 20, loaded: i === 0 ? 3 : 0, cbm: 0.0118
   }));
   const oldOrder = lines.map(line => line.taskId);
   const list = {
-    id: 'list', customerId: 'buyer', status: 'PROCESSING', revision: 'r1',
+    id: 'list', company: 'NCT', customerId: 'buyer', status: 'PROCESSING', revision: 'r1',
     desk: { number: 1, batchId: 'batch' }, lines
   };
   const historic = { ...list, id: 'old', desk: { number: 1, batchId: 'closed' } };
@@ -29,14 +30,14 @@ function warehouseService({ products = new Map(), fail = false, invoice = false,
   let lookups = 0;
   const warnings = [];
   const { readPackingWorkroom } = load('packingListService.js', {
-    fulfilmentStore: {}, readFulfilmentContext: async () => ({ physicalContext: { tasks: [], activity: [] } }),
+    fulfilmentStore: {}, readFulfilmentContext: async () => ({ physicalContext: { tasks, activity: [] } }),
     PURCHASE_COLLECTIONS: {}, createPackingListOperations: () => () => { throw Error('Unexpected save'); },
     createShortloadResolutionOperations: () => {}, projectPackingContext: ctx => ctx,
     projectPackingWorkroom: () => ({ lists: [list, historic], tasks: [] }),
     readSupportDeskLocks: () => locks, readSupportDesks: () => [state], currentSupportDeskState: (_, s) => s,
     currentDeskDeliveries: rows => rows.filter(row => row.currentAuthorization), indexWarehouseCbm: () => new Map(),
     packingAvailability: () => [], validCbm: n => Number.isFinite(n) && n > 0,
-    deskLineReadiness: () => ({ state: 'WAITING_STOCK', ready: false }), projectWarehouseDeliveryList: value => value,
+    deskLineReadiness: () => ({ state: readiness, ready: false }), projectWarehouseDeliveryList,
     readPhysicalOutflows: () => [], readShortloadResolutions: () => [], deskReceiptsComplete: () => false,
     projectDeskDeliverySummaries: () => [], pendingShortloadResolutions: () => [], pendingDeskAuthorizations: () => [],
     requestPurchaseDocument: () => {}, console: { warn: (...args) => warnings.push(args) },
@@ -53,6 +54,22 @@ function warehouseService({ products = new Map(), fail = false, invoice = false,
 }
 const ids = list => Array.from(list.lines, line => line.taskId);
 const index = entries => new Map(entries.map(([barcode, sortId]) => [String(barcode), { sortId }]));
+
+test('Warehouse only identifies a Support decision when the same customer has a recorded split requirement and some allocation', async () => {
+  const { projectWarehouseDeliveryList } = load('warehouseDeliveryView.js', {}, ['projectWarehouseDeliveryList']);
+  const tasks = [
+    { id: 'T1', customerId: 'buyer' },
+    { id: 'T2', customerId: 'buyer', customerShortfall: { splitRequired: true, purchaseSourcingReason: 'private' } },
+    { id: 'T3', customerId: 'buyer', customerShortfall: { splitRequired: true } },
+    { id: 'T4', customerId: 'another buyer', customerShortfall: { splitRequired: true } }
+  ];
+  const f = warehouseService({ tasks, quantities: [10, 10, 0, 10], readiness: 'AWAITING_ALLOCATION', projectWarehouseDeliveryList });
+  const projected = (await f.read()).lists[0].lines;
+  assert.deepEqual(Array.from(projected, line => line.readiness.needsSupportDecision), [undefined, true, undefined, undefined]);
+  assert.deepEqual(Array.from(projected, line => line.quantity), [10, 10, 0, 10]);
+  assert.ok(projected.every(line => !line.readiness.ready));
+  assert.ok(!JSON.stringify(projected).includes('private'));
+});
 
 test('active Warehouse order sorts naturally, puts missing Sort IDs last and leaves originals and history intact', async () => {
   const f = warehouseService({ products: index([[1, 'FO-10'], [3, 'FO-2'], [4, 'FO-2']]) });

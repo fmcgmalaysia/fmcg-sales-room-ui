@@ -63,6 +63,8 @@ export async function readPackingWorkroom(company,staff,{activityRead=undefined}
     const confirmed=cbmEvidence.get(line.taskId)?.some(event=>event.details?.supportRefresh===true);
     const cbm=canFillCbm&&(!validCbm(line.cbm)||confirmed)?warehouseCbm(company,orderTask,cbmEvidence):null;
     const readiness=deskLineReadiness(context,list,line,stock);
+    if(readiness.state==='AWAITING_ALLOCATION'&&orderTask?.customerShortfall?.splitRequired===true&&
+     orderTask.customerId===list.customerId&&(line.resolution?.maximum??line.quantity)>0)readiness.needsSupportDecision=true;
     const openingPick=readiness.ready?deskOpeningLotPlan(context,list,line):null;
     return {...line,...(productImageUrl?{productImageUrl}:{}),...(validCbm(cbm)?{cbm}:{}),...openingPick,readiness,readyQuantity:stock&&!stock.review?Math.max(0,Math.min((line.resolution?.maximum??line.quantity)-line.loaded,stock.readyToArrange)):0};
    });

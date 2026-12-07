@@ -10,9 +10,13 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function readPublic(name) {
  const url=new URL(name,origin);
  url.searchParams.set('verify',manifest.version);
- const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});
- assert.ok(response.ok,`${name} HTTP ${response.status}`);
- return Buffer.from(await response.arrayBuffer());
+ for(const delay of [1000,3000,7000,0]){
+  const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});
+  if(response.ok)return Buffer.from(await response.arrayBuffer());
+  assert.ok(delay&&[429,500,502,503,504].includes(response.status),`${name} HTTP ${response.status}`);
+  await response.body?.cancel();
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
 }
 
 async function batch(entries,callback) {
