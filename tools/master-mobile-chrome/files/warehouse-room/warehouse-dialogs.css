@@ -205,7 +205,7 @@
     mask: var(--warehouse-task-icon) center / contain no-repeat;
   }
   .warehouse-workroom #title[data-task-icon="incoming"] {
-    --warehouse-task-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 24'%3E%3Cpath d='M5 10 16 1l11 9v13h-4V12H9v3H5zm0 10h4v3H5zM2 16h11l-2-2 2-2 6 6-6 6-2-2 2-2H2a2 2 0 0 1 0-4z'/%3E%3C/svg%3E");
+    --warehouse-task-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 24' fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 21V9.5L14 2.5l10.5 7V21' stroke-width='2.8'/%3E%3Cpath d='M9 15.5h9.5m-4-4 4 4-4 4' stroke-width='3'/%3E%3C/svg%3E");
   }
   .warehouse-workroom #title[data-task-icon="outgoing"] {
     --warehouse-task-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 24'%3E%3Cpath d='M0 15h3V9h2V5h2v4h4v6h12l2-2h3l-5 8H5C3 21 1 19 0 15zm12-5h6v4h-6zm7 0h5v4h-5zm-4-5h6v4h-6z'/%3E%3C/svg%3E");

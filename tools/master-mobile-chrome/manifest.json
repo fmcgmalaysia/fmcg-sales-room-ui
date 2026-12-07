@@ -1,5 +1,5 @@
 {
-  "version": "20261207-warehouse-mobile-list-quantities-v3",
+  "version": "20261207-warehouse-mobile-list-quantities-v4",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -189,7 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "warehouse-room/index.html": "82a6f97df562d6382e68a4b3f5951cce522a5339987eec6140e35413217e8c04",
-    "master-shared/desk-delivery.js": "ccd60b27ce6ec475ef87b2fe4c9c74a02418ad02ead5b8ce0d2d35dfe744873d"
+    "warehouse-room/index.html": "33b78a49b02f91f2cdbdd1c28c2244f3d7e3c2815477565ad6dae4c591e72a72",
+    "master-shared/desk-delivery.js": "ccd60b27ce6ec475ef87b2fe4c9c74a02418ad02ead5b8ce0d2d35dfe744873d",
+    "warehouse-room/warehouse-dialogs.css": "2e84d65efe51c1649751aec1eb23bd1dd59e076935ea869b69c55a77d53d08f2"
   }
 }
