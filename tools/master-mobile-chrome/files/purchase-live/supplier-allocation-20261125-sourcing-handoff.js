@@ -127,9 +127,11 @@
       const cover=root.supplyAllocation;
       const canStop=sourcing&&cover?.gap===0&&cover.unplaced>0&&cover.received+cover.waiting>0&&!state.batchId&&!state.running&&!state.dirty;
       api.dialog('Supplier Split',(customer?.shortName||customer?.name||root.customerId)+(state.batchId?' · '+batchTask().label+' · Pending '+pendingBatch()+' CTN · Saved supplier totals are read-only':''),
-        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span></div><div>Demand<strong>'+esc(root.ord)+' CTN</strong></div></div>'+stockNotice(root)+'<p class="allocation-scroll-hint">Swipe to see cost and P.O. details →</p><div class="allocation-scroll" tabindex="0" role="region" aria-label="Supplier costs and P.O. details"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>Method</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn stop-sourcing-action" data-allocation-stop="'+esc(sourcing.id)+'">Stop Sourcing '+cover.unplaced+' CTN</button></div>':'')+'<div id="allocationHistory" class="allocation-history"></div></section>',
+        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span></div><div>Demand<strong>'+esc(root.ord)+' CTN</strong></div></div>'+stockNotice(root)+'<p class="allocation-scroll-hint">Swipe to see cost and P.O. details →</p><div class="allocation-scroll" tabindex="0" role="region" aria-label="Supplier costs and P.O. details"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>Method</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn stop-sourcing-action" data-allocation-stop="'+esc(sourcing.id)+'">Stop Sourcing '+cover.unplaced+' CTN</button></div>':'')+'<details class="allocation-history" data-paid-purchase-history><summary>Paid purchase history 近一年采购价</summary><select data-paid-history-supplier aria-label="Supplier 供应商" hidden><option value="">All suppliers 全部供应商</option></select><div role="status" data-paid-history-result></div></details><div id="allocationHistory" class="allocation-history"></div></section>',
         '<div class="allocation-save-actions"><div id="allocationIssue" class="allocation-issue '+(state.running||state.current?'pending':state.issueTone||'')+'" role="status">'+esc(state.issue)+'</div><div class="allocation-save-buttons"><button class="btn" id="discardSupplierAllocation" '+(state.running?'disabled':'')+'>Cancel</button><button class="btn primary" id="applySupplierAllocation" '+(state.running?'disabled':'')+'>Save</button></div></div>','task');
       api.modal().classList.add('supplier-allocation-dialog');renderRows();
+      const paidHistory=api.modal().querySelector('[data-paid-purchase-history]');
+      paidHistory.ontoggle=()=>void showPaidHistory(paidHistory,state);
       const thumbnail=api.modal().querySelector('.allocation-product-image');
       if(thumbnail){
         thumbnail.style.cursor='zoom-in';
@@ -374,6 +376,50 @@
         applyReference(row);caughtRows.add(key);state.issueTone='complete';state.issue='Cost updated in the calculator · Before Net Cost RM '+money(before)+' → After RM '+money(calculation(row).averageCostCtn);showIssue();paintReferences();api.cache();
       }).catch(error=>{if(active()){state.issueTone='problem';state.issue='Could not refresh cost: '+error.message+'. Your input is retained. Try again.';showIssue();}}).finally(()=>{if(referenceRequest===request){referenceRequest=null;paintReferences();}});
     }
+    async function showPaidHistory(panel, context) {
+      if (!panel.open || panel.dataset.read === 'ready' || panel.dataset.read === 'loading') return;
+      const result = panel.querySelector('[data-paid-history-result]');
+      const select = panel.querySelector('[data-paid-history-supplier]');
+      panel.dataset.read = 'loading';
+      result.textContent = 'Loading paid purchase history…';
+      try {
+        const reply = await api.read('PURCHASE_PAID_HISTORY_REQUEST', { taskId: context.rootId });
+        if (state !== context || !panel.isConnected) return;
+        if (reply.company !== context.company || reply.taskId !== context.rootId || !Array.isArray(reply.entries)) throw Error();
+        const entries = reply.entries;
+        const bySupplier = new Map(entries.map(entry => [entry.supplierId, entry.supplierName || entry.supplierId]));
+        for (const [id, name] of bySupplier) {
+          const option = document.createElement('option');
+          option.value = id;
+          option.textContent = name;
+          select.append(option);
+        }
+        const renderEntries = () => {
+          const visible = entries.filter(entry => !select.value || entry.supplierId === select.value);
+          result.replaceChildren();
+          if (!visible.length) { result.textContent = 'No paid purchase history in the last 12 months.'; return; }
+          const list = document.createElement('ul');
+          const date = new Intl.DateTimeFormat('en-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' });
+          for (const entry of visible) {
+            const item = document.createElement('li');
+            item.textContent = (entry.supplierName || entry.supplierId) + ' · MYR ' + money(entry.netCostCtn) + ' / CTN · ' +
+              entry.boughtCtn + ' CTN · ' + date.format(new Date(entry.lockedAt)) + ' · ' + entry.purchaseOrderNo;
+            list.append(item);
+          }
+          result.append(list);
+        };
+        select.hidden = bySupplier.size < 2;
+        select.onchange = renderEntries;
+        renderEntries();
+        panel.dataset.read = 'ready';
+      } catch {
+        if (panel.isConnected) {
+          result.textContent = 'History unavailable. Close and reopen to retry.';
+          panel.dataset.read = 'retry';
+        }
+      }
+    }
+
     function applyReference(row){const ref=row.pendingReference;if(!ref||ref.context!==referenceContext(row)||rowLocked(row))return;for(const name of priceKeys){row.raw[name]=displayPrice(ref.prices[name],name);row.originalRaw[name]=row.raw[name];row.originalPrices[name]=ref.prices[name];}row.moneySource='PRICES';row.reference={at:ref.at,source:ref.source};row.pendingReference=null;row.manual=[];row.edited=[];row.status='draft';state.dirty=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))renderRows();}
     function click(control){
       if(control.dataset.allocationRemoveDraft){
