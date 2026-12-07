@@ -72,8 +72,7 @@ nav .wh-history-menu{position:relative;display:inline-block;margin:0;align-self:
   .dd-field-tabs button { min-height:44px; padding:4px; border:0; border-radius:6px; background:transparent; color:var(--dd-ink); font-size:14px; font-weight:700; }
   .dd-field-tabs button[aria-pressed="true"] { background:white; box-shadow:0 1px 3px #18395024; }
   .dd-field-desk, .dd-field-line { width:100%; min-width:0; display:grid; align-items:center; text-align:left; border:1px solid transparent; border-radius:9px; }
-  :is(.dd-field-desk,.dd-field-line)[data-tone="action"] { background:var(--dd-amber); color:#161005; }
-  :is(.dd-field-desk,.dd-field-line)[data-tone="idle"] { background:#e5edf4; color:var(--dd-ink); border-color:var(--dd-edge); }
+  :is(.dd-field-desk,.dd-field-line):is([data-tone="action"],[data-tone="idle"]) { background:var(--dd-amber); color:#161005; }
   :is(.dd-field-desk,.dd-field-line)[data-tone="done"] { background:var(--dd-blue); color:white; }
   :is(.dd-field-desk,.dd-field-line)[data-tone="issue"] { background:var(--dd-red); color:white; }
   .dd-field-desk { grid-template-columns:minmax(0,1fr) auto; gap:10px; min-height:112px; padding:12px 14px; }
