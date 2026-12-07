@@ -245,6 +245,7 @@
   }
   .warehouse-workroom #fieldReceiptItems .field-item-packing,
   .warehouse-workroom .dd-field-line:has(> .warehouse-task-quantity) .dd-field-packing { font-weight: 700; }
+  .warehouse-workroom .dd-field-line:has(> .warehouse-task-quantity) .dd-field-row { font-weight: 600; }
   .warehouse-workroom #fieldReceiptItems .field-item-exception { font-weight: 700; }
   html body.warehouse-workroom > header.warehouse-mobile-masthead {
     grid-template-columns: minmax(0,1fr) auto 44px;
