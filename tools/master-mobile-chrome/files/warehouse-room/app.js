@@ -736,6 +736,8 @@ $('closeEntry').onclick=close;$('cancelEntry').onclick=close;$('entry').addEvent
  $('receivingProgress').onclick=()=>{receivingFilter='progress';window.warehouseWorkroom?.resetFilter();render();};
  $('receivingComplete').onclick=()=>{receivingFilter='complete';window.warehouseWorkroom?.resetFilter();render();};$('customer').onchange=render;$('month').value=month(new Date());$('month').onchange=render;
 $('company').onchange=()=>{if(window.masterStockExceptions?.hasDraft()){ $('company').value=company; notice('Save or go back in Stock Issues before switching company. 请先保存或返回库存异常列表。',true); return; }if(window.masterStockExceptions?.isBusy()||window.warehousePackingTab?.isBusy()||window.warehouseStockTab?.isBusy()||window.warehouseDispatch?.isBusy()||window.warehouseWorkroom?.isBusy()||$('entry').open||saving||pending){$('company').value=company;notice('请先完成或关闭发货窗口。',true);return;}company=$('company').value;receiptNeedsRefresh=false;receivingFilter='progress';rows=[];customerLines=[];deliveryTasks=[];window.warehouseWorkroom?.resetFilter();$('customer').value='';$('supplier').innerHTML='<option value="">All Suppliers</option>';render();request();};
+const warehouseViewKey='master.warehouse.view';
+const warehouseViewButtons=Array.from(document.querySelectorAll('nav[aria-label="Warehouse navigation"] [data-view]'));
 function switchWarehouseView(button,deliveryHistory=false){
  const packing=window.warehousePackingTab,stockIssues=window.masterStockExceptions;
  const dialogOpen=document.querySelector('dialog[open]')||window.warehouseStockTab?.isBusy();
@@ -747,6 +749,7 @@ function switchWarehouseView(button,deliveryHistory=false){
  }
  const leavingStock=view==='stock';
  view=button.dataset.view;
+ try{sessionStorage.setItem(warehouseViewKey,view);}catch{}
  window.warehouseWorkroom?.resetFilter();
  document.querySelectorAll('[data-view]').forEach(item=>item.classList.toggle('active',item===button));
  if(view==='customers'){
@@ -765,11 +768,19 @@ function switchWarehouseView(button,deliveryHistory=false){
  }else if(view==='issues'){
   if(!mobileIncoming?.matches||!stockIssues?.hasDraft())request();
  }else if(leavingStock&&view!=='stock')request();
+ else if(view==='receiving'&&!readRequest)request();
  else if(view==='receiving')refreshIncoming();
  return true;
 }
-document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>switchWarehouseView(button));
-render();request();
+warehouseViewButtons.forEach(button=>button.onclick=()=>switchWarehouseView(button));
+document.addEventListener('DOMContentLoaded',()=>{
+ let rememberedView;
+ try{rememberedView=sessionStorage.getItem(warehouseViewKey);}catch{}
+ const destination=warehouseViewButtons.find(button=>button.dataset.view===rememberedView);
+ const restored=destination&&destination.dataset.view!==view&&switchWarehouseView(destination);
+ if(!restored)render();
+ if(view!=='issues')request();
+},{once:true});
 function canRefreshIncoming(){return view==='receiving'&&!document.hidden&&navigator.onLine!==false&&!saving&&!pending&&!$('entry').open&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches?.('input,select,textarea,[contenteditable]');}
 function refreshIncoming(){if(canRefreshIncoming()&&staffConfirmed&&!$('refresh').disabled&&Date.now()-lastReceivingRead>=20000)request(true,true);}
 function refreshSplitTasks(){if(view==='customers'&&!document.hidden&&!saving&&!pending&&!$('refresh').disabled&&$('staff').textContent&&!document.querySelector('dialog[open]')&&!window.warehousePackingTab?.isBusy()&&!window.warehouseDispatch?.isBusy()&&!window.warehouseWorkroom?.isBusy())request(true);}
