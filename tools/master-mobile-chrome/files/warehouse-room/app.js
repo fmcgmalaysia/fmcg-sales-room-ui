@@ -71,7 +71,7 @@ function placeIncomingCompanyCaption(){
  const incoming=view==='receiving';
  const compact=compactWarehouseTitle?.matches;
  if(incoming){
-  const title=mobileIncoming?.matches?'Incoming Tasks':'Incoming Tasks 入库任务';
+  const title='Incoming Tasks 入库任务';
   if($('title').textContent!==title)$('title').textContent=title;
  }
  if(compact){
@@ -86,6 +86,7 @@ compactWarehouseTitle?.addEventListener('change',placeIncomingCompanyCaption);
 function render(){
  document.body.classList.toggle('receiving-history-view',view==='history');
  document.body.classList.toggle('outdoor-incoming-view',view==='receiving');
+ document.body.classList.toggle('warehouse-mobile-task-title',view==='receiving'||view==='customers');
  placeIncomingCompanyCaption();const narrowIncoming=view==='receiving'&&Boolean(mobileIncoming?.matches);$('search').hidden=narrowIncoming;
  const title=$('title');
  if(view==='stock')title.textContent='Stock List 库存清单';

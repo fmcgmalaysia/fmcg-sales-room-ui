@@ -191,6 +191,8 @@
   "overlay": {
     "master-shared/desk-delivery.css": "9c60235b2073b9ae12f8ab1fac276fdb808b10461e796d20aa64737edfec06c1",
     "master-shared/desk-delivery.js": "9bce146afdffc4351baac3cc286734480f6c41b93e5819ca4db5f9841be29441",
-    "warehouse-room/index.html": "9a290c4ecc3563e8345a7060e2bfb97d96731384259f58ce870fd6c4a401888b"
+    "warehouse-room/index.html": "a2defd514cd81d3bda07c3bb414bf31e79ffd174de2964f55b697ee82a23d65b",
+    "warehouse-room/app.js": "4c90640433557fb2c9ba47e0ecc1c2588f799b0b519f20bf0c6709c2caa890c4",
+    "warehouse-room/warehouse-dialogs.css": "faa8e15601ef2e4e87b5ab777e71f37a2e9e0439b79edca1ce33bd300317125e"
   }
 }

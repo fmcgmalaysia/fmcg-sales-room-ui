@@ -186,6 +186,13 @@
 }
 
 @media (max-width: 700px) {
+  .warehouse-workroom.warehouse-mobile-task-title .title-row:has(> #whCompanyCaption) { grid-template-rows: auto; row-gap: 0; }
+  .warehouse-workroom.warehouse-mobile-task-title .title-row > #whCompanyCaption { display: none; }
+  .warehouse-workroom.warehouse-mobile-task-title .title-row:has(> #whCompanyCaption) > .warehouse-menu-slot { grid-area: 1 / 1; }
+  .warehouse-workroom.warehouse-mobile-task-title .title-row:has(> #whCompanyCaption) > h1 {
+    align-self: center;
+    font-size: clamp(17px, 5.3vw, 21px) !important;
+  }
   html body.warehouse-workroom > header.warehouse-mobile-masthead {
     grid-template-columns: minmax(0,1fr) auto 44px;
     grid-template-rows: 28px 15px;
