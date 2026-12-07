@@ -7,6 +7,9 @@ const round = value => Number(value.toFixed(6));
 const roundCartonCents = value => Math.round(Math.round(value * 1e6) / 1e4) / 100;
 const digest = (...fields) => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 const positive = value => Number.isFinite(value) && value > 0;
+const buyerSelectionDay = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: 'numeric', day: 'numeric'
+});
 const requestKey = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
 function validateCommand(command) {
@@ -73,6 +76,20 @@ function rowSnapshot(row, cost) {
   } };
 }
 
+function dashboardRisk(row, quote, rate, costMyr) {
+  if (!quote) return false;
+  if (!positive(rate) || !positive(costMyr) || !Number.isSafeInteger(row.ea) || row.ea < 1) return null;
+  const value = quote.value;
+  if (!Number.isFinite(value) || (quote.mode === 'GP' && value >= 100)) return null;
+  const unit = round(quote.mode === 'GP' ? costMyr / (1 - value / 100) / rate / row.ea :
+    quote.mode === 'CTN' ? value / row.ea : value);
+  if (!positive(unit)) return null;
+  const rawCarton = unit * row.ea;
+  const carton = quote.priceCtn ?? (quote.cartonCents ? roundCartonCents(rawCarton) : round(rawCarton));
+  const revenue = carton * rate;
+  return positive(revenue) ? Number(((revenue - costMyr) / revenue * 100).toFixed(2)) < 8 : null;
+}
+
 // Adapters run on MASTER only. deliver accepts a fixed customer-safe projection and
 // must return a fresh or durable receipt for the same idempotency key.
 export function createMasterQuotationService({ revisions, currentDrafts, readSelections, readSelection, readCosts, readCurrentCosts, readCostResult, deliver, readLastInvoicedPrices }) {
@@ -88,10 +105,10 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
     return row;
   }
 
-  async function append(customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot) {
+  async function append(customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot, expectedDraftRevision) {
     const { staffNote, ...quotation } = snapshot;
     if (staffNote?.text) await revisions.preserveLegacyNote(customerId, selectionId, staffNote);
-    return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot: quotation });
+    return revisions.append({ customerId, selectionId, expectedRevision, commandId, fingerprint, snapshot: quotation, expectedDraftRevision });
   }
 
   function sameFields(saved, next) {
@@ -110,6 +127,64 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
   }
 
   return {
+    async dashboard(customers, rows, rates, now = Date.now(), { checkRisk = false } = {}) {
+      const today = buyerSelectionDay.format(now);
+      const byCustomer = new Map(customers.map(customer => [customer.customerId, []]));
+      const ids = new Set();
+      for (const row of rows) {
+        if (!byCustomer.has(row.customerId) || ids.has(row.id)) throw Error('Dashboard quotation scope could not be confirmed.');
+        ids.add(row.id);
+        byCustomer.get(row.customerId).push(row);
+      }
+      const result = [];
+      for (let offset = 0; offset < customers.length; offset += 3) {
+        const group = customers.slice(offset, offset + 3);
+        result.push(...await Promise.all(group.map(async customer => {
+          const { customerId, name, preferredCurrency } = customer;
+          const selections = byCustomer.get(customerId);
+          const selectionIds = selections.map(row => row.id);
+          const [versions, drafts] = await Promise.all([
+            revisions.latestFor(customerId, selectionIds), currentDrafts.latestFor(customerId, selectionIds)
+          ]);
+          let awaiting = 0, newToday = 0, latestSelectionAt = null;
+          const priced = [];
+          for (const row of selections) {
+            const epoch = row.selectionEpoch || '';
+            const snapshot = versions.get(row.id)?.snapshot || blank;
+            const staffDraft = activeStaffDraft(drafts.get(row.id), epoch);
+            const published = snapshot.published;
+            const visible = published?.enabled === true && (published.selectionEpoch || '') === epoch;
+            if (!visible) awaiting++;
+            const quote = visible ? { mode: 'EA', value: published.priceEa, priceCtn: published.priceCtn, cartonCents: true } :
+              staffDraft?.draft ?? currentDraft(snapshot, epoch);
+            if (quote) priced.push({ row, quote, savedCost: staffDraft?.cost?.costMyr ?? snapshot.costMyr });
+            if (Number.isFinite(row.selectedAt) && row.selectedAt > 0 && row.selectedAt <= now) {
+              latestSelectionAt = Math.max(latestSelectionAt ?? 0, row.selectedAt);
+              if (buyerSelectionDay.format(row.selectedAt) === today) newToday++;
+            }
+          }
+          if (!checkRisk) {
+            return { customerId, name, awaiting, riskPending: priced.length, newToday, latestSelectionAt };
+          }
+          const rate = rates.get(preferredCurrency);
+          // One cost request per customer. If the catalogue ever exceeds the
+          // Pointbase limit, leave the remainder explicitly unverified.
+          const checkable = priced.slice(0, 1000);
+          const reference = positive(rate) ? await currentCosts(checkable.map(({ row }) => row)) : null;
+          let risk = 0;
+          let unverifiedRisk = priced.length - checkable.length;
+          for (const { row, quote, savedCost } of checkable) {
+            const cost = rowSnapshot(row, reference?.[row.barcode]).costMyr ?? savedCost;
+            const highRisk = dashboardRisk(row, quote, rate, cost);
+            if (highRisk === true) risk++;
+            if (highRisk === null) unverifiedRisk++;
+          }
+          return { customerId, risk, unverifiedRisk };
+        })));
+      }
+      return result;
+    },
+
     async refreshScheduledCosts({ customerId, rows, costs, runDay }) {
       if (!Array.isArray(rows) || rows.some(row => row.customerId !== customerId || row.removed)) {
         throw Error('Scheduled quotation selection scope could not be confirmed.');
@@ -236,7 +311,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
         if ((latestRevision?.revision ?? 0) !== revision || (latestDraft?.revision ?? 0) !== draftRevision) throw Error(draftConflictMessage);
         return { revision, draftRevision };
       }
-      const saved = await currentDrafts.write({ customerId, selectionId, selectionEpoch, expectedRevision: draftRevision,
+      const saved = await currentDrafts.write({ customerId, selectionId, selectionEpoch, expectedRevision: draftRevision, expectedQuoteRevision: revision,
         requestId, fingerprint, staffId, staffName: typeof staffName === 'string' ? staffName.trim() : '',
         savedAt: new Date().toISOString(), draft, cost: currentCost });
       return { revision, draftRevision: saved.revision };
@@ -256,7 +331,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
         requireSelectionEpoch(command, selectionEpoch);
         let previous = revision === 0 ? blank : (await revisions.at(customerId, selectionId, revision))?.snapshot;
         const storedDraft = enabled ? await currentDrafts.latest(customerId, selectionId) : null;
-        if (enabled) expectedDraftRevision(command, storedDraft);
+        const publishedDraftRevision = enabled ? expectedDraftRevision(command, storedDraft) : undefined;
         const activeDraft = activeStaffDraft(storedDraft, selectionEpoch);
         if (previous && enabled) {
           previous = { ...previous, ...activeDraft?.cost };
@@ -273,7 +348,7 @@ export function createMasterQuotationService({ revisions, currentDrafts, readSel
         const pending = { customerId, selectionId, barcode: row.barcode, requestId, version, enabled, currency: price.currency,
           priceEa: price.priceEa, priceCtn: price.priceCtn, ...(row.selectionEpoch ? { selectionEpoch: row.selectionEpoch } : {}),
           ...(publishedByName ? { publishedByName } : {}) };
-        intent = await append(customerId, selectionId, revision, requestId, fingerprint, { ...previous, pending });
+        intent = await append(customerId, selectionId, revision, requestId, fingerprint, { ...previous, pending }, publishedDraftRevision);
       }
       const { pending, ...previous } = intent.snapshot;
       if (intent.commandId !== requestId || intent.fingerprint !== fingerprint || !pending) throw Error('This quotation changed.');

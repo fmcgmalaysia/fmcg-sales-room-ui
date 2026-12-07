@@ -1,5 +1,7 @@
 import wixData from 'wix-data';
-import { createMasterQuotationWixStore } from 'backend/masterQuotationWixStore.js';
+import { auth } from '@wix/essentials';
+import { items } from '@wix/data';
+import { createMasterQuotationHistoryWixStore } from 'backend/masterQuotationHistoryWixStore.js';
 import { timingSafeEqual } from 'crypto';
 import { getSecret } from 'wix-secrets-backend';
 import { handleSalesTaskChat } from 'backend/taskChat.web.js';
@@ -10,7 +12,7 @@ async function readPublishedNotes(customerId, lines) {
         !Number.isSafeInteger(line.version) || line.version < 1 || typeof line.epoch !== 'string' || line.epoch.length > 40)) {
     throw Error('Invalid quotation note request.');
   }
-  const store = createMasterQuotationWixStore(wixData, 'MasterQuotationRevisions');
+  const { revisions: store } = createMasterQuotationHistoryWixStore(wixData, auth.elevate(items.patch));
   const ids = lines.map(line => line.id);
   const [revisions, currentNotes] = await Promise.all([store.latestFor(customerId, ids), store.notesFor(customerId, ids)]);
   const notes = [];

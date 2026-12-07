@@ -10,7 +10,7 @@ function load(file, name, deps) {
   return new Function(...Object.keys(deps), code + '\nreturn ' + name)(...Object.values(deps));
 }
 function fixture() {
-  const tables = { MasterQuotationRevisions:new Map(), MasterQuotationNotes:new Map() };
+  const tables = { MasterQuotationRevisions:new Map(), MasterQuotationNotes:new Map(), MasterQuotationProductHistory:new Map() };
   const writes = [];
   const db = {
     query(table) {
@@ -20,6 +20,7 @@ function fixture() {
         hasSome(k,vs){ result=result.filter(r=>vs.includes(r[k])); return this; },
         descending(k){result.sort((a,b)=>b[k]-a[k]);return this;},
         limit(n){limit=n;return this;},
+        fields(){return this;},
         async find(){return {items:structuredClone(result.slice(0,limit)),hasNext:()=>false};}
       };
     },
@@ -43,7 +44,13 @@ function fixture() {
   const createMasterQuotationService = load('masterQuotationService','createMasterQuotationService',{createHash,draftConflictMessage,calculateGrossProfitMargin:()=>0.2});
   const service = () => createMasterQuotationService({revisions:store,currentDrafts:currentDrafts.store,readSelections:async()=>rows,
     readSelection:async(c,id)=>rows.find(r=>r.customerId===c && r.id===id)});
-  const readBuyer = load('customerFulfilmentGateway','readPublishedNotes',{wixData:db,createMasterQuotationWixStore});
+  const { createQuotationHistoryRowStore, idFor, prepareQuotationHistoryRow } = load('masterQuotationHistoryRow',
+    '{ createQuotationHistoryRowStore, idFor, prepareQuotationHistoryRow }', {createHash});
+  const createMasterQuotationHistoryWixStore = load('masterQuotationHistoryWixStore','createMasterQuotationHistoryWixStore',
+    { createMasterQuotationWixStore, createMasterQuotationCurrentDraftStore: () => currentDrafts.store,
+      createQuotationHistoryRowStore, idFor, prepareQuotationHistoryRow });
+  const readBuyer = load('customerFulfilmentGateway','readPublishedNotes',{wixData:db,createMasterQuotationHistoryWixStore,
+    auth:{elevate:operation=>operation},items:{patch(){throw Error('No write expected.');}}});
   const buyer = async(c=customer.customerId)=> (await readBuyer(c,rows.map(r=>({id:r.id,epoch:'2026-11-29T10:00:00.000Z',version:1})))).notes;
   return {store,service,buyer,rows,customer,writes,tables,currentDrafts};
 }
