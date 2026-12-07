@@ -75,6 +75,7 @@
   }
  }
  function createWarehouse(sender=sendParent){
+  const hasQuantityGuide=Boolean(document.getElementById('fieldReceiptQuantityGuide'));
   const state={company:'',container:null,lists:[],completedLists:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',readyUnavailable:false,queue:[],running:false,notice:'',readNotice:'',failed:new Map()};
   const dialog=document.createElement('dialog');dialog.className='dd-modal dd-execution-modal';document.body.append(dialog);
   const previews=new Map();let editing=null,preparing=false,fieldItem=null;
@@ -163,13 +164,18 @@
    const [label,tone,icon]=fieldStatus(list,line),pending=pendingFor(list.id,line.taskId);
    const quantity=line.resolution?.maximum??line.quantity;
    const cartons=number(quantity);
+   const target=tone==='support'&&quantity===0&&line.resolution?.maximum==null?'—':cartons;
+   const loaded=line.loadedConfirmedAt&&line.loaded>0?number(line.loaded):'';
+   const units=state.history||!hasQuantityGuide
+    ?'<span class="dd-field-units" aria-label="Target '+cartons+' CTN"><strong>'+cartons+'</strong><small>CTN</small></span>'
+    :'<span class="warehouse-task-quantity"><span class="warehouse-quantity-sr">Loaded '+(loaded?loaded+' CTN':line.loaded===0?'0 CTN':'not confirmed')+'. Target '+(target==='—'?'unknown':target+' CTN')+'.</span><span aria-hidden="true">'+loaded+'</span><b aria-hidden="true">'+target+'</b></span>';
    const waiting=tone==='support'||icon==='WAITING_STOCK';
    return '<li><button type="button" class="dd-field-line" data-tone="'+tone+'" data-dd-item="'+esc(line.taskId)+'" aria-haspopup="dialog" '+(waiting?'disabled':'')+'>'
     +'<span class="dd-field-media"><span class="dd-field-row">'+String(index+1).padStart(3,'0')+'</span><span class="dd-field-thumb">'+image(line)+'</span></span>'
     +'<span class="dd-field-product"><strong>'+esc(line.name)+'</strong>'
     +(line.packing?'<small class="dd-field-packing">'+esc(line.packing)+'</small>':'')
     +'<small>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small></span>'
-    +'<span class="dd-field-units" aria-label="Target '+cartons+' CTN"><strong>'+cartons+'</strong><small>CTN</small></span><span class="dd-field-chevron" aria-hidden="true">›</span></button></li>';
+    +units+'<span class="dd-field-chevron" aria-hidden="true">›</span></button></li>';
   }
   function fieldDeskStatus(list){
    const status=list.lines.map(line=>fieldStatus(list,line)),ready=status.filter(([,tone])=>tone==='action').length;
@@ -244,6 +250,7 @@
      readOnly?'':photoCount>=30?'<small class="dd-photo-lock">30 photo limit reached</small>':'<label class="dd-photo-add '+(photoCount?'dd-operation-complete':'dd-operation-pending')+'"><span aria-hidden="true">＋</span> Add photos<input aria-label="Add container photos" data-dd-photos type="file" accept="image/jpeg,image/png,image/webp" multiple '+((state.queue.length||preparing)?'disabled':'')+'></label>';
     html+='<div class="dd-container-photos"><strong>Container photos <span>'+photoCount+' / 30</span></strong>'+photoAction+'<div class="dd-photo-strip">'+(selected.photos||[]).map(photo=>{const preview=previews.get(photo.fileId);return preview?'<button type="button" data-dd-preview="'+esc(photo.fileId)+'" title="'+esc(stamp(photo.at))+'"><img src="'+esc(preview)+'" alt="Container photo"></button>':'<a href="https://drive.google.com/file/d/'+encodeURIComponent(photo.fileId)+'/view" target="_blank" rel="noopener" title="'+esc(stamp(photo.at))+'">▧</a>';}).join('')+'</div></div>';
     if(field){
+     if(hasQuantityGuide&&!state.history&&selected.lines.length)html+='<p class="warehouse-task-quantity-guide"><b>CTN</b> <span>上 已装 · 下 应装</span></p>';
      html+='<ul class="dd-field-items">'+selected.lines.map((line,index)=>fieldLine(selected,line,index)).join('')+'</ul>'
       +'<details class="dd-logistics-details" '+(detailsOpen?'open':'')+'><summary>Desk details</summary><div class="dd-shipment">'+shipmentFields+'<span>Loaded 已装 <b>'+number(loadedCartons)+' CTN</b></span><span>P.I.C. <b>'+esc(selected.sentBy||'—')+'</b></span><span>'+esc(status[0])+'</span></div></details>';
     }else{

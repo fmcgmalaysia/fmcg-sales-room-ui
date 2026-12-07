@@ -89,6 +89,7 @@ function render(){
  document.body.classList.toggle('warehouse-mobile-task-title',view==='receiving'||view==='customers');
  placeIncomingCompanyCaption();const narrowIncoming=view==='receiving'&&Boolean(mobileIncoming?.matches);$('search').hidden=narrowIncoming;
  const title=$('title');
+ title.dataset.taskIcon=view==='receiving'?'incoming':view==='customers'&&!window.warehousePackingTab?.state?.history?'outgoing':'';
  if(view==='stock')title.textContent='Stock List 库存清单';
  if(view==='issues')title.textContent='Stock Issues 库存异常';
  if(view==='customers')title.textContent=window.warehousePackingTab?.state?.history?'Delivery History 发货历史':'Delivery Task 发货任务';
@@ -345,10 +346,21 @@ function updateFieldReceiptActions(){
  saveItem.disabled=saving||Boolean(receiptPhotoReading)||Boolean(fieldReceiptRefresh)||(!retry&&(Boolean(pending)||!hasFieldReceiptDraft(section)));
 }
 function showFieldReceiptItems(){
+ const guide=$('fieldReceiptQuantityGuide');
+ const showQuantities=Boolean(guide)&&view==='receiving'&&receivingFilter==='progress';
+ if(guide)guide.hidden=!showQuantities;
  $('fieldReceiptItems').innerHTML=selected.lines.map((line,index)=>{
   const state=line.issue?'issue':line.receivingStoppedWaiting&&line.remaining>0?'stopped':line.remaining===0?'complete':'receive';
   const status=state==='issue'?'! Issue':state==='stopped'?'Closed balance':state==='complete'?'✓ Received':line.remaining+' CTN due';
-  return '<li><button type="button" data-field-item="'+index+'" data-state="'+state+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+esc([line.packing,line.barcode].filter(Boolean).join(' · '))+'</small></span><span class="field-item-status">'+esc(status)+'</span></button></li>';
+  const packingSize=esc(line.packing||'');
+  const packing=[showQuantities&&packingSize?'<b class="field-item-packing">'+packingSize+'</b>':packingSize,esc(line.barcode||'')].filter(Boolean).join(' · ');
+  const exception=showQuantities&&(state==='issue'||state==='stopped')?'<small class="field-item-exception">'+esc(status)+'</small>':'';
+  const received=Number.isFinite(line.accepted)&&line.accepted>0?line.accepted.toLocaleString('en-GB'):'';
+  const expected=Number.isFinite(line.planned)?line.planned.toLocaleString('en-GB'):'—';
+  const quantity=showQuantities
+   ?'<span class="warehouse-task-quantity"><span class="warehouse-quantity-sr">Received '+(Number.isFinite(line.accepted)?(received||'0')+' CTN':'unknown')+'. Expected '+(expected==='—'?'unknown':expected+' CTN')+'.</span><span aria-hidden="true">'+received+'</span><b aria-hidden="true">'+expected+'</b></span>'
+   :'<span class="field-item-status">'+esc(status)+'</span>';
+  return '<li><button type="button" data-field-item="'+index+'" data-state="'+state+'"'+(correcting&&index!==correctionLine?' disabled':'')+'><span><strong>'+esc(line.name)+'</strong><small>'+packing+'</small>'+exception+'</span>'+quantity+'</button></li>';
  }).join('');
  setFieldReceiptScreen('items');
  $('entryBody').scrollTop=fieldReceiptListScroll;
