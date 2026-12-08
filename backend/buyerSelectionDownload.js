@@ -1,15 +1,22 @@
 import wixData from 'wix-data';
 import { mediaManager } from 'wix-media-backend';
 import { createHash } from 'crypto';
+import { auth } from '@wix/essentials';
+import { items } from '@wix/data';
 
 import { buildBuyerSelectionExcel } from 'backend/buyerSelectionExcel.js';
 import { applyWebQuotations } from 'backend/masterWebQuotationData.js';
 import { isWebQuotationCustomer } from 'backend/webQuotationCustomer.js';
+import { buyerSelectionExportLimit, buyerSelectionExportWindowMs, createBuyerSelectionExportQuota, planBuyerSelectionExport } from 'backend/buyerSelectionExcelQuota.js';
 
 
 const CUSTOMER_COLLECTION = 'WixCustomers';
 const PRODUCT_COLLECTION = 'FMCGMALAYSIA';
 const BUYER_LIST_COLLECTION = 'WixBuyerListItems';
+const withExportQuota = createBuyerSelectionExportQuota({ data: wixData, patch: auth.elevate(items.patch), collection: 'CatalogueProtection' });
+const sortOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+const compareProducts = (first, second) =>
+  Number(!first.sortId) - Number(!second.sortId) || sortOrder.compare(first.sortId, second.sortId);
 
 
 function normalize(value) { return String(value ?? '').trim(); }
@@ -47,7 +54,7 @@ function imageUrl(value, depth = 0) {
 }
 
 
-async function allSelectionRecords(customerId) {
+async function activeSelectionRecords(customerId) {
   let result = await wixData.query(BUYER_LIST_COLLECTION).eq('customerId', customerId).limit(1000).find({ suppressAuth: true, consistentRead: true });
   const records = [...result.items];
   while (result.hasNext()) { result = await result.next(); records.push(...result.items); }
@@ -68,58 +75,79 @@ async function productsByIds(ids) {
 
 async function productByBarcode(barcode) {
   try {
-    const text = await wixData.query(PRODUCT_COLLECTION).eq('barcode', barcode).limit(1).find({ suppressAuth: true, consistentRead: true });
-    if (text.items[0]) return text.items[0];
+    const text = await wixData.query(PRODUCT_COLLECTION).eq('barcode', barcode).limit(2).find({ suppressAuth: true, consistentRead: true });
+    if (text.items.length) return text.items.length === 1 ? text.items[0] : null;
   } catch (_) { /* Retry a numeric barcode. */ }
   const numericBarcode = Number(barcode);
   if (!Number.isFinite(numericBarcode)) return null;
   try {
-    const numeric = await wixData.query(PRODUCT_COLLECTION).eq('barcode', numericBarcode).limit(1).find({ suppressAuth: true, consistentRead: true });
-    return numeric.items[0] || null;
+    const numeric = await wixData.query(PRODUCT_COLLECTION).eq('barcode', numericBarcode).limit(2).find({ suppressAuth: true, consistentRead: true });
+    return numeric.items.length === 1 ? numeric.items[0] : null;
   } catch (_) { return null; }
 }
 
 
-export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
+export function assertBuyerSelectionExportAvailable(customerId) {
+  if (normalize(customerId) === 'CUS-261124-0CE539') throw new Error('My Selection Excel is temporarily unavailable for this company.');
+}
+
+export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl, { staffPreview = false } = {}) {
   const id = normalize(customerId);
-  if (id === 'CUS-261124-0CE539') throw new Error('My Selection Excel is temporarily unavailable for this company.');
+  assertBuyerSelectionExportAvailable(id);
   const customers = await wixData.query(CUSTOMER_COLLECTION).eq('customerId', id).limit(2).find({ suppressAuth: true, consistentRead: true });
   if (customers.items.length !== 1) throw new Error('Customer account was not found.');
   const customer = customers.items[0];
   const lifecycle = upper(customer.lifecycleStatus || customer.customerStatus);
   const access = upper(customer.catalogueAccessStatus || customer.accessStatus || customer.customerStatus);
   if (lifecycle === 'ARCHIVED' || ['SUSPENDED', 'BLOCKED', 'INACTIVE'].includes(access)) throw new Error('This customer account is suspended.');
+  const limit = buyerSelectionExportLimit(customer);
+  if (staffPreview) return (await prepareWorkbook(customer, buyerRoomUrl, {}, Date.now(), limit)).file;
+  return withExportQuota(id, (usage, now) => prepareWorkbook(customer, buyerRoomUrl, usage, now, limit));
+}
+
+async function prepareWorkbook(customer, buyerRoomUrl, usage, now, limit) {
+  const id = normalize(customer.customerId);
   const currency = upper(customer.preferredCurrency || customer.tradingCurrency || 'USD');
-  let selections = await allSelectionRecords(id);
-  if (!selections.length) throw new Error('There are no products to export.');
+  const selections = await activeSelectionRecords(id);
 
-
-  const productIds = [...new Set(selections.map(({ data }) => normalize(data.productId)).filter(Boolean))];
+  const recentIds = Object.keys(usage).filter(productId => usage[productId] > now - buyerSelectionExportWindowMs);
+  const productIds = [...new Set([...recentIds, ...selections.map(({ data }) => normalize(data.productId)).filter(Boolean)])];
   const products = await productsByIds(productIds);
   const byId = new Map(products.map(product => [normalize(product._id), product]));
-  const byBarcode = new Map(products.map(product => [normalize(product.barcode), product]).filter(([barcode]) => barcode));
-  const missingBarcodes = [...new Set(selections.map(({ data }) => normalize(data.barcode || data.unitBarcode)).filter(barcode => barcode && !byBarcode.has(barcode)))];
+  const byBarcode = new Map();
+  const missingBarcodes = [...new Set(selections.filter(({ data }) => !normalize(data.productId))
+    .map(({ data }) => normalize(data.barcode || data.unitBarcode)).filter(Boolean))];
   for (let index = 0; index < missingBarcodes.length; index += 20) {
     const matches = await Promise.all(missingBarcodes.slice(index, index + 20).map(productByBarcode));
     matches.filter(Boolean).forEach(product => {
-      byId.set(normalize(product._id), product);
+      if (product._id) byId.set(normalize(product._id), product);
       byBarcode.set(normalize(product.barcode), product);
     });
   }
 
 
-  if (isWebQuotationCustomer(customer)) {
-    const quoteRows = await applyWebQuotations(customer, selections.map(({ record, data }) => {
-      const barcode = normalize(data.barcode || data.unitBarcode);
-      const product = byId.get(normalize(data.productId)) || byBarcode.get(barcode) || {};
-      return { ...data, id: record._id, barcode, ea: numberOrBlank(product.ea ?? product.price) };
-    }));
-    selections = quoteRows.map(data => ({ data }));
+  const eligibleIds = new Set([...byId].filter(([, product]) => upper(product.pointBaseStatus) === 'ACTIVE').map(([productId]) => productId));
+  const currentById = new Map();
+  for (const { data, record } of selections) {
+    const savedId = normalize(data.productId);
+    const product = savedId ? byId.get(savedId) : byBarcode.get(normalize(data.barcode || data.unitBarcode));
+    const productId = normalize(product?._id);
+    if (!eligibleIds.has(productId) || currentById.has(productId)) continue;
+    currentById.set(productId, { ...data, id: record._id, productId, barcode: normalize(product.barcode || data.barcode || data.unitBarcode),
+      ea: numberOrBlank(product.ea ?? product.price) });
   }
-  const sortOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-  const rows = selections.map(({ data }) => {
-    const storedBarcode = normalize(data.barcode || data.unitBarcode);
-    const product = byId.get(normalize(data.productId)) || byBarcode.get(storedBarcode) || {};
+  const activeIds = [...currentById.keys()].sort((a, b) => compareProducts(
+    { sortId: normalize(byId.get(a).pointBaseSortId) }, { sortId: normalize(byId.get(b).pointBaseSortId) }) || a.localeCompare(b));
+  const plan = planBuyerSelectionExport({ activeIds, eligibleIds, usage, limit, now });
+  const selectedIds = [...plan.previousIds, ...plan.newIds];
+  if (!selectedIds.length) throw new Error('There are no products to export.');
+  const exportSelections = selectedIds.filter(productId => currentById.has(productId)).map(productId => currentById.get(productId));
+  const quoteRows = isWebQuotationCustomer(customer) && exportSelections.length
+    ? await applyWebQuotations(customer, exportSelections) : exportSelections;
+  const exportQuotes = new Map(quoteRows.map(data => [normalize(data.productId), data]));
+  const rows = selectedIds.map(productId => {
+    const data = exportQuotes.get(productId) || {};
+    const product = byId.get(productId);
     const quoteActive = upper(data.quoteStatus || 'RFQ') === 'VIEW QUOTE';
     const quoteCurrency = upper(data.vipCurrency || data.currency || currency);
     const catalogueEa = numberOrBlank(product.ea ?? product.price);
@@ -132,19 +160,18 @@ export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
     return {
       sortId: normalize(product.pointBaseSortId),
       imageUrl: imageUrl(product.image || product.productImage || product.mainImage || product.wixImageUrl || data.imageUrl || data.image),
-      unitBarcode: normalize(product.barcode || storedBarcode),
+      unitBarcode: normalize(product.barcode || data.barcode),
       itemName: normalize(product.name || product.title || data.itemName),
       packingSize: normalize(product.description || data.packingSize),
       ea: catalogueEa && catalogueEa > 0 ? catalogueEa : null,
       cartonPrice: cartonPrice > 0 ? cartonPrice : null,
       cbmPerCtn: cbm
     };
-  }).sort((first, second) =>
-    Number(!first.sortId) - Number(!second.sortId) || sortOrder.compare(first.sortId, second.sortId));
-  const bytes = buildBuyerSelectionExcel({ buyerRoomUrl, currency, rows });
+  }).sort(compareProducts);
+  const bytes = buildBuyerSelectionExcel({ buyerRoomUrl, currency, rows, selectionLimit: limit });
   const fileName = `fmcgmalaysia.com-My-Selection-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  const versionKey = createHash('sha256').update(JSON.stringify({ format: 'selection-carton-price-v2', id, buyerRoomUrl, currency, rows, quoteVersions: selections.map(({ data }) => data.quoteEffectiveAt || data.quoteSyncedAt || '') })).digest('hex');
-  return { fileName, bytes: Buffer.from(bytes), rowCount: rows.length, versionKey };
+  const versionKey = createHash('sha256').update(JSON.stringify({ format: 'selection-carton-price-quota-v1', id, buyerRoomUrl, currency, limit, rows })).digest('hex');
+  return { usage: plan.usage, file: { fileName, bytes: Buffer.from(bytes), rowCount: rows.length, versionKey } };
 }
 
 async function selectionExportFolder(safeCustomerId) {
@@ -157,7 +184,7 @@ async function selectionExportFolder(safeCustomerId) {
 
 export async function createBuyerSelectionMediaDownload(customerId, buyerRoomUrl) {
   const id = normalize(customerId);
-  const file = await buildBuyerSelectionDownload(id, buyerRoomUrl);
+  const file = await buildBuyerSelectionDownload(id, buyerRoomUrl, { staffPreview: true });
   const safeCustomerId = id.replace(/[^A-Za-z0-9_-]/g, '_') || 'buyer';
   const storedName = 'fmcgmalaysia.com-My-Selection-' + file.versionKey + '.xlsx';
   const folderId = await selectionExportFolder(safeCustomerId);

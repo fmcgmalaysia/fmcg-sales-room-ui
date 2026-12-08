@@ -10,7 +10,7 @@ import { isBuyerLoginRegionPilotBuyer, issueBuyerLoginRegionPilotGrant } from 'b
 import { createBuyerSelectionExportToken } from 'backend/buyerSelectionExportToken.js';
 import { createBuyerOrderExportToken } from 'backend/buyerOrderExportToken.js';
 import { buildBuyerOrderDownload } from 'backend/buyerOrderDownload.js';
-import { createBuyerSelectionMediaDownload } from 'backend/buyerSelectionDownload.js';
+import { assertBuyerSelectionExportAvailable, createBuyerSelectionMediaDownload } from 'backend/buyerSelectionDownload.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
 import { requireStaffCustomerAccess } from 'backend/masterStaffAccessClient.js';
 import { applyWebQuotations, readMasterWebQuotationData } from 'backend/masterWebQuotationData.js';
@@ -579,8 +579,14 @@ export const recordBuyerSelectionDownloadRequest = webMethod(Permissions.SiteMem
 
 export const createBuyerSelectionDownload = webMethod(Permissions.SiteMember, async (assistCustomerId = '') => {
   const buyer = await resolveBuyerContext(assistCustomerId);
-  if (buyer.downloadGrant) {
-    const { token, expiresAt } = createBuyerSelectionExportToken(buyer.customerId, await getSecret(BUYER_EXCEL_SIGNING_KEY), 3600, buyer.downloadGrant);
+  assertBuyerSelectionExportAvailable(buyer.customerId);
+  if (buyer.actorType === 'CUSTOMER_USER') {
+    let grant = buyer.downloadGrant;
+    if (!grant) {
+      const member = await signedInMember();
+      ({ grant } = await resolveBuyerCompany(member, member.loginEmail, { buyerCompanyId: buyer.customerId }));
+    }
+    const { token, expiresAt } = createBuyerSelectionExportToken(buyer.customerId, await getSecret(BUYER_EXCEL_SIGNING_KEY), 3600, grant);
     return { ok: true, expiresAt, url: '/_functions/buyerSelectionExcel?token=' + encodeURIComponent(token) };
   }
   return createBuyerSelectionMediaDownload(buyer.customerId, 'https://www.fmcgmalaysia.com/buyer-room');
