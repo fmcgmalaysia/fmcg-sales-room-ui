@@ -67,7 +67,7 @@
     return '';
   }
   function create(api){
-    let state=null,referenceRequest=null,referenceSession={},confirmedSourceId=null,closePaidHistory=null;
+    let state=null,referenceRequest=null,referenceSession={},confirmedSourceId=null,paidHistoryView=null;
     const caughtRows=new Set();
     const sourceLocked=row=>{const saved=workspace().tasks.find(item=>item.id===row.taskId);return Boolean(state?.batchId&&saved?.procurement?.totalCtn>0||saved?.archived||saved?.salesInvoiceLocked||saved?.salesInvoiceNumber||saved?.financeSubmitted||api.financeLocked?.(row.taskId));};
     const rowLocked=row=>sourceLocked(row)||Boolean(workspace().tasks.find(item=>item.id===row.taskId)?.po&&!row.amending);
@@ -120,7 +120,8 @@
     function render(explicitOpen=false){
       if(!explicitOpen&&(!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog')))return;
       const root=rootTask();if(!root||!state)return;
-      closePaidHistory?.(false);
+      const history=!explicitOpen&&paidHistoryView?.context===state?paidHistoryView:null;
+      paidHistoryView?.events.abort();
       const customer=workspace().customers.find(row=>row.id===root.customerId);
       const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLocked(row));
       const readOnly=lockedRows.length===state.rows.length;
@@ -128,11 +129,11 @@
       const cover=root.supplyAllocation;
       const canStop=sourcing&&cover?.gap===0&&cover.unplaced>0&&cover.received+cover.waiting>0&&!state.batchId&&!state.running&&!state.dirty;
       api.dialog('Supplier Split',(customer?.shortName||customer?.name||root.customerId)+(state.batchId?' · '+batchTask().label+' · Pending '+pendingBatch()+' CTN · Saved supplier totals are read-only':''),
-        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span><button type="button" class="btn paid-history-trigger" data-open-paid-history>Price History 采购价历史</button></div><div>Demand<strong>'+esc(root.ord)+' CTN</strong></div></div>'+stockNotice(root)+'<p class="allocation-scroll-hint">Swipe to see cost and P.O. details →</p><div class="allocation-scroll" tabindex="0" role="region" aria-label="Supplier costs and P.O. details"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>Method</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn stop-sourcing-action" data-allocation-stop="'+esc(sourcing.id)+'">Stop Sourcing '+cover.unplaced+' CTN</button></div>':'')+'<div id="allocationHistory" class="allocation-history"></div></section>',
-        '<div class="allocation-save-actions"><div id="allocationIssue" class="allocation-issue '+(state.running||state.current?'pending':state.issueTone||'')+'" role="status">'+esc(state.issue)+'</div><div class="allocation-save-buttons"><button class="btn" id="discardSupplierAllocation" '+(state.running?'disabled':'')+'>Cancel</button><button class="btn primary" id="applySupplierAllocation" '+(state.running?'disabled':'')+'>Save</button></div></div>','task');
-      api.modal().classList.add('supplier-allocation-dialog');renderRows();
-      const paidHistory=api.modal().querySelector('[data-open-paid-history]');
-      paidHistory.onclick=()=>void showPaidHistory(paidHistory,root,state);
+        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span></div><div>Demand<strong>'+esc(root.ord)+' CTN</strong></div></div>'+stockNotice(root)+'<p class="allocation-scroll-hint">Swipe to see cost and P.O. details →</p><div class="allocation-scroll" tabindex="0" role="region" aria-label="Supplier costs and P.O. details"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>Method</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn stop-sourcing-action" data-allocation-stop="'+esc(sourcing.id)+'">Stop Sourcing '+cover.unplaced+' CTN</button></div>':'')+'<div id="allocationHistory" class="allocation-history"></div>'+paidHistoryMarkup()+'</section>',
+        '<div class="paid-history-toggle-wrap">Price History <span class="paid-history-translation">采购价历史</span><button class="paid-history-toggle" data-open-paid-history type="button" aria-controls="paidPurchaseHistory" aria-expanded="false" aria-label="Show purchase price history"><span class="paid-history-arrow" aria-hidden="true"></span></button></div><div class="allocation-save-actions"><div id="allocationIssue" class="allocation-issue '+(state.running||state.current?'pending':state.issueTone||'')+'" role="status">'+esc(state.issue)+'</div><div class="allocation-save-buttons"><button class="btn" id="discardSupplierAllocation" '+(state.running?'disabled':'')+'>Cancel</button><button class="btn primary" id="applySupplierAllocation" '+(state.running?'disabled':'')+'>Save</button></div></div>','task');
+      api.modal().classList.add('supplier-allocation-dialog');
+      mountPaidHistory(history);
+      renderRows();
       const thumbnail=api.modal().querySelector('.allocation-product-image');
       if(thumbnail){
         thumbnail.style.cursor='zoom-in';
@@ -254,6 +255,7 @@
       const customerAssigned=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
       const confirmedOpening=openingClaim(root,workspace(),state.batchId);
       document.querySelector('#allocationSummary').innerHTML=(state.batchId?'<span>Batch draft · To purchase <b>'+pendingBatch()+' CTN</b> · New coverage <b>'+batchAdded+' CTN</b> · To arrange <b>'+Math.max(0,pendingBatch()-batchAdded)+' CTN</b></span>':'<span>Saved <b>'+savedTotal+' CTN</b>'+(assigned!==savedTotal?' · Planned <b>'+assigned+' CTN</b>':'')+(confirmedOpening?' · From stock <b>'+confirmedOpening+' CTN</b>':'')+' · To arrange <b>'+Math.max(0,root.ord-confirmedOpening-customerAssigned)+' CTN</b></span>')+'<span class="allocation-summary-amount">'+(state.batchId?'All sources total':'Plan total')+' MYR <strong>'+esc(known?money(amount):'—')+'</strong></span>';
+      paintPaidHistoryChart();
     }
     function edit(event){
       if(!state||state.running&&!state.allowDraftInput||(state.current||api.savePending())&&!state.allowDraftInput||!api.modal().classList.contains('supplier-allocation-dialog'))return false;
@@ -399,105 +401,150 @@
         (index >= 4 ? ' class="history-number'+(index===4?' history-qty':index===9?' history-net':'')+'"' : '')+'>'+value+'</td>').join('')+'</tr>';
     }
 
-    function drawHistoryTrend(svg, entries) {
-      const width=svg.clientWidth;
-      if(!width)return;
-      const points=entries.map(entry=>({at:Date.parse(entry.purchaseDate),price:entry.netCostCtn}))
-        .filter(row=>Number.isFinite(row.at)&&Number.isFinite(row.price)).reverse();
-      svg.replaceChildren();
-      if(!points.length)return;
-      const prices=points.map(row=>row.price), top=9, bottom=100, right=width-20, left=64;
-      const low=Math.max(0,Math.floor(Math.min(...prices)-.01)), high=Math.max(low+1,Math.ceil(Math.max(...prices)+.01));
-      const start=points[0].at,end=points.at(-1).at;
-      const x=at=>end===start?(left+right)/2:left+(right-left)*(at-start)/(end-start);
-      const y=price=>bottom-(bottom-top)*(price-low)/(high-low);
-      svg.setAttribute('viewBox','0 0 '+width+' 125');
-      function mark(tag,attrs,text) {
-        const element=document.createElementNS('http://www.w3.org/2000/svg',tag);
-        Object.entries(attrs).forEach(([key,value])=>element.setAttribute(key,value));
-        if(text)element.textContent=text;
-        svg.append(element);
-        return element;
-      }
-      for(const level of [low,(low+high)/2,high]){
-        mark('line',{x1:left,x2:right,y1:y(level),y2:y(level),class:'history-guide'});
-        mark('text',{x:left-6,y:y(level)+4,'text-anchor':'end'},money(level));
-      }
-      if(points.length>1)mark('polyline',{points:points.map(row=>x(row.at)+','+y(row.price)).join(' ')});
-      points.forEach(row=>{
-        const dot=mark('circle',{cx:x(row.at),cy:y(row.price),r:4});
-        const label=document.createElementNS('http://www.w3.org/2000/svg','title');
-        label.textContent=dateOrDash(new Date(row.at).toISOString())+' · MYR '+money(row.price)+'/CTN';
-        dot.append(label);
-      });
-      mark('text',{x:x(start),y:121,'text-anchor':start===end?'middle':'start'},historyDate.format(start));
-      if(end!==start)mark('text',{x:x(end),y:121,'text-anchor':'end'},historyDate.format(end));
+    const chartDate = new Intl.DateTimeFormat('en-GB', {
+      timeZone:'Asia/Kuala_Lumpur', day:'2-digit', month:'short'
+    });
+    const hasNetPrice=price=>Number.isFinite(price)&&price>0;
+    const paidHistoryMarkup=()=>`
+      <section id="paidPurchaseHistory" class="paid-history-panel" aria-labelledby="paidPurchaseHistoryTitle" hidden>
+        <div class="paid-history-chart">
+          <div class="paid-history-heading">
+            <div><h2 id="paidPurchaseHistoryTitle">Purchase Price History 采购价历史</h2><p>Net carton price · MYR/CTN</p></div>
+            <div class="paid-history-legend" aria-label="Price movement">
+              <span><i class="price-higher" aria-hidden="true"></i> Higher 上涨</span>
+              <span><i class="price-equal" aria-hidden="true"></i> Same 持平</span>
+              <span><i class="price-lower" aria-hidden="true"></i> Lower 下降</span>
+            </div>
+          </div>
+          <p role="status" data-paid-history-result>Loading paid purchase history…</p>
+          <div class="paid-history-groups" hidden>
+            <section class="paid-chart-series">
+              <h3>Paid history 已付款 <span data-history-count></span></h3><p>Compared with the previous purchase</p>
+              <div class="paid-chart-scroll" role="region" tabindex="0" aria-label="Historical net carton prices">
+                <ol class="paid-chart-bars" data-paid-chart></ol>
+              </div>
+            </section>
+            <section class="draft-chart-series">
+              <h3>Current draft 当前草稿</h3><p data-latest-paid></p>
+              <div class="paid-chart-scroll" role="region" tabindex="0" aria-label="Current draft net carton prices">
+                <ol class="paid-chart-bars" data-draft-chart></ol>
+              </div>
+              <p data-draft-empty>No draft price entered.</p>
+            </section>
+          </div>
+        </div>
+        <section class="paid-history-records" hidden>
+          <h3 id="paidHistoryRecords">Purchase Records 采购明细</h3><p>Latest 10 in the past 12 months · Finance confirmed</p>
+          <div class="paid-history-grid" role="region" tabindex="0" aria-labelledby="paidHistoryRecords">
+            <table class="paid-history-table"><thead><tr>${['P.O. Date','Our P.O.','Supplier','Customer','Qty CTN','List Price','Disc.1','Disc.2','Disc.3','Net MYR/CTN'].map(label=>'<th scope="col">'+label+'</th>').join('')}</tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </section>`;
+
+    function drawHistoryBars(element, rows, max, draft=false) {
+      const labels={higher:'Higher',equal:'Same',lower:'Lower',initial:'No comparison price'};
+      element.style.setProperty('--bar-count', rows.length || 1);
+      element.innerHTML=rows.map(({price,label,title,baseline})=>{
+        const amount=money(price);
+        const tone=baseline===undefined?'initial':amount===money(baseline)?'equal':price>baseline?'higher':'lower';
+        const height=100*price/max;
+        const outside=height<20||amount.length>(draft?5:6);
+        return `<li class="paid-chart-slot" title="${esc(title+' · MYR '+amount+'/CTN · '+labels[tone])}">
+          <div class="paid-chart-track"><div class="paid-chart-bar price-${tone}${outside?' price-label-outside':''}" style="--bar-size:${height}%"><span>${esc(amount)}</span></div></div>
+          <span class="paid-chart-label">${esc(label)}</span></li>`;
+      }).join('');
     }
 
-    async function showPaidHistory(trigger, root, context) {
-      if (state !== context || closePaidHistory) return;
-      const dialog=api.modal(), content=trigger.closest('#dialogContent'), scrollTop=dialog.scrollTop;
-      const split=[...content.children].filter(element=>!element.hidden);
-      const panel=document.createElement('section'), events=new AbortController();
-      panel.className='paid-history-panel';
-      panel.setAttribute('aria-labelledby','paidPurchaseHistoryTitle');
-      panel.innerHTML='<div class="paid-history-heading"><div><h2 id="paidPurchaseHistoryTitle">Purchase Price History 采购价历史</h2><p><strong>'+esc(root.name)+
-        '</strong> · '+esc(root.packing)+'</p></div><button type="button" class="btn" data-paid-history-back>Back to Split 返回分单</button></div>'+
-        '<div class="paid-history-tools"><span>Last 10 · 12 months 近一年最近十笔</span><select aria-label="Supplier 供应商" hidden>'+
-        '<option value="">All suppliers 全部供应商</option></select></div><p role="status" data-paid-history-result>Loading paid purchase history…</p>'+
-        '<table class="paid-history-table" hidden><thead><tr>'+['P.O. Date','Our P.O.','Supplier','Customer','Qty CTN','List Price',
-          'Disc 1','Disc 2','Disc 3','Net MYR/CTN'].map((label,index)=>'<th scope="col"'+(index>=4?' class="history-number"':'')+'>'+label+'</th>').join('')+
-        '</tr></thead><tbody></tbody></table><section class="paid-history-trend" hidden><div><h3>Net Price Trend 净箱价走势 · MYR/CTN</h3>'+
-        '<output></output></div><svg role="img" aria-label="Net purchase cost by P.O. date"></svg></section>';
-      const back=panel.querySelector('[data-paid-history-back]'), result=panel.querySelector('[data-paid-history-result]');
-      const select=panel.querySelector('select'),table=panel.querySelector('table'),trend=panel.querySelector('.paid-history-trend');
-      const svg=trend.querySelector('svg');
-      let visible=[];
-      const resize=new ResizeObserver(()=>drawHistoryTrend(svg,visible));
-      closePaidHistory=(restoreFocus=true)=>{
-        events.abort();resize.disconnect();panel.remove();split.forEach(element=>{element.hidden=false;});
-        content.classList.remove('paid-history-open');closePaidHistory=null;
-        if(restoreFocus&&dialog.open&&trigger.isConnected){dialog.scrollTop=scrollTop;trigger.focus({preventScroll:true});}
-      };
-      split.forEach(element=>{element.hidden=true;});
-      content.classList.add('paid-history-open');content.append(panel);dialog.scrollTop=0;back.focus();resize.observe(svg);
-      back.onclick=()=>closePaidHistory();
-      dialog.addEventListener('cancel',event=>{event.preventDefault();closePaidHistory();},{signal:events.signal});
-      dialog.addEventListener('close',()=>{if(!dialog.open)closePaidHistory(false);},{signal:events.signal});
-      try {
-        const reply = await api.read('PURCHASE_PAID_HISTORY_REQUEST', { taskId: context.rootId });
-        if (events.signal.aborted || state !== context || !panel.isConnected) return;
-        if (reply.company !== context.company || reply.taskId !== context.rootId || !Array.isArray(reply.entries)) throw Error();
-        const sortTime=entry=>Number.isFinite(Date.parse(entry.purchaseDate))?Date.parse(entry.purchaseDate):Date.parse(entry.lockedAt);
-        const entries = reply.entries.slice().sort((a,b)=>sortTime(b)-sortTime(a));
-        const bySupplier = new Map(entries.map(entry => [entry.supplierId, entry.supplierName || entry.supplierId]));
-        const draftSuppliers=[...new Set(context.rows.filter(row=>!row.taskId&&row.supplierId).map(row=>row.supplierId))];
-        const selected=draftSuppliers.length===1?draftSuppliers:[...new Set(context.rows.map(row=>row.supplierId).filter(Boolean))];
-        if(entries.length&&selected.length===1&&!bySupplier.has(selected[0])){
-          const supplier=workspace().suppliers.find(row=>row.id===selected[0]);
-          if(supplier)bySupplier.set(supplier.id,supplier.name);
-        }
-        for (const [id, name] of bySupplier) {
-          select.add(new Option(name,id));
-        }
-        if(selected.length===1&&bySupplier.has(selected[0]))select.value=selected[0];
-        function renderEntries() {
-          visible=entries.filter(entry=>!select.value||entry.supplierId===select.value).slice(0,10);
-          table.hidden=!visible.length;result.hidden=Boolean(visible.length);
-          result.textContent=select.value?'No paid history for this supplier.':'No paid purchase history in the last 12 months.';
-          table.tBodies[0].innerHTML=visible.map(historyRow).join('');
-          const dated=visible.filter(entry=>Number.isFinite(Date.parse(entry.purchaseDate)));
-          trend.hidden=!dated.length;
-          const change=dated.length>1?Math.round((dated[0].netCostCtn-dated[1].netCostCtn)*100)/100:null;
-          trend.querySelector('output').textContent=change===null?'':(change>0?'↑ +':change<0?'↓ −':'')+money(Math.abs(change))+' vs previous 较上一笔';
-          if(dated.length)drawHistoryTrend(svg,visible);
-        }
-        select.hidden=bySupplier.size===0;
-        select.onchange = renderEntries;
-        renderEntries();
-      } catch {
-        if (panel.isConnected) result.textContent = 'History unavailable. Return to Split and reopen to retry.';
+    function paintPaidHistoryChart(view=paidHistoryView) {
+      if(!view?.open||!view.entries||!view.panel?.isConnected||view.context!==state)return;
+      const latest=view.entries.find(row=>hasNetPrice(row.netCostCtn))?.netCostCtn;
+      const dated=view.entries.filter(row=>hasNetPrice(row.netCostCtn)&&Number.isFinite(Date.parse(row.purchaseDate))).reverse();
+      const historical=dated.map((row,index)=>({
+        price:row.netCostCtn, baseline:dated[index-1]?.netCostCtn,
+        label:chartDate.format(new Date(row.purchaseDate)), title:dateOrDash(row.purchaseDate)+' · '+row.purchaseOrderNo
+      }));
+      const drafts=[];
+      const suppliers=workspace().suppliers;
+      for(const row of state.rows){
+        if(!row.supplierId||row.hidden||rowLocked(row))continue;
+        const price=calculation(row).averageCostCtn;
+        if(!hasNetPrice(price))continue;
+        const supplier=suppliers.find(item=>item.id===row.supplierId);
+        drafts.push({price,baseline:latest,label:supplier?.shortName||supplier?.name||row.supplierId,title:supplier?.name||row.supplierId});
       }
+      const max=Math.max(1,...historical.map(row=>row.price),...drafts.map(row=>row.price))*1.03;
+      const panel=view.panel;
+      const paidList=panel.querySelector('[data-paid-chart]'), draftList=panel.querySelector('[data-draft-chart]');
+      panel.querySelector('.paid-history-groups').hidden=!historical.length&&!drafts.length;
+      panel.querySelector('.paid-chart-series').hidden=!historical.length;
+      panel.querySelector('[data-history-count]').textContent=historical.length;
+      panel.querySelector('[data-latest-paid]').textContent=latest===undefined?'No paid price to compare':'Compared with last paid · MYR '+money(latest);
+      draftList.parentElement.hidden=!drafts.length;
+      panel.querySelector('[data-draft-empty]').hidden=Boolean(drafts.length);
+      drawHistoryBars(paidList,historical,max);
+      drawHistoryBars(draftList,drafts,max,true);
+    }
+
+    function mountPaidHistory(previous) {
+      const dialog=api.modal();
+      const toggle=dialog.querySelector('[data-open-paid-history]');
+      const panel=dialog.querySelector('#paidPurchaseHistory');
+      const view=previous||{context:state,open:false,entries:null,loading:false,error:false};
+      const events=new AbortController();
+      Object.assign(view,{panel,events});
+      paidHistoryView=view;
+
+      function show() {
+        const result=panel.querySelector('[data-paid-history-result]');
+        const records=panel.querySelector('.paid-history-records');
+        const entries=view.entries;
+        toggle.setAttribute('aria-expanded',String(view.open));
+        toggle.setAttribute('aria-label',view.open?'Hide purchase price history':'Show purchase price history');
+        toggle.title=toggle.getAttribute('aria-label');
+        panel.hidden=!view.open;
+        if(!view.open)return;
+        result.hidden=Boolean(entries?.length);
+        result.textContent=view.error?'History unavailable. Close and reopen to retry.':
+          entries?'No paid purchase history in the last 12 months.':'Loading paid purchase history…';
+        records.hidden=!entries?.length;
+        if(entries?.length) records.querySelector('tbody').innerHTML=entries.map(historyRow).join('');
+        paintPaidHistoryChart(view);
+      }
+
+      toggle.onclick=async()=>{
+        view.open=!view.open;
+        show();
+        if(!view.open)return;
+        panel.scrollIntoView({block:'nearest'});
+        if(view.entries||view.loading)return;
+        view.loading=true;view.error=false;show();
+        try{
+          const {company,rootId}=view.context;
+          const reply=await api.read('PURCHASE_PAID_HISTORY_REQUEST',{taskId:rootId});
+          if(reply.company!==company||reply.taskId!==rootId||!Array.isArray(reply.entries))throw Error();
+          const sortTime=entry=>Date.parse(entry.purchaseDate)||Date.parse(entry.lockedAt)||0;
+          view.entries=reply.entries.slice().sort((a,b)=>sortTime(b)-sortTime(a)).slice(0,10);
+        }catch{
+          view.error=true;
+        }finally{
+          view.loading=false;
+          if(paidHistoryView===view&&view.context===state&&dialog.open&&view.panel.isConnected){
+            view.render();
+            if(view.open&&document.activeElement===view.toggle)view.panel.scrollIntoView({block:'nearest'});
+          }
+        }
+      };
+      Object.assign(view,{toggle,render:show});
+      dialog.addEventListener('cancel',event=>{
+        if(!view.open)return;
+        event.preventDefault();view.open=false;show();toggle.focus({preventScroll:true});
+      },{signal:events.signal});
+      dialog.addEventListener('close',()=>{
+        if(dialog.open)return;
+        events.abort();
+        if(paidHistoryView===view)paidHistoryView=null;
+      },{signal:events.signal});
+      show();
     }
 
     function applyReference(row){const ref=row.pendingReference;if(!ref||ref.context!==referenceContext(row)||rowLocked(row))return;for(const name of priceKeys){row.raw[name]=displayPrice(ref.prices[name],name);row.originalRaw[name]=row.raw[name];row.originalPrices[name]=ref.prices[name];}row.moneySource='PRICES';row.reference={at:ref.at,source:ref.source};row.pendingReference=null;row.manual=[];row.edited=[];row.status='draft';state.dirty=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))renderRows();}
