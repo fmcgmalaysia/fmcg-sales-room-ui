@@ -25,7 +25,7 @@ if (window.parent === window && window.location.hostname === 'fmcgmalaysia.githu
 </script>
 <meta charset="utf-8">
 <meta name="build-version" content="20261116-sales-adjustment-confirmation-v1">
-<meta name="sales-order-review-build" content="20261209-sales-order-review-in-place-v1">
+<meta name="sales-order-review-build" content="20261209-sales-order-review-in-place-v2">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@400;500;600;700;800&family=Wix+Madefor+Text:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1671,7 +1671,7 @@ window.addEventListener('message',event=>{
   finishNctSubmission(message,order);
 });
 let reviewSelectionOrder = '', reviewSelection = new Set(), reviewOperation = null;
-let reviewRetry = null;
+let reviewRetry = null, reviewStatusRequest = null;
 
 const reviewWarnings = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffda57" d="M12 2 1 22h22z"/><path d="M12 8v6m0 3v1" stroke="#291b00" stroke-width="2" stroke-linecap="round"/></svg>';
 const reviewRefreshIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5m-11 5v-5h5m-4-3a8 8 0 0 1 13-3l2 3M4 15l2 3a8 8 0 0 0 13-3"/></svg>';
@@ -1695,7 +1695,7 @@ function reviewCheckboxCell(order,line) {
   if(row?.state==='submitted'||row?.state==='cancelled')return '<td role="cell">'+(row.state==='submitted'?'Submitted':'Cancelled')+'</td>';
   return '<td role="cell" class="review-controls">'+(reviewPending(row)&&order.review.canSubmit?
     '<input type="checkbox" data-review-line="'+esc(row.lineId)+'" aria-label="Submit '+name+'" '+(reviewSelection.has(row.lineId)?'checked':'')+'>':'')+
-    '<span data-review-quote-status="'+esc(row?.lineId||'')+'">'+reviewStatusHtml(row?.status)+'</span></td>';
+    '<span data-review-quote-status="'+esc(row?.lineId||'')+'" data-review-price="'+esc(row?.priceCents??'')+'">'+reviewStatusHtml(row?.status)+'</span></td>';
 }
 function reviewRowAction(order,line,remove=false) {
   const row=reviewLineState(order,line);
@@ -1775,7 +1775,21 @@ function sendSalesBatchReview(order,action,row,destination) {
 }
 window.addEventListener('message',event=>{
   const message=event.data||{}, pending=reviewOperation;
-  if(event.source!==window.parent||message.type!=='SALES_ROOM_BATCH_REVIEW_RESULT'||!pending||
+  if(event.source!==window.parent||message.type!=='SALES_ROOM_BATCH_REVIEW_RESULT')return;
+  if(message.action==='quote-status'){
+    if(message.requestId!==reviewStatusRequest?.requestId||message.orderId!==reviewSelectionOrder)return;
+    reviewStatusRequest=null;
+    if(!message.ok)return;
+    const byId=new Map((message.statuses||[]).map(row=>[row.id,row]));
+    for(const item of document.querySelectorAll('[data-review-quote-status]')){
+      const status=byId.get(item.dataset.reviewQuoteStatus);
+      if(status&&status.priceCents===Number(item.dataset.reviewPrice)){
+        item.innerHTML=reviewStatusHtml(status.status);
+      }
+    }
+    return;
+  }
+  if(!pending||
       pending.requestId!==message.requestId||pending.orderId!==message.orderId)return;
   if(!message.ok&&pending.action==='submit'&&/504|network|timeout|timed.out|receipt is not confirmed/i.test(message.error||'')){
     reviewOperation={...pending,action:'reconcile'};
@@ -1832,6 +1846,11 @@ function wireSalesBatchReview(order) {
     };
   }
   updateSalesBatchControls(order);
+  if(order.review.lines.some(reviewPending)){
+    const requestId=crypto.randomUUID();
+    reviewStatusRequest={requestId};
+    window.parent.postMessage({type:'SALES_ROOM_BATCH_REVIEW_REQUEST',action:'quote-status',orderId:order.orderId,requestId},'*');
+  }else reviewStatusRequest=null;
 }
 function renderOrderDetail(o){
   if(reviewSelectionOrder!==o.orderId){

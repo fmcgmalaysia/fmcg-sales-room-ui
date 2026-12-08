@@ -2,12 +2,17 @@ import { createHash, timingSafeEqual } from 'crypto';
 import wixData from 'wix-data';
 import { getSecret } from 'wix-secrets-backend';
 import { canUseSalesRoomCustomer, canCreateManagedCustomer, normalizeStaffAccess, projectFmcgStaffScope, staffManagementRevision } from 'backend/staffManagementPolicy.js';
+import { readQuotationCosts } from 'backend/pointbaseCostClient.js';
+import { readCurrentAdminFx } from 'backend/adminFxClient.js';
+import { calculateGrossProfitMargin, calculateNetCartonCost } from 'backend/grossProfitMargin.js';
 import { writeStaffManagement } from 'backend/staffManagementWrite.js';
 
 const reply = (status, allowed = false) => ({ status, body: { allowed } });
 const salesAssigneeAction = 'SALES_CREATION_ASSIGNEES';
 const resolveSalesAssigneeAction = 'SALES_CREATION_ASSIGNEE';
 const grantSalesAssigneeAction = 'SALES_GRANT_INITIAL_ACCESS';
+const quoteStatusAction = 'SALES_REVIEW_QUOTE_STATUS';
+const quoteStatusLimit = 24000;
 const readOptions = { suppressAuth: true, consistentRead: true };
 const staffIdPattern = /^(?:STF-[A-Z0-9]{5,20}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 const grantRevision = row => createHash('sha256').update(staffManagementRevision(row)).digest('hex');
@@ -41,17 +46,41 @@ function matchesSecret(request, secret) {
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
+async function readReviewQuoteStatus({ customerId, currency, lines }) {
+  if (!['MYR', 'USD', 'SGD', 'RMB', 'JPY'].includes(currency) ||
+      !Array.isArray(lines) || !lines.length || lines.length > 100 ||
+      lines.some(line => typeof line?.id !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(line.id) ||
+        typeof line?.barcode !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(line.barcode) ||
+        !Number.isSafeInteger(line.ea) || line.ea <= 0 || !Number.isSafeInteger(line.priceCents) || line.priceCents <= 0) ||
+      new Set(lines.map(line => line.id)).size !== lines.length) return reply(400);
+  const [costs, [rate]] = await Promise.all([
+    readQuotationCosts([...new Set(lines.map(line => line.barcode))]),
+    readCurrentAdminFx([currency])
+  ]);
+  const statuses = lines.flatMap(line => {
+    const cost = costs[line.barcode];
+    if (cost?.costStatus !== 'CAPTURED' || cost.costCurrency !== 'MYR' ||
+        cost.unitBarcode !== line.barcode || cost.eaPerCtn !== line.ea) return [];
+    const margin = calculateGrossProfitMargin({ eaPerCtn: line.ea, rateToMyr: rate?.rateToMyr,
+      sellingPricePc: line.priceCents / (100 * line.ea), netCostCtn: calculateNetCartonCost(cost) });
+    if (margin === null) return [];
+    return [{ id: line.id, status: margin + Number.EPSILON >= 0.06 ? 'good' : 'warning' }];
+  });
+  return { status: 200, body: { allowed: true, customerId, statuses } };
+}
+
 // The caller obtains loginEmail from the approved Wix member on FMCG.
 // The shared token is exclusively for server-to-server staff authorization.
 export async function checkFmcgStaffAccess(request) {
   try {
     if (!matchesSecret(request, await getSecret('MASTER_STAFF_AUTH_SHARED_SECRET'))) return reply(401);
     const raw = await request.body.text();
-    if (raw.length > 1024) return reply(400);
+    if (raw.length > quoteStatusLimit) return reply(400);
     let input;
     try { input = JSON.parse(raw); } catch { return reply(400); }
     const email = typeof input?.loginEmail === 'string' ? input.loginEmail.trim().toLowerCase() : '';
     const action = input?.action;
+    if (action !== quoteStatusAction && raw.length > 1024) return reply(400);
     const customerId = input?.customerId;
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         typeof action !== 'string' || action.length > 30 ||
@@ -67,9 +96,13 @@ export async function checkFmcgStaffAccess(request) {
     const { items } = await wixData.query('StaffMasterAccess').eq('staffEmail', email).limit(2)
       .find({ suppressAuth: true, consistentRead: true });
     const staff = items.length === 1 ? items[0] : null;
-    const verifiedFmcgMember = action === 'DIRECTORY_SCOPE' && input.verifiedFmcgEmail === true;
+    const verifiedFmcgMember = ['DIRECTORY_SCOPE', quoteStatusAction].includes(action) && input.verifiedFmcgEmail === true;
     if (staff?.staffStatus !== 'ACTIVE' || !staff.title || (!staff.description && !verifiedFmcgMember)) return reply(200);
     const staffAccess = normalizeStaffAccess(staff.staffAccess ?? {});
+    if (action === quoteStatusAction) {
+      if (!canUseSalesRoomCustomer({ ...staff, staffAccess }, 'VIEW', customerId)) return reply(200);
+      return await readReviewQuoteStatus(input);
+    }
     if (action === resolveSalesAssigneeAction || action === grantSalesAssigneeAction) {
       const owner = await readSalesOwner(staff, staffAccess, targetStaffId);
       if (!owner) return reply(200);

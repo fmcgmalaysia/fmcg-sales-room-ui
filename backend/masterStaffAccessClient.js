@@ -21,6 +21,23 @@ async function requestStaffAccess(loginEmail, action, customerId, verifiedFmcgEm
   return result.json();
 }
 
+export async function readSalesReviewQuoteStatuses(loginEmail, customerId, currency, lines) {
+  const statuses = [];
+  for (let offset = 0; offset < lines.length; offset += 100) {
+    const batch = lines.slice(offset, offset + 100);
+    const result = await requestStaffAccess(loginEmail, 'SALES_REVIEW_QUOTE_STATUS', customerId, true, { currency, lines: batch });
+    if (result.allowed !== true || result.customerId !== customerId || !Array.isArray(result.statuses)) return [];
+    const byId = new Map(batch.map(line => [line.id, line.priceCents]));
+    for (const row of result.statuses) {
+      if (byId.has(row?.id) && ['good', 'warning'].includes(row.status)) {
+        statuses.push({ id: row.id, status: row.status, priceCents: byId.get(row.id) });
+        byId.delete(row.id);
+      }
+    }
+  }
+  return statuses;
+}
+
 export async function masterAllowsStaffAction(loginEmail, action, customerId) {
   return (await requestStaffAccess(loginEmail, action, customerId)).allowed === true;
 }

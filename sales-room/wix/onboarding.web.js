@@ -9,7 +9,7 @@ import wixRealtimeBackend from 'wix-realtime-backend';
 import { readAcceptedSalesBatchIndex, readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
 import { readSalesReviewState, runSalesReviewAction } from 'backend/sourceSalesOrderReview.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
-import { requireStaffCustomerAccess, staffMayAccessCustomer, getMasterSalesCreationAssignees, resolveMasterSalesCreationAssignee } from 'backend/masterStaffAccessClient.js';
+import { readSalesReviewQuoteStatuses, requireStaffCustomerAccess, staffMayAccessCustomer, getMasterSalesCreationAssignees, resolveMasterSalesCreationAssignee } from 'backend/masterStaffAccessClient.js';
 import { reserveWebQuotationCustomer, reserveWebQuotationPrimaryUser, reserveLinkedRegistrationPrimary, activateWebQuotationCustomer } from 'backend/webQuotationRegistration.js';
 import { companyUserEmail, findCompanyLogin, linkedAccessId, saveLinkedCompanyUser } from 'backend/buyerCompanyAccess.js';
 import { hasApprovedBuyerMember } from 'backend/buyerMemberProvisioning.js';
@@ -579,7 +579,7 @@ export const getSalesRoomOrderDetail = webMethod(
 
 export const runSalesRoomOrderReview = webMethod(Permissions.SiteMember, async input => {
   const action = input?.action;
-  if (!['refresh-price', 'remove-item', 'submit', 'reconcile'].includes(action) ||
+  if (!['quote-status', 'refresh-price', 'remove-item', 'submit', 'reconcile'].includes(action) ||
       !/^[A-Za-z0-9_-]{1,160}$/.test(input?.orderId || '') ||
       !/^[A-Za-z0-9_-]{16,80}$/.test(input?.requestId || '')) throw Error('Invalid order review request.');
   const staff = await requireAuthorizedStaffContext();
@@ -587,6 +587,14 @@ export const runSalesRoomOrderReview = webMethod(Permissions.SiteMember, async i
     .find(row => normalize(row.data.orderId) === input.orderId);
   if (!entry) throw Error('Order was not found.');
   const customerId = normalize(entry.data.customerId);
+  if (action === 'quote-status') {
+    await findAuthorizedCustomer(customerId, staff, 'VIEW');
+    const { currency, lines } = await readSalesReviewState({ orderId: input.orderId, customerId });
+    const current = lines.filter(line => line.state === 'pending' && line.qtyCtn > 0 && /^[A-Za-z0-9._-]{1,64}$/.test(line.barcode) &&
+      Number.isSafeInteger(line.ea) && line.ea > 0 && Number.isSafeInteger(line.priceCents) && line.priceCents > 0)
+      .map(({ lineId, barcode, ea, priceCents }) => ({ id: lineId, barcode, ea, priceCents }));
+    return { ok: true, statuses: await readSalesReviewQuoteStatuses(staff.loginEmail, customerId, currency, current) };
+  }
   const submit = action === 'submit' || action === 'reconcile';
   await findAuthorizedCustomer(customerId, staff, submit ? 'SUBMIT_ORDER' : 'EDIT_REVIEW_QTY');
   if (!submit && (!/^[A-Za-z0-9_-]{1,160}$/.test(input.lineId || '') ||

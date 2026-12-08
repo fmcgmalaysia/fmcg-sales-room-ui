@@ -19,6 +19,9 @@ function fixture(options = {}) {
     .replace(/^import .+;\r?$/gm,'').replace(/^export /gm,'');
   const check = vm.runInNewContext(source+'\ncheckFmcgStaffAccess', {
     ...policy, Buffer, createHash, timingSafeEqual,
+    ...require('./load-master-module.cjs')('grossProfitMargin.js'),
+    readQuotationCosts: options.readQuotationCosts,
+    readCurrentAdminFx: async () => [{ currency: 'MYR', rateToMyr: 1 }],
     writeStaffManagement: async ({prepare, project}) => {
       const {row} = await prepare();
       writes++;
@@ -220,4 +223,33 @@ test('FMCG client never accepts truthy strings or objects as authorization',asyn
     });
     assert.equal(await check('staff@example.com','VIEW','customer-a'),false);
   }
+});
+
+test('Sales Review shares only Good or Warning to active staff with the requested customer scope', async () => {
+  let costReads = 0;
+  const quoteCost = {unitBarcode:'12345678',costStatus:'CAPTURED',costCurrency:'MYR',eaPerCtn:12,
+    lpCtn:9.4,disc1:0,disc2:0,disc3:0};
+  const readQuotationCosts = async () => { costReads++; return {'12345678':quoteCost}; };
+  const action = {action:'SALES_REVIEW_QUOTE_STATUS',currency:'MYR',lines:[
+    {id:'L001',barcode:'12345678',ea:12,priceCents:1000},
+    {id:'L002',barcode:'12345678',ea:12,priceCents:999},
+    {id:'L003',barcode:'12345678',ea:24,priceCents:2000},
+    {id:'L004',barcode:'87654321',ea:12,priceCents:1000}
+  ]};
+  const scoped = fixture({readQuotationCosts});
+  const expected = {allowed:true,customerId:'customer-a',statuses:[{id:'L001',status:'good'},{id:'L002',status:'warning'}]};
+  const result = await scoped.check(request(action));
+  assert.equal(result.status,200);
+  assert.equal(JSON.stringify(result.body),JSON.stringify(expected));
+  assert.equal(costReads,1);
+  const another = await scoped.check(request({...action,customerId:'customer-b'}));
+  const anonymous = await scoped.check(request(action,{}));
+  const buyer = await fixture({rows:[],readQuotationCosts}).check(request({...action,verifiedFmcgEmail:true}));
+  const inactive = await fixture({rows:[{...staff,staffStatus:'SUSPENDED'}],readQuotationCosts}).check(request(action));
+  for(const rejected of [another,anonymous,buyer,inactive]) assert.equal(JSON.stringify(rejected.body),'{"allowed":false}');
+  assert.equal(anonymous.status,401);
+  assert.equal(costReads,1);
+  const verifiedFmcg = await fixture({rows:[{...staff,description:''}],readQuotationCosts})
+    .check(request({...action,verifiedFmcgEmail:true}));
+  assert.equal(JSON.stringify(verifiedFmcg.body),JSON.stringify(expected));
 });
