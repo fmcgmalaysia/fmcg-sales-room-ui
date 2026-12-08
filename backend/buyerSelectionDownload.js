@@ -82,6 +82,7 @@ async function productByBarcode(barcode) {
 
 export async function buildBuyerSelectionDownload(customerId, buyerRoomUrl) {
   const id = normalize(customerId);
+  if (id === 'CUS-261124-0CE539') throw new Error('My Selection Excel is temporarily unavailable for this company.');
   const customers = await wixData.query(CUSTOMER_COLLECTION).eq('customerId', id).limit(2).find({ suppressAuth: true, consistentRead: true });
   if (customers.items.length !== 1) throw new Error('Customer account was not found.');
   const customer = customers.items[0];
