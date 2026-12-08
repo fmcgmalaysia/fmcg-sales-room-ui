@@ -5,12 +5,12 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const copy = value => JSON.parse(JSON.stringify(value));
 const adapterSource = fs.readFileSync(path.join(__dirname, '../../backend/nctSalesIntake.js'), 'utf8')
-  .replace(/^import .+;\r?\n/gm, '').replace('export async function submitNctSalesOrder', 'async function submitNctSalesOrder');
+  .replace(/^import .+;\r?\n/gm, '').replace(/^export (?=async function )/gm, '');
 async function setup(destination='NCT') {
   const { createNctSubmissionDelivery } = await require('./load-nct-delivery.cjs')();
   const { createNctReceiver } = await import('../backend/nctReceiver.js');
   const rows = new Map(), master = new Map(), requests = [];
-  let fault = '', captures = 0, authorized = 0;
+  let fault = '', captures = 0, authorized = 0, beforeConditionalRemove;
   const initial = { orderId: 'ORDER', customerId: 'CUSTOMER', companyName: 'TEST CUSTOMER', currency: 'MYR',
     status: 'CONFIRMED', isComplete: true, confirmedBy: 'BUYER' };
   rows.set('WixBuyerOrders/ORDER', { _id: 'SOURCE-ORDER', title: 'ORDER', payload: JSON.stringify(initial) });
@@ -21,9 +21,11 @@ async function setup(destination='NCT') {
     effectiveRequestedQtyCtn: 250, currency: 'MYR' }) });
   const wixData = {
     query(collection) {
-      const filters = []; return { eq(field, value) { filters.push([field, value]); return this; }, limit() { return this; },
+      const filters = []; return { eq(field, value) { filters.push([field, value]); return this; },
+        hasSome(field, values) { filters.push([field, values]); return this; },
+        limit() { return this; },
         async find() { return { items: [...rows.entries()].filter(([key, row]) => key.startsWith(collection + '/') &&
-          filters.every(([field, value]) => row[field] === value)).map(([, row]) => copy(row)) }; } };
+          filters.every(([field, value]) => Array.isArray(value) ? value.includes(row[field]) : row[field] === value)).map(([, row]) => copy(row)) }; } };
     },
     async insert(collection, row) {
       if ([...rows.entries()].some(([key, current]) => key.startsWith(collection + '/') && current._id === row._id)) throw Error('Duplicate');
@@ -47,8 +49,15 @@ async function setup(destination='NCT') {
     if (fault === 'lostReply') throw Error('Response lost AFTER Master commit');
     return { ok: response.status === 200, json: async () => response.body };
   };
-  const submit = new Function('wixData', 'fetch', 'getSecret', 'createHash', 'createNctSubmissionDelivery',
-    adapterSource + '\nreturn submitNctSalesOrder;')(wixData, fetch,
+  const items = { async bulkRemove(collection, ids, { condition }) {
+    beforeConditionalRemove?.();
+    for (const [key, row] of rows) {
+      if (key.startsWith(collection + '/') && ids.includes(row._id) &&
+          row.payload === condition.payload.$eq) rows.delete(key);
+    }
+  } };
+  const submit = new Function('auth', 'items', 'wixData', 'fetch', 'getSecret', 'createHash', 'createNctSubmissionDelivery',
+    adapterSource + '\nreturn submitNctSalesOrder;')({ elevate: operation => operation }, items, wixData, fetch,
     async name => { assert.equal(name, 'MASTER_INTAKE_SHARED_SECRET'); return fault === 'wrongKey' ? 'WRONG' : 'LOCAL-TEST-ONLY'; }, createHash, createNctSubmissionDelivery);
   const args = { orderId: 'ORDER', destination, staff: { staffId: 'STAFF', staffName: 'ORIGINAL NAME', loginEmail: 'staff@example.test' },
     authorizeCustomer: async id => { assert.equal(id, 'CUSTOMER'); authorized++; },
@@ -58,7 +67,10 @@ async function setup(destination='NCT') {
       if (fault === 'sourceSave') throw Error('Source save failed');
       const record = rows.get(collection + '/' + title); rows.set(collection + '/' + title, { ...record, payload: JSON.stringify(payload) });
     } };
-  return { run: () => submit(args), runDestination: destination => submit({ ...args, destination }), reconcile: () => submit({ ...args, reconcileOnly: true }), fault: value => { fault = value; }, master, rows,
+  return { run: () => submit(args),
+    batch: (batchRequest, reconcileOnly = false) => submit({ ...args, batchRequest, reconcileOnly }),
+    beforeConditionalRemove: callback => { beforeConditionalRemove = callback; },
+    runDestination: destination => submit({ ...args, destination }), reconcile: () => submit({ ...args, reconcileOnly: true }), fault: value => { fault = value; }, master, rows,
     state: () => ({ order: JSON.parse(rows.get('WixBuyerOrders/ORDER').payload), captures, authorized, requests: copy(requests) }) };
 }
 test('actual source adapter and receiver cores preserve 100->250, MYR, original staff and one complete receipt', async () => {
@@ -131,4 +143,51 @@ test('unconfirmed source snapshot cannot be retried to another receiving company
     assert.equal(f.state().requests.length, 1); assert.equal(JSON.stringify([...f.master]), before);
     await f.run(); assert.equal(f.state().requests[1].destination, first); assert.equal(f.state().captures, 1);
   }
+});
+
+test('selected entries cross sites in separate batches with stable reviewed carton prices and one audit per batch', async () => {
+  const f = await setup();
+  const row = f.rows.get('WixBuyerOrderLines/L001'), original = JSON.parse(row.payload);
+  row.payload = JSON.stringify({ ...original, lockedPriceCtn: 234.56 });
+  f.rows.set('WixBuyerOrderLines/L002', { _id: 'SECOND-LINE', title: 'ORDER|L002',
+    payload: JSON.stringify({ ...original, lineId: 'L002', eaPerCtn: 288,
+      lockedPriceCtn: 55.87, salesAgreedCartonPrice: 56.10, effectiveRequestedQtyCtn: 10 }) });
+  const first = { requestId: 'batch-one-00000001', selection: [{ lineId: 'L001', qtyCtn: 250, priceCents: 23456 }] };
+  const second = { requestId: 'batch-two-00000002', selection: [{ lineId: 'L002', qtyCtn: 10, priceCents: 5610 }] };
+  const stale = { ...first, selection: [{ ...first.selection[0], priceCents: 23455 }] };
+  await assert.rejects(f.batch(stale), /selected item changed/);
+  assert.equal(f.state().requests.length, 0);
+  f.fault('lostReply');
+  await assert.rejects(f.batch(first), /receipt is not confirmed/);
+  f.fault('');
+  await assert.rejects(f.batch(second), /different batch is being confirmed/);
+  const receiptOne = await f.batch(first, true);
+  const receiptTwo = await f.batch(second);
+  assert.equal(receiptOne.submissionId, 'NCT-ORDER-1');
+  assert.equal(receiptTwo.submissionId, 'NCT-ORDER-2');
+  assert.deepEqual(await f.batch(first), receiptOne);
+  await assert.rejects(f.run(), /Open the batch review/);
+  const state = f.state();
+  assert.equal(state.requests.length, 3);
+  assert.equal(state.requests[2].lines[0].sourceLineId, 'L002');
+  assert.equal(state.requests[2].lines[0].sellingPricePc * 288, 56.10);
+  assert.equal(state.order.destination, undefined);
+  assert.equal([...f.master.keys()].filter(key => key.startsWith('NCTTasks/')).length, 2);
+  assert.equal([...f.rows.values()].map(row => JSON.parse(row.payload || '{}')).filter(row => row.action === 'ORDER_SUBMITTED').length, 2);
+});
+
+test('a delayed batch acknowledgement cannot clear a newly acquired lock with the same order key', async () => {
+  const f = await setup(), row = f.rows.get('WixBuyerOrderLines/L001');
+  row.payload = JSON.stringify({ ...JSON.parse(row.payload), lockedPriceCtn: 234.56 });
+  const request = { requestId: 'batch-lock-00000001', selection: [{ lineId: 'L001', qtyCtn: 250, priceCents: 23456 }] };
+  const id = 'ORDER-LOCK-ORDER', key = 'WixOrderAudit/' + id;
+  const next = { _id: id, title: id, payload: JSON.stringify({
+    action: 'ORDER_MUTATION_LOCK', orderId: 'ORDER', customerId: 'CUSTOMER', at: '2026-12-08T02:04:05Z'
+  }) };
+  f.beforeConditionalRemove(() => f.rows.set(key, next));
+  const accepted = await f.batch(request);
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(f.rows.get(key), next);
+  assert.deepEqual(await f.batch(request), accepted);
+  assert.deepEqual(f.rows.get(key), next);
 });

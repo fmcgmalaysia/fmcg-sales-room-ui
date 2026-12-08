@@ -1,6 +1,8 @@
+import { receiveMasterSalesOrderReview } from 'backend/sourceSalesOrderReview.js';
 import { handleMasterSupportCustomers } from 'backend/masterSupportCustomers.js';
 import { receiveMasterWebQuotation, receiveMasterWebQuotationRead } from 'backend/masterWebQuotationHttp.js';
 import { response } from 'wix-http-functions';
+import { captureBuyerLoginRegionPilot } from 'backend/buyerLoginRegionPilot.js';
 import { readMasterFxRates } from 'backend/masterFxRead.js';
 import { readMasterCustomerNames } from 'backend/masterCustomerNames.js';
 import { fetch } from 'wix-fetch';
@@ -131,6 +133,11 @@ export async function get_googleStaffAuth(request) {
   }
 }
 
+export async function post_buyerLoginRegionPilot(request) {
+  const status = await captureBuyerLoginRegionPilot(request);
+  return response({ status, headers: { 'Cache-Control': 'no-store' } });
+}
+
 // QUOTATION DESK -> BUYER ROOM RELEASE
 export async function get_buyerSelectionExcel(request) {
   try {
@@ -252,4 +259,8 @@ export async function post_masterWebQuotation(request) {
 
 export async function post_masterWebQuotationRead(request) {
   return response(await receiveMasterWebQuotationRead(request));
+}
+
+export async function post_masterSalesOrderReview(request) {
+  return response(await receiveMasterSalesOrderReview(request));
 }

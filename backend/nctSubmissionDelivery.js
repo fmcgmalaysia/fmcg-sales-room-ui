@@ -1,4 +1,5 @@
 import { buildNctSubmission } from 'backend/nctSubmissionPayload.js';
+import { createHash } from 'crypto';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -13,17 +14,52 @@ function verifiedReceipt(receipt, body) {
   return clone(receipt);
 }
 
+function normalizeBatchRequest(request) {
+  if (!request || !/^[A-Za-z0-9_-]{16,80}$/.test(request.requestId || '') ||
+      !Array.isArray(request.selection) || !request.selection.length || request.selection.length > 1000) {
+    throw new Error('Select the products for this batch.');
+  }
+  const selection = request.selection.map(line => {
+    if (typeof line?.lineId !== 'string' || !line.lineId.trim() || !Number.isSafeInteger(line.qtyCtn) ||
+        line.qtyCtn <= 0 || !Number.isSafeInteger(line.priceCents) || line.priceCents <= 0) {
+      throw new Error('Invalid reviewed order line.');
+    }
+    return { lineId: line.lineId.trim(), qtyCtn: line.qtyCtn, priceCents: line.priceCents };
+  }).sort((a, b) => a.lineId.localeCompare(b.lineId));
+  if (new Set(selection.map(line => line.lineId)).size !== selection.length) throw new Error('Duplicate selected order line.');
+  return { requestId: request.requestId, selection,
+    digest: createHash('sha256').update(JSON.stringify(selection)).digest('hex') };
+}
+function assertBatchRequest(body, request) {
+  if (body.batchRequestId !== request?.requestId || body.batchRequestDigest !== request?.digest) {
+    throw new Error('A different batch is being confirmed. Reopen this order before submitting.');
+  }
+}
+
 /** Backend only. The caller must run existing active staff/customer authorization on EVERY call.
  * The adapter uses the existing ORDER-LOCK key so Buyer additions and Sales edits are blocked
  * while an uncertain delivery is outstanding. It never replaces another workflow's lock.
  */
 export function createNctSubmissionDelivery({ store, loadSnapshot, deliver, lookupReceipt, now = () => new Date() }) {
-  return async function submit({ orderId, staff, authorizeCustomer, destination = 'NCT', reconcileOnly = false }) {
+  return async function submit({ orderId, staff, authorizeCustomer, destination = 'NCT', reconcileOnly = false, batchRequest }) {
     if (!['NCT', 'GHR'].includes(destination)) throw new Error('Invalid receiving company.');
     const initial = await store.readOrder(orderId);
     if (!initial || initial.data.orderId !== orderId || initial.data.receiptOnly) throw new Error('Open the active order, not its addition receipt.');
     await authorizeCustomer(initial.data.customerId);
+    const request = batchRequest === undefined ? null : normalizeBatchRequest(batchRequest);
+    const batches = initial.data.masterBatches || [];
+    if (batches.length && !request) throw new Error('Open the batch review for this order.');
+    if (batches.some(batch => batch.receipt.destination !== destination)) throw new Error('The order already belongs to a different receiving company.');
+    const prior = request && batches.find(batch => batch.requestId === request.requestId);
+    if (prior) {
+      if (prior.digest !== request.digest) throw new Error('This batch request was already used for different lines.');
+      const receipt = verifiedReceipt(prior.receipt, { orderId, destination, submissionId: prior.submissionId, lines: prior.lineIds });
+      const lock = await store.readLock(orderId);
+      if (lock?.preparedBody?.submissionId === receipt.submissionId) await store.releaseOwnLock(orderId, receipt.submissionId);
+      return receipt;
+    }
     if (initial.data.masterReceipt) {
+      if (request) throw new Error('Order has already been transferred.');
       if (initial.data.destination !== destination || initial.data.nctSubmissionBody?.destination !== destination) throw new Error('Stored Master receipt identity conflict.');
       const receipt = verifiedReceipt(initial.data.masterReceipt, initial.data.nctSubmissionBody);
       await store.releaseOwnLock(orderId, receipt.submissionId);
@@ -35,6 +71,7 @@ export function createNctSubmissionDelivery({ store, loadSnapshot, deliver, look
       if (!body) return null;
       if (saved.source !== 'NCT MASTER INTAKE' || saved.orderId !== orderId || saved.customerId !== initial.data.customerId ||
           body.orderId !== orderId || body.customerId !== initial.data.customerId || body.destination !== destination) throw new Error('Prepared submission identity conflict.');
+      assertBatchRequest(body, request);
       const found = await lookupReceipt(clone(body));
       if (found?.ok === false && found.pending === true) return null;
       const receipt = verifiedReceipt(found, body);
@@ -57,9 +94,10 @@ export function createNctSubmissionDelivery({ store, loadSnapshot, deliver, look
       try {
         const current = await store.readOrder(orderId);
         if (!current || current.data.customerId !== initial.data.customerId) throw new Error('Order identity changed.');
-        const snapshot = await loadSnapshot(current.data);
-        body = buildNctSubmission({ ...snapshot, order: current.data, staff,
-          submittedAt: lock.at, submissionId: destination + '-' + orderId, destination });
+        const snapshot = await loadSnapshot(current.data, request);
+        const batch = request ? { ...request, number: (current.data.masterBatches || []).length + 1 } : undefined;
+        body = buildNctSubmission({ ...snapshot, order: current.data, staff, batch,
+          submittedAt: lock.at, submissionId: destination + '-' + orderId + (batch ? '-' + batch.number : ''), destination });
         preparedWriteStarted = true;
         await store.savePrepared(orderId, { ...lock, preparedBody: clone(body) });
         // A confirmed readback is required BEFORE any request can reach Master.
@@ -81,6 +119,7 @@ export function createNctSubmissionDelivery({ store, loadSnapshot, deliver, look
     }
     body = clone(body);
     if (body.orderId !== orderId || body.customerId !== initial.data.customerId || body.destination !== destination) throw new Error('Prepared submission identity conflict. Retry the original receiving company.');
+    assertBatchRequest(body, request);
     let receipt;
     try { receipt = verifiedReceipt(await deliver(body), body); }
     catch (error) {

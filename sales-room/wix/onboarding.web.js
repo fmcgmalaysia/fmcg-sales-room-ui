@@ -6,14 +6,15 @@ import { createHash } from 'crypto';
 import wixData from 'wix-data';
 import { fetch } from 'wix-fetch';
 import wixRealtimeBackend from 'wix-realtime-backend';
-import { submitNctSalesOrder } from 'backend/nctSalesIntake.js';
+import { readAcceptedSalesBatchIndex, readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
 import { requireStaffCustomerAccess, staffMayAccessCustomer, getMasterSalesCreationAssignees, resolveMasterSalesCreationAssignee } from 'backend/masterStaffAccessClient.js';
 import { reserveWebQuotationCustomer, reserveWebQuotationPrimaryUser, reserveLinkedRegistrationPrimary, activateWebQuotationCustomer } from 'backend/webQuotationRegistration.js';
 import { companyUserEmail, findCompanyLogin, linkedAccessId, saveLinkedCompanyUser } from 'backend/buyerCompanyAccess.js';
 import { hasApprovedBuyerMember } from 'backend/buyerMemberProvisioning.js';
 import { isWebQuotationCustomer, isWebQuotationReady } from 'backend/webQuotationCustomer.js';
-import { applyWebQuotations } from 'backend/masterWebQuotationData.js';
+import { applyWebQuotations, readBuyerSignInSample } from 'backend/masterWebQuotationData.js';
+import { readBuyerExcelActivity } from 'backend/buyerExcelActivity.js';
 
 
 const STAFF_COLLECTION = 'StaffMaster';
@@ -180,6 +181,21 @@ export const createSalesRoomCustomer = webMethod(
   }
 );
 
+async function readSalesMemberLogins() {
+  try {
+    let page = await wixData.query('Members/FullData').limit(100).find({ suppressAuth: true });
+    const items = [...page.items];
+    while (page.hasNext()) {
+      page = await page.next();
+      items.push(...page.items);
+    }
+    return { items };
+  } catch (error) {
+    console.warn('Sales Room member sign-ins unavailable', error?.code);
+    return { items: [] };
+  }
+}
+
 async function loadSalesRoomCustomers() {
     const staff = await requireAuthorizedStaffContext();
     let query = wixData.query(CUSTOMER_COLLECTION).limit(1000);
@@ -193,7 +209,7 @@ async function loadSalesRoomCustomers() {
     const [customerResult, userResult, memberResult] = await Promise.all([
       query.find({ suppressAuth: true, consistentRead: true }),
       wixData.query(CUSTOMER_USER_COLLECTION).limit(1000).find({ suppressAuth: true }),
-      wixData.query('Members/FullData').limit(1000).find({ suppressAuth: true }).catch(() => ({ items: [] }))
+      readSalesMemberLogins()
     ]);
     const customerIds = new Set(
       customerResult.items.map((item) => normalize(item.customerId))
@@ -297,12 +313,19 @@ async function readWebQuoteCounters(customers, listRows) {
   const activeRows = activeCustomers.flatMap(customer => webRows.get(customer.customerId));
   const productIds = [...new Set(activeRows.map(row => normalize(row.data.productId)).filter(Boolean))];
   const products = new Map();
-  try {
-    for (let index = 0; index < productIds.length; index += 100) {
-      const batch = productIds.slice(index, index + 100);
-      const page = await wixData.query('FMCGMALAYSIA').hasSome('_id', batch).limit(100).find({ suppressAuth:true, consistentRead:true });
-      for (const item of page.items) products.set(item._id, item);
+  async function readProducts(field, values, accept) {
+    for (let index = 0; index < values.length; index += 100) {
+      const batch = values.slice(index, index + 100);
+      let page = await wixData.query('FMCGMALAYSIA').hasSome(field, batch).limit(100).find({ suppressAuth:true, consistentRead:true });
+      for (const item of page.items) accept(item);
+      while (page.hasNext()) {
+        page = await page.next();
+        for (const item of page.items) accept(item);
+      }
     }
+  }
+  try {
+    await readProducts('_id', productIds, item => products.set(normalize(item._id), item));
   } catch (error) {
     console.warn('Sales Room web quotation counters could not read product packing', error);
     for (const customer of activeCustomers) result.set(customer.customerId, null);
@@ -311,10 +334,38 @@ async function readWebQuoteCounters(customers, listRows) {
   await Promise.all(activeCustomers.map(async (customer) => {
     const rows = webRows.get(customer.customerId);
     try {
-      const selections = rows.map(({ record, data }) => {
+      // Follow Buyer Room: current ID, saved barcode, then the saved selection.
+      const byBarcode = new Map();
+      const unresolved = new Set();
+      for (const { data } of rows) {
         const product = products.get(normalize(data.productId));
-        const barcode = normalize(data.barcode || data.unitBarcode);
-        if (!product || normalize(product.barcode) !== barcode) throw Error('Product packing requires reconciliation.');
+        const barcode = normalize(product?.barcode);
+        if (barcode) byBarcode.set(barcode, product);
+        if (!product) {
+          const storedBarcode = normalize(data.barcode || data.unitBarcode);
+          if (storedBarcode) unresolved.add(storedBarcode);
+        }
+      }
+      const missing = [...unresolved].filter(barcode => !byBarcode.has(barcode));
+      await readProducts('barcode', missing, item => {
+        const barcode = normalize(item.barcode);
+        if (!byBarcode.has(barcode)) byBarcode.set(barcode, item);
+      });
+      const numericFallbacks = missing.filter(barcode => !byBarcode.has(barcode) && /^\d+$/.test(barcode) && Number.isSafeInteger(Number(barcode)));
+      const numericProducts = new Map();
+      const numericBarcodes = [...new Set(numericFallbacks.map(Number))];
+      await readProducts('barcode', numericBarcodes, item => {
+        const barcode = Number(item.barcode);
+        if (!numericProducts.has(barcode)) numericProducts.set(barcode, item);
+      });
+      for (const barcode of numericFallbacks) {
+        const product = numericProducts.get(Number(barcode));
+        if (product) byBarcode.set(barcode, product);
+      }
+      const selections = rows.map(({ record, data }) => {
+        const storedBarcode = normalize(data.barcode || data.unitBarcode);
+        const product = products.get(normalize(data.productId)) || byBarcode.get(storedBarcode) || {};
+        const barcode = storedBarcode || normalize(product.barcode);
         // Match Buyer Room packing when Catalogue still uses the legacy price field.
         const hasCatalogueEa = product.ea != null && String(product.ea).trim() !== '';
         return { ...data, id:record._id, barcode, ea:money(data.ea || product.ea || product.price),
@@ -334,27 +385,55 @@ async function readWebQuoteCounters(customers, listRows) {
   return { counts: result, selections: webRows };
 }
 
+function buyerSelectionDays(customers, listRows, now = Date.now()) {
+  const days = new Map(customers.map(customer => [customer.customerId, new Map()]));
+  const cutoff = now - 30 * 86400000;
+  for (const { data } of listRows) {
+    const customerDays = days.get(data.customerId);
+    const at = Date.parse(data.selectedAt);
+    if (!customerDays || data.selectedByType !== 'CUSTOMER_USER' || !data.selectedById ||
+        !Number.isFinite(at) || at < cutoff || at > now) continue;
+    const day = new Date(at + 8 * 3600000).toISOString().slice(0, 10);
+    const bucket = customerDays.get(day) || { count: 0, latest: 0 };
+    bucket.count += 1;
+    bucket.latest = Math.max(bucket.latest, at);
+    customerDays.set(day, bucket);
+  }
+  return days;
+}
+
 export const getSalesRoomCustomersOperational = webMethod(
   Permissions.SiteMember,
   async () => {
     const base = await loadSalesRoomCustomers();
-    const [listRows, orderRows, lineRows] = await Promise.all([
+    const visibleCustomers = base.customers || [];
+    const visibleIds = visibleCustomers.map(customer => customer.customerId);
+    const [listRows, orderRows, lineRows, buyerSignIn, buyerExcelActivity] = await Promise.all([
       readAllPayloadRows(BUYER_LIST_COLLECTION),
       readAllPayloadRows(BUYER_ORDER_COLLECTION),
-      readAllPayloadRows(BUYER_LINE_COLLECTION)
+      readAllPayloadRows(BUYER_LINE_COLLECTION),
+      readBuyerSignInSample(visibleIds),
+      readBuyerExcelActivity(visibleIds)
     ]);
 
-    const visibleCustomers = base.customers || [];
+    const excelByCustomer = new Map(visibleIds.map(id => [id, []]));
+    for (const { customerId, occurredAt, buyerName } of buyerExcelActivity) {
+      excelByCustomer.get(customerId)?.push({ occurredAt, buyerName });
+    }
+    const selectionDays = buyerSelectionDays(visibleCustomers, listRows);
     const { counts: webCounts, selections } = await readWebQuoteCounters(visibleCustomers, listRows);
     const incomingStatuses = new Set(['CONFIRMED', 'PROCESSING', 'PROFORMA REQUESTED']);
-    const incomingOrders = orderRows.filter((row) => incomingStatuses.has(upper(row.data.status)) && !row.data.receiptOnly);
+    const visibleIdsSet = new Set(visibleIds);
+    const incomingOrders = await remainingSalesReviewRows(orderRows.filter(row =>
+      visibleIdsSet.has(normalize(row.data.customerId)) && incomingStatuses.has(upper(row.data.status)) && !row.data.receiptOnly)
+      .map(row => ({ ...row.data, confirmedAt: row.data.confirmedAt || row.record?._createdDate || '' })), lineRows);
     const incomingByCustomer = new Map();
-    for (const row of incomingOrders) {
-      const customerId = normalize(row.data.customerId);
+    for (const order of incomingOrders) {
+      const customerId = normalize(order.customerId);
       if (!customerId) continue;
       const current = incomingByCustomer.get(customerId) || { count: 0, incomingOrderReceivedAt: '' };
       current.count += 1;
-      const receivedAt = row.data.confirmedAt || row.record?._createdDate || '';
+      const receivedAt = order.confirmedAt || '';
       if (receivedAt && (!current.incomingOrderReceivedAt || new Date(receivedAt).getTime() < new Date(current.incomingOrderReceivedAt).getTime())) {
         current.incomingOrderReceivedAt = receivedAt;
       }
@@ -372,12 +451,15 @@ export const getSalesRoomCustomersOperational = webMethod(
       const incoming = incomingByCustomer.get(customer.customerId) || { count: 0, incomingOrderReceivedAt: '' };
       return {
         ...customer,
+        ...(buyerSignIn?.customerId === customer.customerId ? { buyerSignIn } : {}),
         quotedItemCount: quote?.quoted ?? null,
         awaitingQuoteItemCount: quote?.awaiting ?? null,
         rfqItemCount: quote?.rfq ?? null,
         quoteWorkStatusAvailable: Boolean(quote),
         pendingQuoteCount: quote?.awaiting ?? null,
         selectedItemCount: selections.get(customer.customerId)?.length ?? 0,
+        buyerSelectionDays: Array.from(selectionDays.get(customer.customerId).values()),
+        buyerExcelActivity: excelByCustomer.get(customer.customerId),
         pendingQuoteReceivedAt: quote?.pendingQuoteReceivedAt || '',
         lastQuoteSyncedAt: quote?.lastQuoteSyncedAt || '',
         confirmedOrderCount: incoming.count,
@@ -402,6 +484,33 @@ export const getSalesRoomCustomersOperational = webMethod(
   }
 );
 
+async function remainingSalesReviewRows(orders, entries) {
+  const batches = await readAcceptedSalesBatchIndex(orders);
+  const linesByOrder = new Map();
+  for (const { data: line } of entries) {
+    const key = normalize(line.orderId);
+    if (!key || line.addedToOrderId) continue;
+    if (!linesByOrder.has(key)) linesByOrder.set(key, []);
+    linesByOrder.get(key).push(line);
+  }
+  return orders.flatMap(order => {
+    const lines = (linesByOrder.get(normalize(order.orderId)) || [])
+      .filter(line => normalize(line.customerId) === normalize(order.customerId));
+    const submitted = new Set((batches.get(order.orderId) || []).flatMap(batch => batch.lineIds));
+    if (!submitted.size && !lines.some(line => line.salesCancelledAt)) {
+      return [{ ...order, status: upper(order.status || 'CONFIRMED'),
+        totalCartons: order.effectiveTotalCartons ?? order.totalCartons,
+        estimatedTotal: order.effectiveEstimatedTotal ?? order.estimatedTotal, productCount: lines.length }];
+    }
+    const pending = lines.filter(line => !line.salesCancelledAt && !submitted.has(line.lineId) &&
+      quantity(line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn) > 0);
+    if (!pending.length) return [];
+    return [{ ...order, status: upper(order.status || 'CONFIRMED'), productCount: pending.length,
+      totalCartons: pending.reduce((sum, line) => sum + quantity(line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn), 0),
+      estimatedTotal: money(pending.reduce((sum, line) => sum + money(line.effectiveLineAmount ?? line.lineAmount), 0)) }];
+  });
+}
+
 export const getSalesRoomConfirmedOrders = webMethod(
   Permissions.SiteMember,
   async () => {
@@ -412,16 +521,9 @@ export const getSalesRoomConfirmedOrders = webMethod(
       readPayloadRows(BUYER_LINE_COLLECTION)
     ]);
     const incomingStatuses = new Set(['CONFIRMED', 'PROCESSING', 'PROFORMA REQUESTED']);
-    const rows = orders
-      .map((entry) => entry.data)
-      .filter((order) => customerIds.has(normalize(order.customerId)) && !order.receiptOnly && incomingStatuses.has(upper(order.status)))
-      .map((order) => ({
-        ...order,
-        status: upper(order.status || 'CONFIRMED'),
-        totalCartons: order.effectiveTotalCartons ?? order.totalCartons,
-        estimatedTotal: order.effectiveEstimatedTotal ?? order.estimatedTotal,
-        productCount: lines.filter((line) => normalize(line.data.orderId) === normalize(order.orderId) && !line.data.addedToOrderId).length
-      }))
+    const incoming = orders.map(entry => entry.data).filter(order =>
+      customerIds.has(normalize(order.customerId)) && !order.receiptOnly && incomingStatuses.has(upper(order.status)));
+    const rows = (await remainingSalesReviewRows(incoming, lines))
       .sort((a, b) => String(b.confirmedAt || '').localeCompare(String(a.confirmedAt || '')));
     return Object.freeze({ ok: true, orders: rows });
   }
@@ -458,7 +560,7 @@ export const getSalesRoomOrderDetail = webMethod(
       .map((entry) => entry.data)
       .filter((line) => normalize(line.orderId) === normalize(orderId) && !line.addedToOrderId)
       .sort((a, b) => normalize(a.lineId).localeCompare(normalize(b.lineId)));
-    const [displayOrder] = orderEntry.data.masterReceipt?.submissionId ? await withMasterQuantities(normalize(orderEntry.data.customerId), [{...orderEntry.data, lines}]) : [{...orderEntry.data, lines}];
+    const [displayOrder] = await withMasterQuantities(normalize(orderEntry.data.customerId), [{...orderEntry.data, lines}]);
     const sortRows=lines.map(line=>({record:{_id:line.itemId||line.productId||line.lineId},data:{productId:line.itemId||line.productId,barcode:line.barcode}}));
     const barcodes=[...new Set(lines.map(line=>normalize(line.barcode)).filter(Boolean))],sortProducts=[];
     for(let i=0;i<barcodes.length;i+=100){const batch=barcodes.slice(i,i+100),keys=[...batch,...batch.filter(value=>Number.isFinite(Number(value))).map(Number)];const result=await wixData.query('FMCGMALAYSIA').hasSome('barcode',keys).limit(1000).find({suppressAuth:true,consistentRead:true});sortProducts.push(...result.items);}
@@ -531,6 +633,8 @@ export const saveSalesRoomOrderQty = webMethod(
       const entry = entries.find(item => normalize(item.data.lineId) === normalize(lineId));
       if (!entry) throw new Error('Order line was not found.');
       const line = entry.data;
+      const batches = await readAcceptedSalesBatches(order);
+      if (line.salesCancelledAt || batches.some(batch => batch.lineIds.includes(line.lineId))) throw new Error('This item is already submitted or cancelled.');
       if (line.masterSubmittedAt || line.submittedToMasterAt || line.orderConfirmedAt || ['committedQtyCtn', 'committedQty', 'customerOrderQty', 'masterQtyCtn', 'completedQtyCtn'].some(field => line[field] !== undefined && line[field] !== null && line[field] !== '')) throw new Error('This line is already committed and cannot be changed.');
       const previousQty = quantity(line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn);
       if (nextQty === previousQty) return { ok: true, orderId: normalize(orderId), message: 'Quantity is unchanged.' };
@@ -575,7 +679,8 @@ export const saveSalesRoomOrderPo = webMethod(
         if (normalize(prior.data.orderId) !== normalize(orderId) || prior.data.detail?.customerPoNumber !== value || upper(prior.data.actorStaffId) !== upper(staff.staffId)) throw new Error('Order edit request conflict.');
         return { ok: true, orderId: normalize(orderId), message: 'P.O. number already saved.' };
       }
-      if (order.submittedAt || normalize(order.destination) || !['CONFIRMED', 'PROFORMA REQUESTED'].includes(upper(order.status))) throw new Error('P.O. number is locked after transfer to NCT / GHR.');
+      if (order.submittedAt || normalize(order.destination) || (await readAcceptedSalesBatches(order)).length ||
+          !['CONFIRMED', 'PROFORMA REQUESTED'].includes(upper(order.status))) throw new Error('P.O. number is locked after transfer to NCT / GHR.');
       if (!Number.isSafeInteger(Number(expectedRevision)) || Number(expectedRevision) !== quantity(order.revision)) throw new Error('This order has changed. Refresh it before editing.');
       if (normalize(order.customerPoNumber) === value) return { ok: true, orderId: normalize(orderId), message: 'P.O. number is unchanged.' };
       const at = new Date().toISOString(), next = { ...order, customerPoNumber: value, revision: quantity(order.revision) + 1 };
@@ -616,7 +721,8 @@ export const saveSalesRoomOrderPlanning = webMethod(
         if (receipt?.ok !== true || receipt.orderId !== normalize(orderId) || receipt.customerId !== normalize(order.customerId) || receipt.company !== order.destination || receipt.requestId !== key || receipt.date !== date || !normalize(receipt.revision)) throw new Error('Shipment date receipt is not confirmed. Retry the same save.');
         return {ok:true,orderId:normalize(orderId),message:'Shipment date saved.',shipmentDateRevision:receipt.revision};
       }
-      if (!['CONFIRMED', 'PROFORMA REQUESTED'].includes(upper(order.status))) throw new Error('Order details are locked.');
+      if ((await readAcceptedSalesBatches(order)).length ||
+          !['CONFIRMED', 'PROFORMA REQUESTED'].includes(upper(order.status))) throw new Error('Order details are locked.');
       if (!Number.isSafeInteger(Number(expectedRevision)) || Number(expectedRevision) !== quantity(order.revision)) throw new Error('This order has changed. Refresh it before editing.');
       if (normalize(order.customerPoNumber) === value && normalize(order.estimatedShipmentDate) === date) return { ok: true, orderId: normalize(orderId), message: 'Order details are unchanged.' };
       const at = new Date().toISOString(), actorName = normalize(staff.staffName || staff.title || staff.loginEmail);
@@ -693,6 +799,7 @@ export const createSalesRoomProforma = webMethod(
   async (orderId) => {
     const staff = await requireAuthorizedStaffContext();
     return withSalesOrderMutation(orderId, staff, async (orderEntry) => {
+    if ((await readAcceptedSalesBatches(orderEntry.data)).length) throw new Error('This order has already been partially submitted.');
     const next = { ...orderEntry.data, status: 'PROFORMA REQUESTED', proformaRequestedAt: new Date().toISOString(), proformaRequestedBy: normalizeEmail(staff.loginEmail) };
     await putPayload(BUYER_ORDER_COLLECTION, orderEntry.record.title, next);
     await writeOrderAudit('PROFORMA_REQUESTED', orderId, next.customerId, staff, {});

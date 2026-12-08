@@ -102,6 +102,10 @@ function validRead(input) {
   const { action, customerId, customerIds, selectionId } = input ?? {};
   if (action === 'customers') return customerIds === null ||
     (Array.isArray(customerIds) && customerIds.length <= 1000 && customerIds.every(key));
+  if (action === 'selection-counts') return Array.isArray(customerIds) &&
+    customerIds.length <= 1000 && customerIds.every(key);
+  if (action === 'dashboard-selections') return Array.isArray(customerIds) &&
+    customerIds.length > 0 && customerIds.length <= 8 && customerIds.every(key);
   if (action === 'selection') return key(customerId) && key(selectionId);
   return ['customer', 'selections'].includes(action) && key(customerId);
 }
@@ -122,6 +126,48 @@ export function createMasterQuotationReader({ endpoint, fetch = sendHttps, getSe
     if (!response.ok) throw Error('FMCG quotation data is unavailable.');
     const result = await response.json();
     if (result?.ok !== true) throw Error('FMCG quotation data is unavailable.');
+    return result;
+  };
+}
+
+const SALES_ORDER_REVIEW_PURPOSE = 'master-to-fmcg-sales-order-review-v1';
+const orderKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(value);
+const salesReviewActions = new Set(['read', 'submit', 'reconcile', 'refresh-price', 'remove-item']);
+
+function validSalesReview(input) {
+  if (!salesReviewActions.has(input?.action) || !key(input.customerId) || !orderKey(input.orderId) ||
+      !key(input.staff?.staffId) || typeof input.staff.staffName !== 'string' || !input.staff.staffName ||
+      input.staff.staffName.length > 160 || typeof input.staff.loginEmail !== 'string' ||
+      input.staff.loginEmail.length > 254) return false;
+  if (input.action === 'read') return true;
+  if (input.action === 'submit' || input.action === 'reconcile') {
+    return ['NCT', 'GHR'].includes(input.destination) && !!input.batchRequest;
+  }
+  return orderKey(input.lineId) && orderKey(input.requestId) &&
+    Number.isSafeInteger(input.previousQty) && input.previousQty > 0 &&
+    Number.isSafeInteger(input.previousCents) && input.previousCents > 0 &&
+    (input.action === 'remove-item' || (Number.isSafeInteger(input.priceCents) && input.priceCents > 0));
+}
+
+export function createFmcgSalesOrderReceiver({ getSecret, operate, now = Date.now }) {
+  return receiveSigned({ getSecret, now, purpose: SALES_ORDER_REVIEW_PURPOSE, maxBytes: MAX_READ_BYTES,
+    operate: async input => {
+      if (!validSalesReview(input)) throw Error('Invalid order review request.');
+      return { ok: true, ...await operate(input) };
+    }
+  });
+}
+
+export function createMasterSalesOrderRequester({ endpoint, fetch = sendHttps, getSecret, now = Date.now }) {
+  const url = quotationEndpoint(endpoint, 'masterSalesOrderReview');
+  return async input => {
+    if (!validSalesReview(input)) throw Error('Invalid order review request.');
+    const response = await fetch(url, prepareRequest(await getSecret(), input, now, SALES_ORDER_REVIEW_PURPOSE, MAX_READ_BYTES));
+    if (!response.ok) throw Error('FMCG order review could not be confirmed.');
+    const result = await response.json();
+    if (result?.ok !== true || result.orderId !== input.orderId || result.customerId !== input.customerId) {
+      throw Error('FMCG order review response conflicts.');
+    }
     return result;
   };
 }

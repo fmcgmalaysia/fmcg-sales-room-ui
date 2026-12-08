@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { PURCHASE_COLLECTIONS } from 'backend/purchaseProjection.js';
 import { acceptedSpecialTask } from 'backend/purchaseTaskIdentity.js';
+import { warehouseCbm, warehouseCbmRecordId } from 'backend/warehouseCbm.js';
 const clone = value => JSON.parse(JSON.stringify(value));
 const id = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
 const priceFields = ['lpPc', 'lpCtn', 'disc1', 'disc2', 'disc3'];
@@ -17,7 +18,11 @@ export function createPurchaseCostRetry({ store, captureCosts, now = () => new D
     const task = await store.read(names.tasks, taskId); if (!task || task.title !== taskId) throw Error('Task not found.');
     const order = await store.one(names.orders, { title: task.description, sourceLineId: task.imageAltText });
     if (order?.salesInvoiceNumber) throw Error('Customer invoice has locked this transaction.');
-    const receipt = await store.one(names.activity, { description: task.description, action: 'ORDER_RECEIVED', result: 'ACCEPTED' });
+    const prefix = company + '-' + task.description + '-';
+    const batch = order?.submissionId?.startsWith(prefix) ? Number(order.submissionId.slice(prefix.length)) : 0;
+    const receipt = Number.isSafeInteger(batch) && batch > 0 && order.submissionId === prefix + batch
+      ? await store.read(names.activity, id(order.sourceSiteId, task.description, 'BATCH', batch, 'ACCEPTED'))
+      : await store.one(names.activity, { description: task.description, action: 'ORDER_RECEIVED', result: 'ACCEPTED' });
     let accepted=Boolean(order && receipt?.details?.submissionId===order.submissionId && receipt.details.taskIds?.includes(taskId));
     if(!accepted && task.specialPurchase===true && receipt?.details?.taskIds) {
       const event=await store.one(names.activity,{action:'SPECIAL_PURCHASE_ADDED',imageAltText:taskId,result:'SAVED'});
@@ -58,8 +63,13 @@ export function createPurchaseCostRetry({ store, captureCosts, now = () => new D
       }
       await store.update(names.tasks, updates);
       if (order.cbmCtn == null && typeof cost.cbmPerCtn === 'number' && cost.cbmPerCtn > 0) {
-        const freshOrder = await store.read(names.orders, order._id);
-        if (freshOrder?.cbmCtn == null) { await store.update(names.orders, { ...freshOrder, cbmCtn: cost.cbmPerCtn }); changed.push('cbmCtn'); }
+        const cbmRecord = await store.read(names.activity, warehouseCbmRecordId(company, taskId));
+        const confirmedCbm = cbmRecord && warehouseCbm(company, { id: taskId, orderId: task.description, sourceLineId: task.imageAltText, barcode: order.description, cbmPerCtn: null }, [cbmRecord]);
+        if (confirmedCbm) retained.push('cbmCtn');
+        else {
+          const freshOrder = await store.read(names.orders, order._id);
+          if (freshOrder && !freshOrder.salesInvoiceNumber && freshOrder.cbmCtn == null) { await store.update(names.orders, { ...freshOrder, cbmCtn: cost.cbmPerCtn }); changed.push('cbmCtn'); }
+        }
       }
       const outcome = { ok: true, requestId, company, taskId, costStatus: cost.costStatus, costIssues: [...cost.costIssues],
         capturedAt: cost.capturedAt, changedFields: changed, retainedFields: retained };

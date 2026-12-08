@@ -8,5 +8,5 @@ module.exports = async function loadDelivery() {
   const executable = source.replace(/^import .+;\r?\n/gm, '')
     .replace('export function createNctSubmissionDelivery', 'function createNctSubmissionDelivery');
   return vm.runInNewContext('(function(){' + executable + '\nreturn {createNctSubmissionDelivery};})()',
-    { buildNctSubmission, Date, Map, Set, JSON, Number, Error });
+    { buildNctSubmission, createHash: require('node:crypto').createHash, Date, Map, Set, JSON, Number, Error });
 };

@@ -72,3 +72,20 @@ test('TOP MANAGEMENT can enter Purchase without department tags but still requir
   assert.throws(() => requirePurchaseStaff(member, [{ ...row, description: 'OTHER MEMBER' }]), /not authorized/);
   assert.throws(() => requirePurchaseStaff(member, [{ ...row, staffStatus: 'SUSPENDED' }]), /not authorized/);
 });
+
+test('two accepted batches from one order expose the original tasks and keep a pending batch invisible', async () => {
+  const { projectPurchaseWorkspace } = await modulePromise;
+  const data = fixture();
+  data.orders[0].submissionId = 'NCT-ORDER-1';
+  data.activity[0].details = { submissionId: 'NCT-ORDER-1', batchNumber: 1, taskIds: ['TASK'] };
+  data.orders.push({ ...data.orders[0], sourceLineId: 'LINE-2', submissionId: 'NCT-ORDER-2' });
+  data.tasks.push({ ...data.tasks[0], title: 'TASK-2', imageAltText: 'LINE-2' });
+  const second = { ...data.activity[0], title: 'RECEIPT-2', action: 'INTAKE_PREPARED',
+    details: { submissionId: 'NCT-ORDER-2', batchNumber: 2, taskIds: ['TASK-2'] } };
+  data.activity.unshift(second);
+  assert.deepEqual(Array.from(projectPurchaseWorkspace(data).tasks, row => row.id), ['TASK']);
+  second.action = 'ORDER_RECEIVED';
+  assert.deepEqual(Array.from(projectPurchaseWorkspace(data).tasks, row => row.id).sort(), ['TASK', 'TASK-2']);
+  second.details.taskIds = ['TASK'];
+  assert.throws(() => projectPurchaseWorkspace(data), /Duplicate Master receipt/);
+});

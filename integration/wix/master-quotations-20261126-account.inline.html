@@ -3,13 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="20261128-quotation-dark-header-seam-v1">
+  <meta name="build" content="20261201-quotation-note-publisher-v1">
+  <meta name="quotation-buyer-entry-build" content="20261202-quotation-buyer-entry-v1">
+  <meta name="quotation-draft-recovery-build" content="20261203-quotation-local-draft-recovery-v1">
+  <meta name="quotation-price-save-build" content="20261203-quotation-current-draft-v3">
+  <meta name="quotation-customer-reload-build" content="20261203-quotation-preserve-customer-v1">
+  <meta name="master-sales-dashboard-build" content="20261204-sales-dashboard-v4">
+  <meta name="master-sales-dashboard-continuity-build" content="20261205-sales-dashboard-continuity-v1">
+  <meta name="buyer-sign-in-time-build" content="20261205-buyer-sign-in-time-v1">
+  <meta name="paid-purchase-history-build" content="20261208-finance-paid-cost-history-v1">
+  <meta name="buyer-excel-activity-build" content="20261206-buyer-excel-download-activity-v1">
+  <meta name="master-sales-reports-build" content="20261204-master-sales-reports-v1">
+  <meta name="master-department-logo-build" content="20261204-sales-logo-v1">
+  <style>
+    .quote-buyer-link { display: none; }
+    body.wix-quotation-workroom .quote-customer .currency {
+      background: #fde8e8;
+      color: #ad1228;
+      font-family: "Quotation Table Inter", "Purchase Dashboard Inter", "Segoe UI", Arial, sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+    }
+    @media (min-width: 768px) {
+      body.wix-quotation-workroom .quote-customer { --quote-entry-height: 30px; }
+      body.wix-quotation-workroom .quote-customer:has(.quote-buyer-link) {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) max-content max-content;
+        justify-content: start;
+        align-items: center;
+      }
+      body.wix-quotation-workroom .quote-customer .currency {
+        display: inline-flex;
+        align-items: center;
+        box-sizing: border-box;
+        min-height: var(--quote-entry-height);
+        padding-block: 0;
+      }
+      .quote-buyer-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 9px;
+        min-height: var(--quote-entry-height);
+        border: 1px solid #12883e;
+        border-radius: 5px;
+        background: #12883e;
+        color: #fff;
+        font: var(--quote-summary-type);
+        font-weight: 650;
+        line-height: 1.2;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .quote-buyer-link:hover { background: #0f7134; border-color: #0f7134; }
+      .quote-buyer-link:focus-visible { outline: 2px solid #12883e; outline-offset: 2px; }
+      .quote-buyer-link svg {
+        width: 13px;
+        height: 13px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+    }
+    @media (min-width: 768px) and (max-width: 1023px) {
+      body.wix-quotation-workroom .quote-customer { --quote-entry-height: 36px; }
+    }
+  </style>
   <meta name="quotation-load-build" content="20261128-quotation-first-rows-v1">
   <meta name="quotation-cost-wait-build" content="20261128-quotation-cost-wait-v6">
   <title>Sales Management · Quotations</title>
   <style>@font-face{font-family:'Purchase Dashboard Inter';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf) format('truetype')}
 @font-face{font-family:'Quotation Table Inter';font-style:normal;font-weight:500;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZg.ttf) format('truetype')}
 @font-face{font-family:'Quotation Table Inter';font-style:normal;font-weight:700;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf) format('truetype')}
+@font-face{font-family:'Quotation Table Inter';font-style:normal;font-weight:900;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuBWYMZg.ttf) format('truetype')}
 @font-face{font-family:'Purchase Dashboard Inter';font-style:normal;font-weight:600;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZg.ttf) format('truetype')}
 @font-face{font-family:'Purchase Dashboard Inter';font-style:normal;font-weight:700;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf) format('truetype')}
 @font-face{font-family:'Purchase Dashboard Inter';font-style:normal;font-weight:800;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuDyYMZg.ttf) format('truetype')}
@@ -156,6 +224,16 @@
   font-size: 10px;
 }
 
+.quote-grid .quote-publisher {
+  max-width: 100%;
+  overflow: hidden;
+  color: #647488;
+  font-size: 9px;
+  line-height: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .quote-grid .quote-left {
   text-align: left;
 }
@@ -254,6 +332,12 @@
 
 .quote-grid .quote-edits {
   margin-top: 3px;
+}
+
+.quote-grid [data-price-save-status]:not([hidden]) {
+  display: block;
+  color: #365b82;
+  font-size: 9px;
 }
 
 .quote-grid .update {
@@ -1114,6 +1198,7 @@
     }
 
     @media (min-width: 769px) {
+      .quote-note-editor textarea { height: 42px; }
       .wix-quotation-workroom main:has(.quote-grid) { padding-inline: 12px; }
       .wix-quotation-workroom .quotation-controls .quotation-title-row { padding-inline: 12px; }
       .wix-quotation-workroom .quote-summary { box-shadow: inset 0 -1px 0 #dce6ef; }
@@ -1146,7 +1231,7 @@
           .quote-unit, .calc-target .calc-selling, .calc-target small, [data-carton], .gp-healthy, .gp-risk) {
         font-weight: 500;
       }
-      .wix-quotation-workroom .quote-grid [data-profit] .quote-gp-number { font-weight: 700; }
+      .wix-quotation-workroom .quote-grid [data-profit] .quote-gp-number { font-weight: 900; }
       .wix-quotation-workroom .quote-grid .calc-stack { grid-template-columns: max-content 39px; column-gap: 5px; }
     }
     @media (min-width: 1201px) {
@@ -1251,12 +1336,104 @@
   @media (prefers-reduced-motion: reduce) {
     .quote-cost-wait-progress::before { animation: none; }
   }
+  .quotation-nav { gap: 25px; }
+  .quotation-nav button { background: transparent; color: #506780; border: 0; padding: 0 2px; cursor: pointer; font: inherit; font-size: 12px; border-radius: 0; }
+  .masthead .master-dashboard-home { display: inline-flex; align-items: center; padding: 0; min-height: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+  .masthead .master-dashboard-home:disabled { cursor: default; }
+  .masthead .master-dashboard-home:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .wix-quotation-workroom[data-sales-view="reports"] :is(#content, #notice, .quotation-title-row) { display: none; }
+  #master-sales-reports { padding-top: 10px; }
+  #report-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 20px; }
+  #report-load-status:not(:empty) { padding: 10px 20px; }
+  #open-reports[hidden] { display: none; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] :is(#content, #notice, .customer-control) { display: none; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-nav { background: #f3f6fa; padding-inline: 24px; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-title-row { padding: 10px 24px 6px; gap: 4px; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-heading { font-size: 30px; line-height: 1.2; font-weight: 700; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-controls { grid-template-rows: 1fr; }
+  .wix-quotation-workroom[data-sales-view="dashboard"] main { padding: 0 24px 28px; }
+  #sales-dashboard-asof { flex-basis: 100%; color: #506780; margin: 3px 0 0; font-size: 13px; }
+  #sales-dashboard[hidden] { display: none; }
+  #sales-dashboard { --sales-line: #d9e4ee; --sales-muted: #526b83; --sales-link: #1758aa; font-size: 12px; font-weight: 500; }
+  .sales-dashboard-summary, .sales-dashboard-work { display: grid; gap: 14px; }
+  .sales-dashboard-summary { grid-template-columns: 1.28fr 1fr; margin-bottom: 16px; }
+  .sales-dashboard-summary:empty { display: none; }
+  .sales-dashboard-work { grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); align-items: start; }
+  .sales-dashboard-risk { position: relative; padding: 14px 16px; background: #fff4f2; border: 1px solid #eed2d6; border-radius: 11px; }
+  .sales-dashboard-risk h2 { margin: 0; font-size: 14px; font-weight: 600; color: #792135; }
+  .sales-dashboard-risk .sales-dashboard-mark { position: absolute; top: 14px; right: 16px; color: #a71d32; background: #fbe1e4; }
+  .sales-dashboard-risk strong { display: block; font-size: 32px; line-height: 1.2; color: #a71d32; }
+  .sales-dashboard-risk strong span { font-size: 14px; }
+  .sales-dashboard-risk-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 7px; color: #6f3943; font-size: 12px; }
+  #sales-dashboard .sales-dashboard-review { background: #a71d32; color: white; padding: 7px 11px; font-weight: 600; }
+  #sales-dashboard .sales-dashboard-review:hover { background: #89152a; }
+  #sales-dashboard button { border: 0; background: transparent; color: var(--sales-link); min-height: 32px; font-size: 12px; }
+  .sales-dashboard-pulses { display: grid; gap: 8px; }
+  #sales-dashboard .sales-dashboard-pulse { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 9px; padding: 8px 12px; text-align: left; background: white; color: #142b43; border: 1px solid var(--sales-line); border-radius: 9px; }
+  #sales-dashboard .sales-dashboard-pulse:is(:hover, [aria-pressed="true"]) { background: #f5f9ff; border-color: #aac3df; }
+  .sales-dashboard-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #1758aa; background: #e7f0ff; font-size: 17px; }
+  .sales-dashboard-mark.wait, .sales-dashboard-list .wait { background: #fff4dc; color: #854807; }
+  .sales-dashboard-pulse span span, .sales-dashboard-pulse small { display: block; color: var(--sales-muted); font-weight: 500; }
+  .sales-dashboard-pulse strong { display: block; font-size: 23px; line-height: 1.15; }
+  .sales-dashboard-pulse small { display: inline; font-size: 12px; }
+  .sales-dashboard-queue, .sales-dashboard-activity { background: #fff; border: 1px solid var(--sales-line); border-radius: 10px; overflow: hidden; }
+  .sales-dashboard-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 9px 13px; min-height: 52px; }
+  .sales-dashboard-toolbar h2 { margin: 0 auto 0 0; color: #173651; font-size: 14px; font-weight: 600; }
+  .sales-dashboard-filters { display: flex; flex-wrap: wrap; gap: 3px; }
+  #sales-dashboard .sales-dashboard-filters button { padding: 4px 7px; color: var(--sales-muted); }
+  #sales-dashboard .sales-dashboard-filters button:is(:hover, [aria-pressed="true"]) { color: var(--sales-link); background: #e8f1ff; }
+  .sales-dashboard-refresh:disabled { opacity: .55; cursor: default; }
+  .sales-dashboard-list table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  .sales-dashboard-list th, .sales-dashboard-list td { text-align: left; padding: 9px 12px; border-top: 1px solid #e7edf4; }
+  .sales-dashboard-list th { background: #f2f6fa; color: var(--sales-muted); font-size: 11px; font-weight: 600; }
+  .sales-dashboard-list th:first-child { width: auto; }
+  .sales-dashboard-list th:is(:nth-child(2), :nth-child(3)) { width: 85px; }
+  .sales-dashboard-list th:last-child { width: 135px; }
+  .sales-dashboard-list td { height: 60px; overflow-wrap: anywhere; font-size: 12px; }
+  .sales-dashboard-list tr[hidden] { display: none; }
+  .sales-dashboard-list small { display: block; color: var(--sales-muted); margin-top: 3px; font-size: 11px; }
+  #sales-dashboard .sales-dashboard-list .count { display: inline-block; padding: 4px 7px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  #sales-dashboard .sales-dashboard-list .risk { background: #fbe4e7; color: #a71d32; }
+  #sales-dashboard .sales-dashboard-list .risk:hover { background: #f7ccd3; }
+  #sales-dashboard .sales-queue-open, #sales-dashboard .sales-dashboard-activity button { padding: 3px 0; min-height: 26px; text-align: left; font-weight: 600; }
+  #sales-dashboard :is(.sales-queue-open, .sales-dashboard-activity button, .sales-dashboard-refresh):hover { text-decoration: underline; }
+  .sales-dashboard-activity ol { list-style: none; padding: 0 13px 13px; margin: 0; }
+  .sales-dashboard-activity li { position: relative; padding: 4px 0 12px 17px; color: var(--sales-muted); font-size: 12px; }
+  .sales-dashboard-activity li::before { content: ''; position: absolute; left: 0; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: #8ba7c1; }
+  .sales-dashboard-activity li[data-today]::before { background: #2563eb; }
+  .sales-dashboard-activity li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 18px; bottom: -7px; width: 1px; background: var(--sales-line); }
+  .sales-dashboard-activity :is(time, button, span) { display: block; }
+  #sales-dashboard-sign-in:empty { display: none; }
+  #sales-dashboard-sign-in { border-bottom: 1px solid var(--sales-line); margin-bottom: 8px; }
+  #sales-dashboard-sign-in a { display: block; color: inherit; }
+  #sales-dashboard-status, .sales-dashboard-activity p { color: var(--sales-muted); font-size: 12px; margin: 0; padding: 2px 14px 12px; }
+  #sales-dashboard-status:empty { display: none; }
+  @media(max-width: 700px) {
+    .sales-dashboard-work { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media(max-width: 600px) {
+    .wix-quotation-workroom[data-sales-view="dashboard"] :is(main, .quotation-nav, .quotation-title-row) { padding-inline: 12px; }
+    .wix-quotation-workroom[data-sales-view="dashboard"] .quotation-heading { font-size: 26px; }
+    .sales-dashboard-summary { grid-template-columns: 1fr; gap: 8px; }
+    .sales-dashboard-pulses { grid-template-columns: 1fr 1fr; }
+    #sales-dashboard .sales-dashboard-pulse { grid-template-columns: 1fr; }
+    .sales-dashboard-pulse .sales-dashboard-mark, .sales-dashboard-pulse .sales-dashboard-arrow { display: none; }
+    .sales-dashboard-pulse small { display: block; }
+    .sales-dashboard-list :is(table, tbody) { display: block; }
+    .sales-dashboard-list thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .sales-dashboard-list tr { display: grid; align-items: end; grid-template-columns: auto 1fr auto; gap: 4px 9px; padding: 10px 12px; border-top: 1px solid var(--sales-line); }
+    .sales-dashboard-list td { padding: 1px 0; border: 0; height: auto; }
+    .sales-dashboard-list td:first-child { grid-column: 1 / -1; }
+    .sales-dashboard-list td[data-label]::before { content: attr(data-label); display: block; color: var(--sales-muted); font-size: 11px; }
+  }
+  @media (pointer: coarse) { #sales-dashboard button { min-height: 44px; } }
 </style>
+<meta name="sales-order-batch-review-build" content="20261208-sales-order-batch-review-v1">
 </head>
 <body class="wix-quotation-workroom">
   <div class="quotation-header">
     <header class="masthead" data-master-workroom-header>
-      <strong><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong>
+      <strong><button type="button" class="master-dashboard-home" id="master-dashboard-home" aria-label="Open Sales Dashboard" disabled><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</button></strong>
       <span class="department">Sales Management</span>
       <div class="header-bottom">
         <span id="staff"></span>
@@ -1264,11 +1441,14 @@
     </header>
     <div class="quotation-controls"><div>
       <nav class="quotation-nav" aria-label="Sales Management">
-        <span aria-current="page">Quotations</span>
+        <button type="button" id="open-sales-dashboard" disabled>Dashboard</button>
+        <button type="button" id="open-quotations" aria-current="page">Quotations</button>
+        <button type="button" id="open-reports" hidden>Reports</button>
       </nav>
       <div class="quotation-title-row">
         <h1 class="quotation-heading">Quotations</h1>
         <div class="customer-control"><label for="customer">Customer</label><select id="customer" disabled></select></div>
+        <p id="sales-dashboard-asof" hidden></p>
       </div>
     </div></div>
   </div>
@@ -1278,6 +1458,153 @@
       <button id="notice-dismiss" type="button" aria-label="Dismiss notice">×</button>
     </div>
     <section id="content" aria-label="Quotation workroom"></section>
+    <section id="master-order-review" hidden aria-label="Order Review">
+      <h1>Order Review</h1><header class="customer-card"><h2 id="review-company"></h2><p id="review-order-id"></p></header>
+      <p id="review-guidance">Select the items to submit. Unchecked items stay in this order.</p>
+      <p id="review-message" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="quote-table" aria-label="Order items"><thead><tr><th scope="col">Submit · Status</th><th scope="col">Barcode</th><th scope="col">Product</th><th scope="col">CTN</th><th scope="col" id="review-price-heading">Price / CTN</th><th scope="col">Remove</th></tr></thead><tbody id="review-lines"></tbody></table>
+      </div>
+      <footer class="review-controls">
+        <span id="review-held" aria-live="polite"></span>
+        <div class="review-actions">
+          <label for="review-destination">Company</label>
+          <select id="review-destination"><option value="NCT">NCT</option><option value="GHR">GHR</option></select>
+          <button type="button" id="review-submit" class="primary" disabled>Submit to NCT</button>
+        </div>
+      </footer>
+      <dialog id="review-remove-warning" role="alertdialog" aria-labelledby="review-warning-title" aria-describedby="review-warning-copy">
+        <h2 id="review-warning-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 3v1"/></svg> Warning!</h2>
+        <p id="review-warning-copy">Remove this item from the order?</p>
+        <p id="review-remove-product"></p>
+        <div class="review-actions"><button type="button" id="review-keep" autofocus>Keep Item</button><button type="button" id="review-remove">Remove Item</button></div>
+      </dialog>
+    </section>
+    <section id="sales-dashboard" aria-label="Sales Dashboard" hidden>
+      <div id="sales-dashboard-summary" class="sales-dashboard-summary"></div>
+      <div class="sales-dashboard-work">
+        <section class="sales-dashboard-queue" aria-labelledby="sales-dashboard-queue-heading">
+          <div class="sales-dashboard-toolbar">
+            <h2 id="sales-dashboard-queue-heading">Quotation queue</h2>
+            <div class="sales-dashboard-filters" role="group" aria-label="Filter quotation queue">
+              <button type="button" data-dashboard-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-dashboard-filter="awaiting" aria-pressed="false">Awaiting</button>
+              <button type="button" data-dashboard-filter="today" aria-pressed="false">New today</button>
+            </div>
+            <button type="button" class="sales-dashboard-refresh" id="refresh-sales-dashboard">Refresh</button>
+          </div>
+          <p id="sales-dashboard-status" role="status"></p>
+          <div id="sales-dashboard-list" class="sales-dashboard-list" hidden></div>
+        </section>
+        <aside class="sales-dashboard-activity" aria-labelledby="sales-dashboard-activity-heading" hidden>
+          <div class="sales-dashboard-toolbar"><h2 id="sales-dashboard-activity-heading">Buyer activity</h2></div>
+          <div id="sales-dashboard-sign-in"></div>
+          <div id="sales-dashboard-activity-list"></div>
+        </aside>
+      </div>
+    </section>
+<section id="master-sales-reports" aria-label="Sales Reports" hidden>
+  <div id="report-filters">
+    <label for="report-company">Company</label><select id="report-company"></select>
+    <label for="report-year">Year</label><select id="report-year"></select>
+    <button type="button" id="refresh-reports">Refresh</button>
+  </div>
+  <div id="report-load-status" role="status" aria-live="polite"></div>
+  <div class="report-body" hidden>
+    <div class="report-top">
+      <div><h1>Reports</h1><p><span id="report-scope"></span> · <span id="report-period"></span> · MYR</p></div>
+      <div class="report-tabs" role="group" aria-label="Report view">
+        <button type="button" data-view="monthly" aria-pressed="true">12 months</button>
+        <button type="button" data-view="quarterly" aria-pressed="false">Quarterly</button>
+        <button type="button" data-view="customers" aria-pressed="false">By customer</button>
+      </div>
+    </div>
+    <div class="report-kpis" id="report-kpis"></div>
+    <p id="report-status" role="status" hidden></p>
+    <details class="report-panel" id="report-attribution" hidden>
+      <summary id="report-attribution-label"></summary>
+      <table aria-label="Invoices awaiting sales attribution"><thead><tr><th scope="col">Customer</th><th scope="col">Invoice</th><th scope="col">Order</th><th scope="col">Review reason</th></tr></thead><tbody id="report-attribution-rows"></tbody></table>
+    </details>
+    <div class="report-layout" id="report-layout" data-layout="monthly">
+      <section class="report-panel" id="report-trend">
+        <header><h2 id="report-chart-title">Monthly sales and gross profit</h2><small>MYR · thousands</small></header>
+        <div id="report-chart"></div>
+        <div id="report-chart-selection" class="report-chart-selection" aria-live="polite" hidden></div>
+      </section>
+      <section class="report-panel" id="report-quarters" hidden>
+        <header><h2>Quarter totals</h2><small>MYR</small></header>
+        <table aria-label="Quarter totals"><thead><tr><th scope="col">Quarter</th><th scope="col">Sales</th><th scope="col">Gross profit</th></tr></thead><tbody id="report-quarter-rows"></tbody></table>
+        <button type="button" class="report-link" data-quarter="-1" id="report-all-quarters" hidden>← Full year</button>
+      </section>
+      <section class="report-panel" id="report-customers">
+        <header><h2 id="report-customer-title">Customer performance</h2><small>MYR</small></header>
+        <table aria-label="Customer performance"><thead><tr><th scope="col">Customer</th><th scope="col">Orders</th><th scope="col">Sales</th><th scope="col">Gross profit</th><th scope="col">GP</th></tr></thead><tbody id="report-customer-rows"></tbody></table>
+        <button type="button" class="report-link" data-view="customers" id="report-all-customers">View all customers →</button>
+      </section>
+    </div>
+  </div>
+</section>
+<style>
+  #master-sales-reports { color-scheme: light; background: #f0f4f9; color: #14263d; font: 13px/1.45 'Segoe UI', system-ui, sans-serif; --report-line: #d7e2ee; --report-muted: #4e6681; --report-blue: #205aa8; --report-green: #087b70; }
+  #master-sales-reports * { box-sizing: border-box; }
+  #master-sales-reports [hidden] { display: none !important; }
+  #master-sales-reports button { color: inherit; font: inherit; cursor: pointer; }
+  #master-sales-reports button:focus-visible { outline: 2px solid var(--report-blue); outline-offset: 1px; }
+  #master-sales-reports .report-mast { display: flex; align-items: center; gap: 15px; padding: 12px 20px; background: #12324d; color: #fff; }
+  #master-sales-reports .report-body { padding: 15px 20px 24px; }
+  #master-sales-reports #report-attribution { margin-bottom: 12px; overflow-wrap: anywhere; }
+  #master-sales-reports #report-attribution summary { padding: 9px 12px; cursor: pointer; color: var(--report-blue); }
+  #master-sales-reports .report-top { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  #master-sales-reports h1, #master-sales-reports h2, #master-sales-reports p { margin: 0; }
+  #master-sales-reports h1 { font-size: 32px; line-height: 1.15; letter-spacing: -.03em; }
+  #master-sales-reports .report-top p { margin-top: 6px; color: var(--report-muted); }
+  #master-sales-reports .report-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+  #master-sales-reports .report-tabs button { border: 1px solid var(--report-line); border-radius: 6px; background: white; padding: 6px 12px; color: var(--report-muted); font-weight: 600; }
+  #master-sales-reports .report-tabs button[aria-pressed="true"] { background: #e4eefc; border-color: #ceddf3; color: var(--report-blue); }
+  #master-sales-reports .report-kpis { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-bottom: 12px; }
+  #master-sales-reports :is(.report-kpi,.report-panel) { background: #fff; border: 1px solid var(--report-line); border-radius: 9px; min-width: 0; }
+  #master-sales-reports .report-kpi { padding: 9px 12px; }
+  #master-sales-reports .report-kpi span, #master-sales-reports .report-kpi small { display: block; color: var(--report-muted); font-size: 11px; }
+  #master-sales-reports .report-kpi strong { display: block; font-size: clamp(17px,2.6vw,25px); line-height: 1.35; font-variant-numeric: tabular-nums; }
+  #master-sales-reports .report-kpi small { text-align: right; }
+  #master-sales-reports .report-gp { color: var(--report-green); }
+  #master-sales-reports .report-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0,1fr); gap: 10px; align-items: start; }
+  #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: minmax(0, 1.28fr) minmax(0,.9fr) minmax(0,1.15fr); }
+  #master-sales-reports .report-layout[data-layout="customers"] { grid-template-columns: 1fr; }
+  #master-sales-reports .report-panel > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; min-height: 39px; padding: 9px 12px; }
+  #master-sales-reports .report-panel h2 { font-size: 15px; }
+  #master-sales-reports .report-panel small { color: var(--report-muted); }
+  #master-sales-reports table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #master-sales-reports :is(th,td) { text-align: right; padding: 6px 7px; border-top: 1px solid #e6edf4; }
+  #master-sales-reports :is(th,td):first-child { text-align: left; padding-left: 12px; }
+  #master-sales-reports thead { background: #edf2f8; color: var(--report-muted); }
+  #master-sales-reports th { font-size: 11px; font-weight: 650; }
+  #master-sales-reports td:nth-child(n+2) { white-space: nowrap; }
+  #master-sales-reports tr[aria-selected="true"] { background: #eef5ff; }
+  #master-sales-reports .report-link, #master-sales-reports td button { background: none; border: none; text-align: left; padding: 0; color: var(--report-blue); }
+  #master-sales-reports .report-link { margin: 8px 12px; }
+  #master-sales-reports :is(.report-link,td button):hover { text-decoration: underline; }
+  #master-sales-reports #report-chart { padding: 0 12px 8px; min-width: 0; }
+  #master-sales-reports .report-series { position: relative; margin-top: 5px; }
+  #master-sales-reports .report-series h3 { margin: 0 0 3px; color: var(--report-muted); font-size: 11px; font-weight: 650; }
+  #master-sales-reports .report-plot { display: flex; align-items: stretch; height: 74px; gap: 4px; }
+  #master-sales-reports .report-ticks { display: flex; flex: 0 0 37px; flex-direction: column; justify-content: space-between; text-align: right; color: var(--report-muted); font-size: 10px; line-height: 1; }
+  #master-sales-reports .report-marks { position: relative; display: grid; grid-template-columns: repeat(var(--periods),minmax(0,1fr)); flex: 1; border-block: 1px solid var(--report-line); }
+  #master-sales-reports .report-bar { position: relative; display: flex; justify-content: center; align-items: end; border: 0; background: none; color: inherit; padding: 0; }
+  #master-sales-reports .report-bar span { position: absolute; display: block; background: #81a9df; border-radius: 2px; width: clamp(6px,42%,38px); }
+  #master-sales-reports .report-series.gross .report-bar span { background: #31877d; }
+  #master-sales-reports .report-zero { position: absolute; inset-inline: 0; border-top: 1px solid var(--report-line); pointer-events: none; }
+  #master-sales-reports .report-bar[data-unverified]::before { content: '–'; position: absolute; bottom: 34%; color: var(--report-muted); }
+  #master-sales-reports #report-status { padding: 8px 10px; margin: 0 0 10px; background: #fff2de; border-radius: 6px; color: #704507; }
+  #master-sales-reports .report-bar:hover, #master-sales-reports .report-bar[aria-pressed="true"] { background: #eaf2fc; }
+  #master-sales-reports .report-line-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #master-sales-reports .report-labels { display: grid; grid-template-columns: repeat(var(--periods),minmax(0,1fr)); margin: 4px 0 0 41px; text-align: center; color: var(--report-muted); font-size: 10px; }
+  #master-sales-reports .report-chart-selection { padding: 6px 12px 10px; color: var(--report-muted); font-size: 12px; }
+  @media (max-width: 900px) { #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: minmax(0, 1.2fr) minmax(0,1fr); } #master-sales-reports .report-layout[data-layout="quarterly"] #report-customers { grid-column: 1 / -1; } }
+  @media (max-width: 800px) { #master-sales-reports .report-layout[data-layout="monthly"] { grid-template-columns: 1fr; } }
+  @media (max-width: 650px) { #master-sales-reports .report-layout, #master-sales-reports .report-layout[data-layout="quarterly"] { grid-template-columns: 1fr; } }
+  @media (max-width: 425px) { #master-sales-reports .report-body { padding-inline: 9px; } #master-sales-reports .report-kpi { padding: 6px; } #master-sales-reports .report-kpi strong { font-size: 14px; } #master-sales-reports .report-kpi small { text-align: left; } #master-sales-reports :is(th,td) { padding-inline: 4px; } #master-sales-reports :is(th,td):first-child { padding-left: 6px; } }
+</style>
   </main>
   <dialog class="quote-cost-wait" id="quote-cost-wait" aria-labelledby="quote-cost-wait-status" aria-describedby="quote-cost-wait-copy">
     <div class="quote-cost-wait-content">
@@ -1346,6 +1673,10 @@ const publicationIndicators = new Map();
 const quoteNoteEdits = new Map();
 const pendingNoteSaves = new Map();
 const noteFeedback = new Map();
+const priceEdits = new Set();
+const pricesAwaitingWithdrawal = new Set();
+const priceSaves = new Map();
+const unconfirmedQuotationAction = 'The quotation action could not be confirmed.';
 let publicationRead;
 let current = null;
 let staffId = '';
@@ -1357,6 +1688,7 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, value =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[value]);
 const format = value => value == null ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 6 }).format(value);
 const customerId = () => $('#customer').value;
+const selectedCustomerKey = () => 'master-quotations-v1:selected-customer:' + staffId;
 const key = id => JSON.stringify([staffId, customerId(), id]);
 const entryKey = row => row.selectionEpoch ? JSON.stringify([staffId, customerId(), row.id, row.selectionEpoch]) : key(row.id);
 const requestId = () => crypto.randomUUID();
@@ -1365,7 +1697,7 @@ const formatCents = new Intl.NumberFormat('en-US', { useGrouping: false, maximum
 const roundCents = value => Number(formatCents(value));
 const calculatorPrice = (row, input) => draftPrice(row, input, roundCents);
 const calculatorMatchesPrice = (price, suggestion) => suggestion?.priceEa > 0 && price?.priceEa > 0 &&
-  roundCents(price.priceEa) === suggestion.priceEa;
+  price.priceEa === suggestion.priceEa;
 const desktopGrid = window.matchMedia('(min-width: 601px)');
 const quoteOverscan = 16;
 const quoteScroll = $('main');
@@ -1586,7 +1918,9 @@ function quoteRows() {
 
 function sellingPrice(row) {
   const local = drafts[entryKey(row)];
-  if (!local && row.published?.enabled) return draftPrice(row, { mode: 'EA', value: row.published.priceEa });
+  if (!local && row.published?.enabled) return draftPrice(row, {
+    mode: 'EA', value: row.published.priceEa, priceCtn: row.published.priceCtn
+  });
   return draftPrice(row);
 }
 
@@ -1703,7 +2037,7 @@ window.addEventListener('message', event => {
   clearTimeout(pending.timer);
   if (m.ok === true) pending.resolve(m.result);
   else {
-    if (m.accessDenied === true && (!pending.context || pending.context === customerId())) {
+    if (m.accessDenied === true && pending.action !== 'dashboard-risk' && (!pending.context || pending.context === customerId())) {
       generation++;
       current = null;
       updateCostWait();
@@ -1712,7 +2046,9 @@ window.addEventListener('message', event => {
       content.replaceChildren();
       message(m.error || 'Your staff access could not be confirmed.', true);
     }
-    pending.reject(Error(m.error || 'The quotation action could not be confirmed.'));
+    const error = Error(m.error || unconfirmedQuotationAction);
+    if (m.accessDenied === true) error.accessDenied = true;
+    pending.reject(error);
   }
 });
 
@@ -1736,6 +2072,371 @@ async function loadSelectionCounts() {
     }
   } catch { /* Quotation actions stay available if the directory count cannot be confirmed. */ }
 }
+
+const dashboardDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+const dashboardHeadingDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', weekday: 'long', day: 'numeric', month: 'long'
+});
+const dashboardDay = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'numeric', year: 'numeric'
+});
+const dashboardTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+const dashboardActivityInterval = 60_000;
+const dashboardRiskInterval = 5 * 60_000;
+let dashboardState = null;
+let dashboardScroll = null;
+let dashboardJump = '';
+let dashboardFilter = 'all';
+
+const dashboardVisible = () => document.body.dataset.salesView === 'dashboard' && !document.hidden;
+const dashboardScrollTarget = () => desktopGrid.matches ? quoteScroll : window;
+
+function salesDashboardPosition() {
+  const scroller = dashboardScrollTarget();
+  return { left: scroller === window ? window.scrollX : scroller.scrollLeft,
+    top: scroller === window ? window.scrollY : scroller.scrollTop };
+}
+
+function dashboardSelectionTime(timestamp, asOf) {
+  if (timestamp === null) return '—';
+  const selectedDay = dashboardDay.format(timestamp);
+  if (selectedDay === dashboardDay.format(asOf)) return 'Today ' + dashboardTime.format(timestamp);
+  if (selectedDay === dashboardDay.format(asOf - 86400000)) return 'Yesterday ' + dashboardTime.format(timestamp);
+  return dashboardDate.format(timestamp);
+}
+
+function renderDashboardBuyerSignIn(summaries, permitted, asOf) {
+  const row = summaries.find(item => item.buyerSignIn && permitted.has(item.customerId));
+  if (!row) return '';
+  const { loginAt, timeZone, countryCode } = row.buyerSignIn;
+  const time = Date.parse(loginAt);
+  if (!Number.isFinite(time) || time > asOf || time < asOf - 30 * 86400000) return '';
+  const format = zone => new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: '2-digit',
+    month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(time);
+  let local = '';
+  try {
+    const region = new Intl.DisplayNames(['en'], { type: 'region' }).of(countryCode);
+    local = '<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" title="Estimated region · IP geolocation by DB-IP">' +
+      escapeHtml(format(timeZone) + ' · ' + region) + ' (est.)</a>';
+  } catch { /* Keep the confirmed MYT timestamp. */ }
+  return '<ol><li><strong>Buyer sign-in · ' + escapeHtml(permitted.get(row.customerId)) + '</strong><time datetime="' +
+    new Date(time).toISOString() + '">' + escapeHtml(format('Asia/Kuala_Lumpur') + ' MYT') + local + '</time></li></ol>';
+}
+
+function showSalesView(view) {
+  if (view === 'dashboard' && document.body.dataset.salesView === view) return;
+  if (document.body.dataset.salesView === 'dashboard') dashboardScroll = salesDashboardPosition();
+  const dashboard = view === 'dashboard';
+  document.body.dataset.salesView = view;
+  quoteControls.removeAttribute('data-collapsed');
+  $('#sales-dashboard').hidden = !dashboard;
+  reportRoot.hidden = view !== 'reports';
+  $('#master-order-review').hidden = view !== 'order-review';
+  $('#sales-dashboard-asof').hidden = !dashboard;
+  $('.quotation-heading').textContent = dashboard ? 'Sales Dashboard' : 'Quotations';
+  $('#open-sales-dashboard').removeAttribute('aria-current');
+  $('#open-quotations').removeAttribute('aria-current');
+  reportLink.removeAttribute('aria-current');
+  (view === 'reports' ? reportLink : $(dashboard ? '#open-sales-dashboard' : '#open-quotations')).setAttribute('aria-current', 'page');
+  if (dashboard) dashboardScrollTarget().scrollTo(dashboardScroll?.left || 0, dashboardScroll?.top || 0);
+  else if (view !== 'quotations') dashboardScrollTarget().scrollTo(0, 0);
+}
+
+function filterSalesDashboard(filter) {
+  dashboardFilter = filter;
+  const titles = { all: 'Quotation queue', awaiting: 'Awaiting quote', today: 'New buyer selections', risk: 'High-risk quotes' };
+  $('#sales-dashboard-queue-heading').textContent = titles[filter];
+  document.querySelectorAll('[data-dashboard-filter]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.dashboardFilter === filter));
+  });
+  const list = $('#sales-dashboard-list');
+  if (list.hidden) return;
+  const rows = Array.from(list.querySelectorAll('tbody tr'));
+  for (const row of rows) row.hidden = filter !== 'all' && !row.hasAttribute('data-' + filter);
+  $('#sales-dashboard-status').textContent = rows.some(row => !row.hidden) ? '' : 'No matching quotation tasks.';
+}
+
+function clearSalesDashboard(text) {
+  const status = $('#sales-dashboard-status');
+  $('#sales-dashboard-asof').textContent = 'My customers';
+  status.textContent = text;
+  $('#sales-dashboard-summary').replaceChildren();
+  $('#sales-dashboard-list').hidden = true;
+  $('#sales-dashboard-list').replaceChildren();
+  $('.sales-dashboard-activity').hidden = true;
+  $('#sales-dashboard-sign-in').replaceChildren();
+  $('#sales-dashboard-activity-list').replaceChildren();
+}
+
+function paintSalesDashboard(state) {
+  if (state !== dashboardState || !dashboardVisible() || !state.snapshot) return;
+  const { summaries, asOf } = state.snapshot;
+  const positions = salesDashboardPosition();
+  const checkedTimes = [];
+  const rows = summaries.map(row => {
+    const risk = state.risks.get(row.customerId);
+    if (!row.riskPending || !risk || risk.count !== row.riskPending) return { ...row, risk: 0, unverifiedRisk: 0 };
+    if (risk.checkedAt) checkedTimes.push(risk.checkedAt);
+    return { ...row, risk: risk.risk, unverifiedRisk: risk.unverifiedRisk, riskPending: 0 };
+  });
+  renderSalesDashboard(rows, asOf, state.permitted, checkedTimes.length ? Math.min(...checkedTimes) : 0);
+  if (state.activityError) $('#sales-dashboard-asof').append(' · Update unavailable');
+  dashboardScrollTarget().scrollTo(positions.left, positions.top);
+  state.needsPaint = false;
+}
+
+function denySalesDashboard(state) {
+  if (state !== dashboardState) return;
+  dashboardState = null;
+  $('#refresh-sales-dashboard').disabled = false;
+  clearSalesDashboard('Dashboard access could not be confirmed.');
+}
+
+function checkSalesDashboardRisk(state) {
+  if (state !== dashboardState || !dashboardVisible() || state.riskRunning || !state.snapshot) return;
+  const pending = state.snapshot.summaries.filter(row => {
+    const previous = state.risks.get(row.customerId);
+    return row.riskPending > 0 && (!previous || previous.count !== row.riskPending || Date.now() >= previous.nextCheck);
+  }).sort((a, b) => b.awaiting - a.awaiting);
+  if (!pending.length) return;
+  state.riskRunning = true;
+  const readNextRisk = async () => {
+    while (state === dashboardState && dashboardVisible() && pending.length) {
+      const row = pending.shift();
+      const id = row.customerId;
+      const version = state.riskVersions.get(id);
+      let result;
+      try {
+        const risk = await api('dashboard-risk', undefined, id);
+        if ((risk?.staffId && risk.staffId !== state.staffId) || (risk?.customerId && risk.customerId !== id)) {
+          denySalesDashboard(state);
+          return;
+        }
+        if (risk?.staffId !== state.staffId || risk.customerId !== id ||
+            !['risk', 'unverifiedRisk'].every(key => Number.isSafeInteger(risk[key]) && risk[key] >= 0)) {
+          throw Error('Quotation risk could not be confirmed.');
+        }
+        result = { risk: risk.risk, unverifiedRisk: risk.unverifiedRisk,
+          checkedAt: Date.now(), nextCheck: Date.now() + dashboardRiskInterval };
+      } catch (error) {
+        if (error.accessDenied) { denySalesDashboard(state); return; }
+        const previous = state.risks.get(id);
+        result = previous?.count === row.riskPending
+          ? { ...previous, nextCheck: Date.now() + dashboardActivityInterval }
+          : { risk: 0, unverifiedRisk: row.riskPending, checkedAt: 0,
+              nextCheck: Date.now() + dashboardActivityInterval };
+      }
+      if (state !== dashboardState || state.riskVersions.get(id) !== version) continue;
+      state.risks.set(id, { ...result, count: row.riskPending });
+      state.needsPaint = true;
+      paintSalesDashboard(state);
+    }
+  };
+  void Promise.all([readNextRisk(), readNextRisk()]).finally(() => { state.riskRunning = false; });
+}
+
+function invalidateSalesDashboard(customer) {
+  if (!dashboardState) return;
+  dashboardState.nextActivity = 0;
+  const previous = dashboardState.risks.get(customer);
+  if (previous) previous.nextCheck = 0;
+  const versions = dashboardState.riskVersions;
+  versions.set(customer, (versions.get(customer) || 0) + 1);
+}
+
+async function loadSalesDashboard(force = false) {
+  if (!staffId || !dashboardVisible()) return;
+  const permitted = new Map(Array.from($('#customer').options, option => [option.value, option.dataset.name]));
+  const scope = JSON.stringify([staffId, [...permitted.keys()].sort()]);
+  if (dashboardState?.scope !== scope) {
+    dashboardState = { scope, staffId, permitted, snapshot: null, nextActivity: 0, risks: new Map(),
+      riskVersions: new Map(), activityLoading: false, activityError: false, riskRunning: false, needsPaint: false };
+    clearSalesDashboard('Loading quotation activity…');
+  }
+  const state = dashboardState;
+  if (state.needsPaint) paintSalesDashboard(state);
+  if (state.activityLoading) return;
+  if (!force && Date.now() < state.nextActivity) {
+    checkSalesDashboardRisk(state);
+    return;
+  }
+  const refresh = $('#refresh-sales-dashboard');
+  state.activityLoading = true;
+  state.nextActivity = Date.now() + dashboardActivityInterval;
+  refresh.disabled = true;
+  if (!state.snapshot) $('#sales-dashboard-status').textContent = 'Loading quotation activity…';
+  try {
+    const result = await api('dashboard', undefined, '');
+    if (state !== dashboardState) return;
+    if (result?.staffId !== state.staffId) { denySalesDashboard(state); return; }
+    if (!Array.isArray(result.summaries) ||
+        !Number.isFinite(result.asOf) || !Number.isFinite(new Date(result.asOf).getTime())) {
+      throw Error('Dashboard data could not be confirmed.');
+    }
+    const counts = ['awaiting', 'riskPending', 'newToday'];
+    if (result.summaries.some(row => !permitted.has(row.customerId) ||
+      counts.some(key => !Number.isSafeInteger(row[key]) || row[key] < 0) ||
+      (row.latestSelectionAt !== null && !Number.isFinite(new Date(row.latestSelectionAt).getTime())))) {
+      throw Error('Dashboard data could not be confirmed.');
+    }
+    for (const row of result.summaries) if (!row.riskPending) state.risks.delete(row.customerId);
+    state.snapshot = { summaries: result.summaries, asOf: result.asOf };
+    state.activityError = false;
+    state.needsPaint = true;
+    paintSalesDashboard(state);
+    checkSalesDashboardRisk(state);
+  } catch (error) {
+    if (state !== dashboardState) return;
+    if (error.accessDenied) { denySalesDashboard(state); return; }
+    state.activityError = true;
+    if (state.snapshot) {
+      state.needsPaint = true;
+      paintSalesDashboard(state);
+    } else $('#sales-dashboard-status').textContent = 'Dashboard could not be loaded. Use Refresh to retry.';
+  } finally {
+    state.activityLoading = false;
+    if (state === dashboardState) refresh.disabled = false;
+  }
+}
+
+function renderSalesDashboard(summaries, asOf, permitted, riskCheckedAt) {
+    const focused = document.activeElement?.closest('#sales-dashboard button');
+    const focusLabel = focused?.getAttribute('aria-label');
+    const focusCustomer = focused?.dataset.dashboardCustomer;
+    const focusFilter = focused?.dataset.dashboardFilter;
+    const focusRisk = focused?.dataset.dashboardTarget;
+    $('#sales-dashboard-asof').textContent = 'Updated ' + dashboardHeadingDate.format(asOf) + ' · ' + dashboardTime.format(asOf) + ' MYT';
+    const activity = summaries.flatMap(row => {
+      const entries = [];
+      if (row.latestSelectionAt !== null) {
+        const detail = row.newToday ? `${row.newToday} new ${row.newToday === 1 ? 'selection' : 'selections'} today` :
+          row.awaiting ? `${row.awaiting} ${row.awaiting === 1 ? 'selection' : 'selections'} awaiting quote` : '';
+        entries.push({ customerId: row.customerId, at: row.latestSelectionAt, today: row.newToday > 0, detail });
+      }
+      const excel = row.latestExcelDownload;
+      if (Number.isFinite(excel?.occurredAt) && Number.isFinite(new Date(excel.occurredAt).getTime())) {
+        entries.push({ customerId: row.customerId, at: excel.occurredAt, excel: true, detail: 'Excel download requested' +
+          (excel.buyerName ? ' · ' + excel.buyerName : '') });
+      }
+      return entries;
+    }).sort((a, b) => b.at - a.at).slice(0, 5);
+    const counts = ['awaiting', 'risk', 'riskPending', 'unverifiedRisk', 'newToday'];
+    const rows = summaries.filter(row => counts.some(key => row[key] > 0)).sort((a, b) =>
+      (b.newToday > 0) - (a.newToday > 0) ||
+      (b.latestSelectionAt ?? 0) - (a.latestSelectionAt ?? 0) || b.awaiting - a.awaiting ||
+      permitted.get(a.customerId).localeCompare(permitted.get(b.customerId)));
+    const total = key => rows.reduce((sum, row) => sum + row[key], 0);
+    const checked = total('risk'), unchecked = total('unverifiedRisk'), checking = total('riskPending');
+    const awaitingCustomers = rows.filter(row => row.awaiting > 0).length;
+    const riskCustomers = rows.filter(row => row.risk > 0);
+    const riskDetail = riskCustomers.length === 1 ? escapeHtml(permitted.get(riskCustomers[0].customerId)) :
+      riskCustomers.length ? `${riskCustomers.length} customers` : checking ? 'Checking risk' :
+        unchecked ? 'Risk check incomplete' : 'No confirmed exceptions';
+    const riskAction = riskCustomers.length === 1
+      ? `data-dashboard-customer="${escapeHtml(riskCustomers[0].customerId)}" data-dashboard-target="risk"`
+      : 'data-dashboard-filter="risk" aria-pressed="false"';
+    const pulse = (filter, title, count, detail, icon, tone) => `<button type="button" class="sales-dashboard-pulse" data-dashboard-filter="${filter}" aria-pressed="false">
+      <span class="sales-dashboard-mark ${tone}" aria-hidden="true">${icon}</span><span><span>${title}</span><strong>${count} <small>${detail}</small></strong></span><span class="sales-dashboard-arrow" aria-hidden="true">→</span></button>`;
+    $('#sales-dashboard-summary').innerHTML = `<section class="sales-dashboard-risk" aria-label="High-risk quotes">
+      <span class="sales-dashboard-mark" aria-hidden="true">!</span><h2>High-risk quotes</h2>
+      <strong>${checked || (!unchecked && !checking) ? `${checked} <span>${checked === 1 ? 'quote' : 'quotes'}</span>` : '—'}</strong>
+      <div class="sales-dashboard-risk-footer"><span>${riskDetail}${checking ? ` · ${checking} remaining` : ''}${unchecked ? ` · ${unchecked} unverified` : ''}${riskCheckedAt ? ' · Checked ' + dashboardSelectionTime(riskCheckedAt, Date.now()) + ' MYT' : ''}</span>
+      ${checked ? `<button type="button" class="sales-dashboard-review" ${riskAction}>Review quotes <span aria-hidden="true">↗</span></button>` : ''}</div></section>
+      <div class="sales-dashboard-pulses">
+        ${pulse('awaiting', 'Awaiting quote', total('awaiting'), 'SKUs across ' + awaitingCustomers + (awaitingCustomers === 1 ? ' customer' : ' customers'), '◷', 'wait')}
+        ${pulse('today', 'New buyer selections', total('newToday'), 'SKUs today', '+', '')}</div>`;
+    $('#sales-dashboard-sign-in').innerHTML = renderDashboardBuyerSignIn(summaries, permitted, asOf);
+    $('#sales-dashboard-activity-list').innerHTML = activity.length ? '<ol>' + activity.map(row => {
+      return `<li ${row.today ? 'data-today' : ''}><time datetime="${new Date(row.at).toISOString()}">${escapeHtml(dashboardSelectionTime(row.at, asOf))}${row.excel ? ' MYT' : ''}</time>
+        <button type="button" data-dashboard-customer="${escapeHtml(row.customerId)}">${escapeHtml(permitted.get(row.customerId))} ↗</button>${row.detail ? `<span>${escapeHtml(row.detail)}</span>` : ''}</li>`;
+    }).join('') + '</ol>' : '<p>No recent buyer activity.</p>';
+    $('.sales-dashboard-activity').hidden = false;
+    $('#sales-dashboard-status').textContent = rows.length ? '' : 'No quotation tasks for your customers.';
+    $('#sales-dashboard-list').innerHTML =
+      '<table aria-label="Sales quotation queue"><thead><tr><th scope="col">Customer</th><th scope="col">Awaiting</th><th scope="col">High risk</th><th scope="col">Action</th></tr></thead><tbody>' +
+      rows.map(row => {
+        const id = escapeHtml(row.customerId);
+        const name = escapeHtml(permitted.get(row.customerId));
+        const jump = row.awaiting ? 'awaiting' : row.risk ? 'risk' : '';
+        return `<tr ${row.awaiting ? 'data-awaiting' : ''} ${row.newToday ? 'data-today' : ''} ${row.risk ? 'data-risk' : ''}>
+          <td><strong>${name}</strong><small>Latest selection · ${escapeHtml(dashboardSelectionTime(row.latestSelectionAt, asOf))}</small></td>
+          <td data-label="Awaiting">${row.awaiting ? `<span class="count wait">${row.awaiting}</span>` : '—'}</td>
+          <td data-label="High risk">${row.risk ? `<button type="button" class="count risk" data-dashboard-customer="${id}" data-dashboard-target="risk" aria-label="Review ${row.risk} high-risk quotes for ${name}">${row.risk} ↗</button>` : '—'}${row.riskPending ? '<small>Checking…</small>' : ''}${row.unverifiedRisk ? '<small>' + row.unverifiedRisk + ' unverified</small>' : ''}</td>
+          <td><button type="button" class="sales-queue-open" data-dashboard-customer="${id}" data-dashboard-jump="${jump}" aria-label="Open Quotation for ${name}">Open Quotation <span aria-hidden="true">→</span></button></td></tr>`;
+      }).join('') + '</tbody></table>';
+    $('#sales-dashboard-list').hidden = !rows.length;
+    filterSalesDashboard(dashboardFilter);
+    if (focused && !focused.isConnected) {
+      const replacement = Array.from($('#sales-dashboard').querySelectorAll('button')).find(button =>
+        (focusLabel && button.getAttribute('aria-label') === focusLabel) ||
+        (focusCustomer && button.dataset.dashboardCustomer === focusCustomer && button.dataset.dashboardTarget === focusRisk &&
+          button.closest('table, aside, section')?.className === focused.closest('table, aside, section')?.className) ||
+        (focusFilter && button.dataset.dashboardFilter === focusFilter));
+      replacement?.focus({ preventScroll: true });
+    }
+}
+
+$('#open-sales-dashboard').onclick = () => {
+  showSalesView('dashboard');
+  void loadSalesDashboard();
+};
+$('#master-dashboard-home').onclick = () => {
+  if (document.body.dataset.salesView !== 'dashboard') $('#open-sales-dashboard').click();
+};
+$('#open-quotations').onclick = () => showSalesView('quotations');
+$('#refresh-sales-dashboard').onclick = () => { void loadSalesDashboard(true); };
+setInterval(() => { void loadSalesDashboard(); }, dashboardActivityInterval);
+document.addEventListener('visibilitychange', () => { if (dashboardVisible()) void loadSalesDashboard(); });
+$('#sales-dashboard').onclick = event => {
+  const filter = event.target.closest('[data-dashboard-filter]')?.dataset.dashboardFilter;
+  if (filter) { filterSalesDashboard(filter); return; }
+  const button = event.target.closest('[data-dashboard-customer]');
+  const id = button?.dataset.dashboardCustomer;
+  if (!id || !Array.from($('#customer').options).some(option => option.value === id)) return;
+  dashboardJump = button.dataset.dashboardTarget || button.dataset.dashboardJump || '';
+  showSalesView('quotations');
+  $('#customer').value = id;
+  $('#customer').dispatchEvent(new Event('change', { bubbles: true }));
+};
+
+function showPaidQuoteHistory(row) {
+  const panel = document.createElement('dialog');
+  panel.setAttribute('aria-labelledby','paid-quote-title');
+  panel.style.cssText = 'max-width:min(90vw,460px);border:1px solid #adbfce;border-radius:8px;color:inherit;padding:20px';
+  const heading = document.createElement('h2');
+  heading.id = 'paid-quote-title';
+  heading.textContent = 'Paid purchase history';
+  const product = document.createElement('p');
+  product.textContent = row.name + ' · ' + row.packing;
+  const list = document.createElement('ul');
+  for (const entry of row.lastPurchase?.history ?? []) {
+    const item = document.createElement('li');
+    item.textContent = 'MYR ' + fixed(entry.netCostMyrCtn) + ' / CTN · ' + quoteDate(entry.purchasedAt) + ' · ' + entry.company;
+    list.append(item);
+  }
+  const empty = document.createElement('p');
+  empty.textContent = 'No paid purchase history could be confirmed for the last 12 months.';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'update';
+  close.textContent = 'Close';
+  close.onclick = () => panel.close();
+  panel.onclose = () => panel.remove();
+  panel.append(heading, product, list.childElementCount ? list : empty, close);
+  document.body.append(panel);
+  panel.showModal();
+}
+
+content.addEventListener('click', event => {
+  const button = event.target.closest('[data-paid-quote-history]');
+  if (!button) return;
+  const row = current?.rows.find(item => item.id === button.closest('tr')?.dataset.row);
+  if (row) showPaidQuoteHistory(row);
+});
 
 const purchaseHistoryKey = row => row.barcode + '|' + row.ea;
 
@@ -1769,6 +2470,13 @@ async function refresh({ deferCosts = false, opening = false } = {}) {
   if (!opening) updateCostWait();
   const token = ++generation;
   const context = customerId();
+  const target = dashboardJump;
+  dashboardJump = '';
+  const reveal = () => {
+    if (!target || token !== generation || document.body.dataset.salesView !== 'quotations') return;
+    const button = content.querySelector('[data-quote-jump="' + target + '"]');
+    if (button && !button.disabled) jumpToNextQuote(button);
+  };
   const scrollPosition = quoteWindow && current?.customer?.customerId === context
     ? { left: quoteWindow.scroller.scrollLeft, top: quoteWindow.scroller.scrollTop } : null;
   current = null;
@@ -1797,8 +2505,11 @@ async function refresh({ deferCosts = false, opening = false } = {}) {
     renderQuotes(scrollPosition);
     costButtonState();
     void loadPurchaseHistory(context, token);
-    if (result.costsDeferred) void finishInitialCosts(costs, result, context, token);
-    else if (costAttempts.has(context)) void confirmCostRead(context);
+    if (result.costsDeferred) void finishInitialCosts(costs, result, context, token).then(reveal);
+    else {
+      reveal();
+      if (costAttempts.has(context)) void confirmCostRead(context);
+    }
   } catch (error) {
     if (token === generation) {
       updateCostWait();
@@ -1837,7 +2548,13 @@ async function initialize() {
       throw Error('Staff access could not be confirmed.');
     }
     staffId = result.staffId;
-    drafts = readStorage('drafts:' + staffId, {});
+    const rememberedDrafts = readStorage('drafts:' + staffId, {});
+    drafts = Object.fromEntries(Object.entries(rememberedDrafts).filter(([, draft]) =>
+      Number.isFinite(draft?.value) && (draft.mode === 'GP' ? draft.value < 100 : draft.value > 0)));
+    const saves = readStorage('current-price-saves:' + staffId, []);
+    if (Array.isArray(saves)) for (const entry of saves) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.context) priceSaves.set(...entry);
+    }
     const remembered = readStorage('publishes:' + staffId, []);
     if (Array.isArray(remembered)) {
       for (const entry of remembered) if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1]?.requestId) publicationAttempts.set(...entry);
@@ -1857,8 +2574,17 @@ async function initialize() {
       option.dataset.name = item.name;
       return option;
     }));
-    if (result.customers.length) $('#customer').value = result.customers[0].customerId;
+    if (result.customers.length) {
+      let rememberedCustomerId;
+      try { rememberedCustomerId = sessionStorage.getItem(selectedCustomerKey()); }
+      catch { /* Restore the default customer when tab storage is unavailable. */ }
+      $('#customer').value = result.customers.some(row => row.customerId === rememberedCustomerId)
+        ? rememberedCustomerId : result.customers[0].customerId;
+    }
     $('#customer').disabled = !result.customers.length;
+    $('#open-sales-dashboard').disabled = false;
+    $('#master-dashboard-home').disabled = false;
+    void initReportEntry();
     message(result.customers.length ? '' : 'No quotation customers are assigned to your account.');
     if (result.customers.length) {
       await refresh({ deferCosts: true, opening: true });
@@ -1871,6 +2597,8 @@ async function initialize() {
 }
 
 $('#customer').onchange = () => {
+  try { sessionStorage.setItem(selectedCustomerKey(), customerId()); }
+  catch { /* Switching customers remains usable without tab storage. */ }
   clearQuoteJump();
   quoteJumpCursors.clear();
   unlockedEas.clear();
@@ -1893,7 +2621,7 @@ function hideChangedQuote(tr) {
 
 content.addEventListener('change', event => {
   const price = event.target.closest('[data-mode=EA]');
-  if (price) hideChangedQuote(price.closest('[data-row]'));
+  if (price) commitStaffPrice(price.closest('[data-row]'));
 });
 
 content.addEventListener('compositionend', event => {
@@ -1901,8 +2629,23 @@ content.addEventListener('compositionend', event => {
 });
 
 const quotationEditFields = '[data-mode=EA], [data-calc=GP]';
+function showUnitPrice(field, editing = false) {
+  if (field.dataset.mode !== 'EA' || !field.value) return;
+  const row = current?.rows.find(item => item.id === field.closest('[data-row]').dataset.row);
+  const price = row && sellingPrice(row);
+  if (price) field.value = editing ? String(price.priceEa) : fixed(price.priceEa);
+}
+
 content.addEventListener('focusin', event => {
-  if (event.target.matches(quotationEditFields) && !event.target.readOnly) event.target.dataset.replaceOnInput = '';
+  const field = event.target;
+  if (!field.matches(quotationEditFields) || field.readOnly) return;
+  field.dataset.replaceOnInput = '';
+  showUnitPrice(field, true);
+});
+
+content.addEventListener('focusout', event => {
+  showUnitPrice(event.target);
+  if (event.target.dataset.mode === 'EA' && !event.target.readOnly) commitStaffPrice(event.target.closest('[data-row]'));
 });
 
 for (const type of ['focusout', 'input']) {
@@ -1918,6 +2661,23 @@ content.addEventListener('beforeinput', event => {
 content.addEventListener('keydown', event => {
   const note = event.target.closest('textarea[data-quote-note]');
   if (note) {
+    if (['ArrowUp', 'ArrowDown'].includes(event.key) && !event.isComposing &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !note.readOnly) {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const { rows, body } = quoteWindow;
+      const from = rows.findIndex(row => row.id === note.closest('[data-row]').dataset.row);
+      for (let i = from + step; from >= 0 && i >= 0 && i < rows.length; i += step) {
+        const row = rows[i];
+        if (row.pending || publishingRows.has(row.id)) continue;
+        const selector = 'tr[data-row="' + CSS.escape(row.id) + '"] textarea[data-quote-note]:not([readonly])';
+        const next = body.querySelector(selector);
+        if (next) next.focus();
+        else revealQuoteRow(i, tr => tr.querySelector(selector)?.focus(), () => body.contains(document.activeElement));
+        break;
+      }
+      return;
+    }
     if (event.key === 'Enter' && event.altKey && !event.isComposing && !note.readOnly) {
       event.preventDefault();
       if (note.value.length - (note.selectionEnd - note.selectionStart) < note.maxLength) {
@@ -1932,11 +2692,11 @@ content.addEventListener('keydown', event => {
   const tr = field.closest('[data-row]');
   const movesRow = ['ArrowUp', 'ArrowDown'].includes(event.key);
   if (field.dataset.mode === 'EA' && !field.readOnly && field.value && (event.key === 'Enter' || movesRow)) {
-    field.value = fixed(roundCents(Number(field.value)));
+    showUnitPrice(field);
   }
   if (event.key === 'Enter' && field.dataset.mode === 'EA') {
     event.preventDefault();
-    if (!field.readOnly) hideChangedQuote(tr);
+    if (!field.readOnly) commitStaffPrice(tr);
     return;
   }
   if (event.key === 'Enter' && field.dataset.calc) {
@@ -1955,6 +2715,7 @@ content.addEventListener('keydown', event => {
 content.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!current?.canEdit || !button || button.disabled || busy) return;
+  if (button.id === 'quote-recover-drafts') { await recoverLocalPrices(); return; }
   const row = current.rows.find(item => item.id === button.closest('[data-row]')?.dataset.row);
   const action = button.dataset.action;
   if (action === 'unlock-ea' && row?.published?.enabled && eaLocked(row)) {
@@ -1974,13 +2735,29 @@ content.addEventListener('click', async event => {
     if (price) {
       const tr = button.closest('[data-row]');
       editPrice(row, tr, { mode: 'EA', value: price.priceEa }, true);
-      hideChangedQuote(tr);
+      commitStaffPrice(tr);
     }
     return;
   }
-  if (action === 'save-note' && row) { void saveQuoteNote(row); return; }
+  if (action === 'save-note' && row) {
+    if (desktopGrid.matches) button.closest('td').querySelector('[data-quote-note]').focus({ preventScroll: true });
+    void saveQuoteNote(row);
+    return;
+  }
   if (!row && button.id !== 'catch-cost') return;
+  if (action === 'retry-price') {
+    const state = priceSaves.get(entryKey(row));
+    if (state?.error && !row.pending && !row.published?.enabled && !publishingRows.has(row.id)) void runStaffPriceSave(row, state);
+    return;
+  }
   if (['publish', 'toggle', 'resume'].includes(action)) {
+    if (action === 'publish' || action === 'toggle' && !row.published?.enabled) {
+      const workspace = current;
+      const draftSave = priceSaves.get(entryKey(row));
+      if (draftSave?.task) await draftSave.task;
+      if (current !== workspace) return;
+      if (draftSave?.error) { message(draftSave.error, true); return; }
+    }
     if (current.canPublish !== false && !publishingRows.has(row.id)) await publishQuoteRow(row, action);
     return;
   }
@@ -2189,6 +2966,8 @@ async function publishQuoteRow(row, action) {
   const workspace = current;
   const context = customerId();
   const rowKey = key(row.id);
+  const draftKey = entryKey(row);
+  let withdrawn = false;
   let packet = currentPublicationAttempt(row);
   publicationIndicators.set(rowKey, packet?.enabled ?? (action === 'publish' || !row.published?.enabled));
   if (publicationIndicators.get(rowKey)) unlockedEas.delete(entryKey(row));
@@ -2198,8 +2977,8 @@ async function publishQuoteRow(row, action) {
     if (!packet) {
       if (action === 'resume') throw Error('Reload the customer to see the current quotation.');
       const enabled = action === 'publish' || !row.published?.enabled;
-      const revision = enabled ? await saveDraft(row, context, true) : row.revision;
-      packet = { selectionId: row.id, enabled, revision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
+      const versions = enabled ? await saveDraft(row, context, true) : { revision: row.revision };
+      packet = { selectionId: row.id, enabled, ...versions, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
       publicationAttempts.set(rowKey, packet);
       rememberPublications();
     }
@@ -2218,6 +2997,8 @@ async function publishQuoteRow(row, action) {
     if (current !== workspace) return;
     if (!latest || latest.pending) throw Error('The quotation could not be confirmed. Check its status.');
     Object.assign(row, latest);
+    invalidateSalesDashboard(context);
+    withdrawn = !row.published?.enabled;
     if (drafts[entryKey(row)] && !dirty(row)) { delete drafts[entryKey(row)]; remember(); }
     publicationAttempts.delete(rowKey);
     rememberPublications();
@@ -2229,6 +3010,9 @@ async function publishQuoteRow(row, action) {
     if (!row.pending) publicationIndicators.delete(rowKey);
     publishingRows.delete(row.id);
     repaintPublicationRow(row, workspace);
+    if (withdrawn && current === workspace && pricesAwaitingWithdrawal.delete(draftKey) && dirty(row)) {
+      queueStaffPrice(row, drafts[draftKey]);
+    }
   }
 }
 
@@ -2248,7 +3032,11 @@ function draftPrice(row, input = drafts[entryKey(row)] || row.draft, roundEa = v
   ea = roundEa(ea);
   if (!(ea > 0)) return null;
   const rawCtn = hasPack ? ea * row.ea : null;
-  const ctn = Number.isFinite(rawCtn) && rawCtn > 0 ? Number(rawCtn.toFixed(6)) : null;
+  const ctn = Number.isFinite(rawCtn) && rawCtn > 0
+    ? input.priceCtn ?? (input === row.draft && !input.cartonCents
+      ? Number(rawCtn.toFixed(6))
+      : Math.round(Math.round(rawCtn * 1e6) / 1e4) / 100)
+    : null;
   const revenue = ctn && hasFx ? ctn * rate : null;
   const profitMyr = Number.isFinite(revenue) && revenue > 0 && hasCost ? revenue - row.costMyr : null;
   return { mode: input.mode, value, priceEa: ea, priceCtn: ctn, profitMyr,
@@ -2330,6 +3118,7 @@ function quoteRow(row, number) {
   const price = sellingPrice(row);
   const visible = Boolean(row.published?.enabled);
   const publishing = publishingRows.has(row.id);
+  const publisher = visible && !publishing && !row.pending ? row.published.publishedByName : '';
   const switchOn = publishing || row.pending ? publicationIndicators.get(key(row.id)) ?? visible : visible;
   const disabled = row.pending || publishing || busy || !current.canEdit;
   const lockedEa = eaLocked(row);
@@ -2347,6 +3136,7 @@ function quoteRow(row, number) {
   const editedNote = quoteNoteEdits.get(entryKey(row)) ?? staffNote;
   const noteEditable = !disabled && current.canEditNotes;
   const noteButton = noteButtonState(entryKey(row));
+  const priceState = priceSaveLabel(priceSaves.get(entryKey(row)), entryKey(row));
   const jumpMark = activeQuoteJump?.id === row.id ? ` data-quote-target="${activeQuoteJump.kind}"` : '';
   return `<tr aria-rowindex="${number + 1}" data-row="${escapeHtml(row.id)}" class="${dirty(row) ? 'row-dirty' : ''}"${jumpMark}>
     <td class="row-number">${String(number).padStart(3, '0')}</td>
@@ -2354,15 +3144,15 @@ function quoteRow(row, number) {
     <td class="desc-cell"><span class="barcode">${escapeHtml(row.barcode)}</span><div class="product-name" title="${desc}">${desc}</div><span class="packing">${escapeHtml(row.packing)}</span></td>
     <td class="previous-sp quotation-history"><span class="mobile-label">History</span>
       <div title="Last invoiced selling price per carton${previous?.siDate ? ' · ' + escapeHtml(quoteDate(previous.siDate)) : ''}"><span data-previous-sp>${previous ? previousCurrency + fixed(previous.priceCtn) : '—'}</span> <small>SP</small></div>
-      <div title="Last confirmed purchase net cost in MYR per carton"><span data-previous-nc>${Number.isFinite(previousPurchase?.netCostMyrCtn) ? fixed(previousPurchase.netCostMyrCtn) : '—'}</span> <small>NC</small></div></td>
+      <div><button type="button" class="paid-quote-history" data-paid-quote-history title="Paid purchase history · MYR per carton" aria-label="Paid purchase history" style="font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer"><span data-previous-nc>${Number.isFinite(previousPurchase?.netCostMyrCtn) ? fixed(previousPurchase.netCostMyrCtn) : '—'}</span> <small>NC</small></button></div></td>
     <td><span class="mobile-label">List cost</span>${quotationAmount(details.lpEa, 'EA')}${quotationAmount(details.lpCtn, 'CT')}</td>
     <td class="disc-cell"><span class="mobile-label">Discount</span>${quotationDiscount(1, details.disc1, true)}${quotationDiscount(2, details.disc2, true)}${quotationDiscount(3, details.disc3, false)}</td>
     <td class="cost-cell"><span class="mobile-label">Net cost per CTN</span><b class="${details.priceStale === true && Number.isFinite(row.costMyr) ? 'stale-cost' : ''}"${details.priceStale === true ? ' title="Point Base price needs verification"' : ''}>${fixed(row.costMyr)}</b><small class="${row.costError ? 'warning' : ''}" title="${escapeHtml(row.costError || row.costAt || '')}">${row.costError ? 'Check cost' : row.costAt ? '' : 'Awaiting cost'}</small></td>
     <td class="remark-cell"><span class="mobile-label">Remark</span><div class="remark-lines" title="${escapeHtml(note)}">${noteLines.map(line => `<span>${escapeHtml(line) || '&nbsp;'}</span>`).join('')}</div></td>
-    <td class="selling-price-cell"><span class="mobile-label">Selling price · ${current.customer.preferredCurrency}</span><div class="quote-value quote-value-suffix quote-ea"><button type="button" class="quote-ea-lock" data-action="unlock-ea" aria-label="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" title="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" ${Number(price?.priceEa) > 0 ? '' : 'hidden'} ${disabled || !lockedEa ? 'disabled' : ''}>${eaLockIcon(lockedEa)}</button><input aria-label="Unit price for ${desc}" data-mode="EA" type="number" step="any" placeholder="0.00" value="${price ? fixed(price.priceEa) : ''}" ${disabled ? 'disabled' : lockedEa ? 'readonly' : ''}><span class="quote-unit">EA</span></div>${quotationAmount(price?.priceCtn, 'CT', ' data-carton')}</td>
+    <td class="selling-price-cell"><span class="mobile-label">Selling price · ${current.customer.preferredCurrency}</span><div class="quote-value quote-value-suffix quote-ea"><button type="button" class="quote-ea-lock" data-action="unlock-ea" aria-label="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" title="${lockedEa ? 'Unlock unit price' : 'Unit price unlocked'}" ${Number(price?.priceEa) > 0 ? '' : 'hidden'} ${disabled || !lockedEa ? 'disabled' : ''}>${eaLockIcon(lockedEa)}</button><input aria-label="Unit price for ${desc}" data-mode="EA" type="number" step="any" placeholder="0.00" value="${price ? fixed(price.priceEa) : ''}" ${disabled ? 'disabled' : lockedEa ? 'readonly' : ''}><span class="quote-unit">EA</span></div>${quotationAmount(price?.priceCtn, 'CT', ' data-carton')}<small data-price-save-status role="status" ${priceState === 'Retry' || !priceState ? 'hidden' : ''}>${priceState === 'Retry' ? '' : priceState}</small><button type="button" class="update" data-action="retry-price" aria-label="Retry saving price for ${desc}" ${priceState !== 'Retry' ? 'hidden' : ''}>Retry price</button></td>
     <td><span class="mobile-label">Profit</span><span data-profit>${profit(price)}</span></td>
     <td class="quote-note-cell"><span class="mobile-label">Note</span><div class="quote-note-editor"><textarea rows="1" maxlength="160" data-quote-note aria-label="Note for ${desc}" placeholder="${noteEditable ? 'Add note' : '—'}" ${noteEditable ? '' : 'readonly'}>${escapeHtml(editedNote)}</textarea><button type="button" class="update primary" data-action="save-note" aria-label="Save note for ${desc}" ${noteEditable && noteButton ? '' : 'hidden'} ${['Save', 'Retry'].includes(noteButton) ? '' : 'disabled'}>${noteButton || 'Save'}</button></div></td>
-    <td><span class="mobile-label">View Quote</span><div class="quote-actions"><button role="switch" aria-label="Show quote for ${desc}" aria-checked="${switchOn}" class="switch" data-action="toggle" ${disabled || current.canPublish === false || (!visible && !Number.isFinite(price?.gp)) ? 'disabled' : ''}></button><span class="quote-label" aria-live="polite">${publishing ? 'Publishing…' : row.pending ? 'Confirming…' : visible ? quoteDate(row.published.publishedAt) : ''}</span></div>
+    <td><span class="mobile-label">View Quote</span><div class="quote-actions"><button role="switch" aria-label="Show quote for ${desc}" aria-checked="${switchOn}" class="switch" data-action="toggle" ${disabled || current.canPublish === false || (!visible && !Number.isFinite(price?.gp)) ? 'disabled' : ''}></button><span class="quote-label" aria-live="polite">${publishing ? 'Publishing…' : row.pending ? 'Confirming…' : visible ? quoteDate(row.published.publishedAt) : ''}</span>${publisher ? `<span class="quote-publisher" title="${escapeHtml(publisher)}">${escapeHtml(publisher)}</span>` : ''}</div>
     <div class="quote-actions quote-edits">${quoteResumeButton(row)}<button hidden class="update" data-action="draft" ${disabled || !dirty(row) || !price ? 'disabled' : ''}>Save draft</button>${visible ? `<button hidden class="update primary" data-action="publish" ${disabled || current.canPublish === false || !quoteChanged(row) ? 'disabled' : ''}>Update quote</button>` : ''}</div></td>
     <td class="calc-cell calc-combined"><span class="mobile-label">GP Calculator</span><div class="calc-stack">
       <label class="calc-margin"><input aria-label="Target margin for ${desc}" data-calc="GP" type="number" step="0.01" placeholder="00" value="${Number.isFinite(target?.mode === 'GP' ? target.value : suggestion?.gp) ? formatCents(target?.mode === 'GP' ? target.value : suggestion.gp) : ''}" ${disabled ? 'disabled' : ''}><span aria-hidden="true">% GP</span></label>
@@ -2382,8 +3172,8 @@ function renderQuotes(scrollPosition) {
   const customerName = escapeHtml(current.customer.fullName || current.customer.name || $('#customer').selectedOptions[0]?.textContent || '');
   const jumpIcon = '<svg class="quote-jump-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.5"/><path d="M10 1.5v2.5m0 12v2.5M1.5 10H4m12 0h2.5"/></svg>';
   content.innerHTML = `<div class="toolbar quote-summary"><div>
-    <div class="quote-customer"><h2>${customerName}</h2><span class="currency">${currency}</span></div>
-    <div class="toolbar-meta"><span class="muted">Current FX &nbsp; 1 ${currency} = MYR ${format(current.customer.rateToMyr)}</span><span class="muted" data-cost-refresh>Last Cost Refresh &nbsp; ${quoteDate(latestCost, true) || '—'}</span><button class="primary" id="catch-cost" ${busy || !current.canEdit || !current.rows.length ? 'disabled' : ''}>${busy ? 'Working…' : 'Catch Cost'}</button></div>
+    <div class="quote-customer"><h2>${customerName}</h2><span class="currency">${currency}</span>${current.canViewBuyerRoom === true ? `<a class="quote-buyer-link" href="https://www.fmcgmalaysia.com/buyer-room?assist=${encodeURIComponent(current.customer.customerId)}" target="_blank" rel="noopener noreferrer" aria-label="View Buyer Room (opens in a new tab)">View Buyer Room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7 9M13.5 9.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5h3.5"/></svg></a>` : ''}</div>
+    <div class="toolbar-meta"><span class="muted">Current FX &nbsp; 1 ${currency} = MYR ${format(current.customer.rateToMyr)}</span><span class="muted" data-cost-refresh>Last Cost Refresh &nbsp; ${quoteDate(latestCost, true) || '—'}</span><button class="primary" id="catch-cost" ${busy || !current.canEdit || !current.rows.length ? 'disabled' : ''}>${busy ? 'Working…' : 'Catch Cost'}</button><button type="button" id="quote-recover-drafts" hidden>Save Local Drafts</button></div>
     </div><dl class="quote-counts"><div><dt>Selected</dt><dd>${current.rows.length}</dd></div><div><dt>Quoted</dt><dd id="quoted-count">${quoted}</dd></div>
       <div class="quote-stat-awaiting"><dt><button type="button" data-quote-jump="awaiting" aria-label="Awaiting Quote" aria-describedby="awaiting-quote-count"${awaiting ? '' : ' disabled'}>Awaiting${jumpIcon}</button></dt><dd id="awaiting-quote-count">${awaiting}</dd></div>
       <div class="quote-stat-risk"><dt><button type="button" data-quote-jump="risk" aria-label="High-Risk Quotes" aria-describedby="quote-risk-count"${risk ? '' : ' disabled'}>High Risk${jumpIcon}</button></dt><dd id="quote-risk-count" class="${risk ? 'gp-risk' : ''}">${risk}</dd></div></dl>
@@ -2399,20 +3189,234 @@ function renderQuotes(scrollPosition) {
     <tbody>${initialQuoteRows(rows)}</tbody></table></div>` :
     `<div class="empty">${current.rows.length ? 'No matching products.' : 'Products selected in Catalogue appear here.'}</div>`);
   mountQuoteRows(rows, scrollPosition);
+  updateLocalPriceRecovery();
+}
+function recoverablePrices() {
+  // Older browser drafts carry no base revision. Only recover onto untouched rows.
+  return current?.rows.filter(row => row.revision === 0 && !row.pending &&
+    !row.draftRevision && !row.published && !row.draft && !priceSaves.has(entryKey(row)) && dirty(row) && draftPrice(row)?.priceCtn > 0) ?? [];
+}
+function updateLocalPriceRecovery() {
+  const button = $('#quote-recover-drafts');
+  if (!button) return;
+  const count = current?.canEdit ? recoverablePrices().length : 0;
+  button.hidden = count === 0;
+  button.textContent = `Save Local Drafts (${count})`;
+}
+async function recoverLocalPrices() {
+  const context = customerId();
+  const workspace = current;
+  const rows = recoverablePrices();
+  if (!rows.length || publishingRows.size || costAttempts.has(context)) return;
+  const local = new Map(rows.map(row => [row.id, { key: entryKey(row), input: drafts[entryKey(row)] }]));
+  const scroller = quoteWindow?.scroller;
+  const search = $('#quote-find').value;
+  let confirmed = 0;
+  let sent = 0;
+  let readError = '';
+  busy = true;
+  $('#customer').disabled = true;
+  content.inert = true;
+  message(`Saving ${rows.length} local prices as staff drafts…`);
+  const saveNext = async () => {
+    while (sent < rows.length && current === workspace) {
+      const row = rows[sent++];
+      try { await saveDraft(row, context, true); }
+      catch { /* Keep the browser copy. The shared read confirms any save with a missing receipt. */ }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(rows.length, 3) }, saveNext));
+    const response = await api('quotes', { deferCosts: true }, context);
+    if (current !== workspace || response?.staffId !== staffId || response.customer?.customerId !== context ||
+        !Array.isArray(response.rows)) throw Error('The saved drafts could not be verified.');
+    const latest = new Map(response.rows.map(row => [row.id, row]));
+    for (const row of rows) {
+      const saved = latest.get(row.id);
+      if (!saved || saved.selectionEpoch !== row.selectionEpoch) continue;
+      const { key, input } = local.get(row.id);
+      if (saved.draftRevision > 0 && !saved.pending && !saved.published &&
+          saved.draft?.mode === input.mode && saved.draft.value === input.value) {
+        if (drafts[key] === input) delete drafts[key];
+        confirmed++;
+      }
+      Object.assign(row, { revision: saved.revision, draftRevision: saved.draftRevision, draft: saved.draft,
+        pending: saved.pending, published: saved.published });
+    }
+    remember();
+  } catch (error) { readError = error.message; }
+  finally {
+    busy = false;
+    content.inert = false;
+    $('#customer').disabled = publishingRows.size > 0;
+    if (current === workspace) {
+      renderQuotes(scroller ? { left: scroller.scrollLeft, top: scroller.scrollTop } : null);
+      const field = $('#quote-find');
+      field.value = search;
+      $('#quote-find-clear').hidden = !search;
+      message(readError || `${confirmed} of ${rows.length} staff drafts confirmed.${confirmed < rows.length ? ' Unconfirmed prices are still on this device.' : ''}`,
+        Boolean(readError) || confirmed < rows.length);
+    }
+  }
 }
 async function saveDraft(row, context, keepLocal = false) {
   const draftKey = entryKey(row);
   const input = drafts[draftKey];
-  if (!input || !dirty(row)) return row.revision;
+  const versions = { revision: row.revision, draftRevision: row.draftRevision ?? 0 };
+  if (!input || !dirty(row)) return versions;
   const savedInput = JSON.stringify(input);
-  const result = await api('draft', { selectionId: row.id, input, revision: row.revision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
+  const result = await api('draft', { selectionId: row.id, input, ...versions, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' }, context);
+  if (!Number.isSafeInteger(result?.draftRevision) || !Number.isSafeInteger(result.revision)) throw Error('The price save could not be confirmed.');
   if (!keepLocal && JSON.stringify(drafts[draftKey]) === savedInput) { delete drafts[draftKey]; remember(); }
-  return result.revision;
+  return { revision: result.revision, draftRevision: result.draftRevision };
+}
+function priceSaveLabel(state, id) {
+  if (state?.error) return 'Retry';
+  if (state?.packet || state?.next) return 'Saving…';
+  return state?.saved && !priceEdits.has(id) ? 'Saved' : '';
+}
+function rememberPriceSaves() {
+  const pending = [...priceSaves].filter(([, state]) => state.packet || state.next).map(([id, state]) =>
+    [id, { context: state.context, draftRevision: state.draftRevision, revision: state.revision, next: state.next, packet: state.packet,
+      error: state.error || 'Confirm the pending price save.' }]);
+  writeStorage('current-price-saves:' + staffId, pending);
+}
+function paintPriceSave(row, id) {
+  if (!current || entryKey(row) !== id) return;
+  const visible = current.rows.find(item => item.id === row.id && entryKey(item) === id);
+  if (!visible) return;
+  const tr = content.querySelector(`tr[data-row="${CSS.escape(row.id)}"]`);
+  const state = priceSaves.get(id);
+  const label = priceSaveLabel(state, id);
+  if (tr) {
+    const status = tr.querySelector('[data-price-save-status]');
+    const retry = tr.querySelector('[data-action=retry-price]');
+    status.hidden = !label || label === 'Retry';
+    status.textContent = status.hidden ? '' : label;
+    retry.hidden = label !== 'Retry';
+    retry.title = state?.error || '';
+    tr.classList.toggle('row-dirty', dirty(visible));
+  }
+  updateLocalPriceRecovery();
+}
+function commitStaffPrice(tr) {
+  if (!tr || busy || !current?.canEdit) return;
+  const row = current.rows.find(item => item.id === tr.dataset.row);
+  if (!row || row.pending) return;
+  const id = entryKey(row);
+  if (!priceEdits.delete(id)) return;
+  const input = drafts[id];
+  const valid = input && draftPrice(row, input)?.priceCtn > 0;
+  if (row.published?.enabled) {
+    pricesAwaitingWithdrawal.delete(id);
+    if (valid && input.value !== row.published.priceEa) pricesAwaitingWithdrawal.add(id);
+    hideChangedQuote(tr);
+  } else if (valid) queueStaffPrice(row, input);
+}
+function queueStaffPrice(row, input) {
+  const id = entryKey(row);
+  const state = priceSaves.get(id) ?? { context: customerId(), revision: row.revision };
+  priceSaves.set(id, state);
+  if (state.packet && (row.revision > state.packet.revision || row.draftRevision > state.packet.draftRevision) &&
+      state.error.startsWith('This quotation changed')) {
+    state.packet = null;
+  }
+  if (!state.packet && !state.task) {
+    state.revision = row.revision;
+    state.draftRevision = row.draftRevision ?? 0;
+  }
+  state.next = input;
+  void runStaffPriceSave(row, state);
+}
+async function showStaffPriceConflict(row, state, id) {
+  if (current?.customer?.customerId !== state.context) return;
+  const workspace = current;
+  const reportedConflict = state.error.startsWith('This quotation changed');
+  if (reportedConflict) message('This quotation changed. Checking the current staff draft…', true);
+  try {
+    const response = await api('quotes', { deferCosts: true }, state.context);
+    if (current !== workspace || response?.staffId !== staffId || response.customer?.customerId !== state.context) return;
+    const latest = response.rows?.find(item => item.id === row.id && entryKey(item) === id);
+    const visible = workspace.rows.find(item => item.id === row.id && entryKey(item) === id);
+    if (!latest || !visible || latest.revision < visible.revision || latest.draftRevision < visible.draftRevision) return;
+    if (!reportedConflict) {
+      const packet = state.packet;
+      if (!packet || (latest.revision <= packet.revision && latest.draftRevision <= packet.draftRevision)) return;
+      // The server may have saved this exact edit even if the bridge lost its reply. Keep the same request available to retry.
+      if (latest.revision === packet.revision && latest.draftRevision === packet.draftRevision + 1 &&
+          latest.draft?.mode === packet.input.mode && latest.draft.value === packet.input.value) return;
+    }
+    Object.assign(visible, { revision: latest.revision, draftRevision: latest.draftRevision, draft: latest.draft,
+      published: latest.published, pending: latest.pending });
+    const price = latest.draft?.priceCtn;
+    const confirmed = Number.isFinite(price) ? `Current draft: ${workspace.customer.preferredCurrency} ${fixed(price)} per carton` : 'The current draft has no price';
+    const author = latest.draftSavedBy ? `, saved by ${latest.draftSavedBy}` : '';
+    state.error = `This quotation changed. ${confirmed}${author}. Your entry is retained. Review the price before entering it again.`;
+  } catch { /* Keep the pending value and the conflict notice if the read fails. */ }
+  if (current === workspace && state.error.startsWith('This quotation changed')) message(state.error, true);
+}
+function runStaffPriceSave(row, state) {
+  const id = entryKey(row);
+  if (state.task) {
+    rememberPriceSaves();
+    return state.task;
+  }
+  state.error = '';
+  state.saved = false;
+  const run = async () => {
+    while (state.packet || state.next) {
+      if (!state.packet) {
+        state.packet = { selectionId: row.id, input: state.next, revision: state.revision,
+          draftRevision: state.draftRevision, requestId: requestId(), selectionEpoch: row.selectionEpoch || '' };
+        state.next = null;
+      }
+      const packet = state.packet;
+      rememberPriceSaves();
+      const result = await api('draft', packet, state.context);
+      if (!Number.isSafeInteger(result?.draftRevision) || result.draftRevision < packet.draftRevision ||
+          result.draftRevision > packet.draftRevision + 1 || !Number.isSafeInteger(result.revision)) {
+        throw Error('The price save could not be confirmed.');
+      }
+      state.draftRevision = result.draftRevision;
+      const visible = current?.customer?.customerId === state.context
+        ? current.rows.find(item => item.id === row.id && entryKey(item) === id) : null;
+      for (const target of new Set([row, visible].filter(Boolean))) {
+        if (target.draftRevision > result.draftRevision) continue;
+        target.draftRevision = result.draftRevision;
+        target.draft = { ...packet.input, cartonCents: true };
+      }
+      if (state.next?.mode === packet.input.mode && state.next.value === packet.input.value) state.next = null;
+      if (!state.next && !priceEdits.has(id) && drafts[id]?.mode === packet.input.mode && drafts[id].value === packet.input.value) {
+        delete drafts[id];
+        remember();
+      }
+      state.packet = null;
+      rememberPriceSaves();
+    }
+    state.saved = true;
+  };
+  state.task = run().catch(async error => {
+    state.error = error.message || 'The price save could not be confirmed.';
+    if (state.error === unconfirmedQuotationAction || state.error.startsWith('This quotation changed')) {
+      await showStaffPriceConflict(row, state, id);
+    }
+  })
+    .finally(() => {
+      state.task = null;
+      rememberPriceSaves();
+      paintPriceSave(row, id);
+    });
+  paintPriceSave(row, id);
+  return state.task;
 }
 function editPrice(row, tr, next, updateEa = false) {
   if (eaLocked(row)) return;
-  drafts[entryKey(row)] = next;
-  if (row.draft && next.mode === row.draft.mode && next.value === row.draft.value) delete drafts[entryKey(row)];
+  const id = entryKey(row);
+  const state = priceSaves.get(id);
+  priceEdits.add(id);
+  drafts[id] = next;
+  if (!state?.packet && !state?.next && row.draft && next.mode === row.draft.mode && next.value === row.draft.value) delete drafts[id];
+  if (state?.saved) { state.saved = false; paintPriceSave(row, id); }
   remember();
   const price = sellingPrice(row);
   if (updateEa) tr.querySelector('[data-mode=EA]').value = price ? fixed(price.priceEa) : '';
@@ -2423,6 +3427,7 @@ function editPrice(row, tr, next, updateEa = false) {
   tr.querySelector('[data-profit]').innerHTML = profit(price);
   updateQuoteRiskCount();
   tr.classList.toggle('row-dirty', dirty(row));
+  updateLocalPriceRecovery();
   tr.querySelector('[data-action=draft]').disabled = !dirty(row) || !price;
   tr.querySelector('[data-action=toggle]').disabled = current.canPublish === false || !row.published?.enabled && !Number.isFinite(price?.gp);
   const update = tr.querySelector('[data-action=publish]');
@@ -2449,7 +3454,7 @@ content.addEventListener('input', event => {
   }
   const value = input.value === '' ? null : Number(input.value);
   if (input.dataset.mode) {
-    editPrice(row, tr, { mode: 'EA', value: value === null ? null : roundCents(value) });
+    editPrice(row, tr, { mode: 'EA', value: value === null ? null : Number(value.toFixed(3)) });
     return;
   }
   const next = { mode: input.dataset.calc, value };
@@ -2470,6 +3475,393 @@ content.addEventListener('click', event => {
   findQuoteRow(input);
   input.focus();
 });
+const mountMasterSalesReports = (() => {
+const monthNames = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const amounts = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const axisAmounts = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 2, notation: 'compact' });
+const money = cents => Number.isSafeInteger(cents) ? amounts.format(cents / 100) : '—';
+const shortMoney = cents => axisAmounts.format(cents / 100000);
+const escapeHtml = value => String(value).replace(/[&<>"']/g, character =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+
+function axis(values) {
+  const known = values.filter(Number.isSafeInteger);
+  const largest = Math.max(100, ...known.map(Math.abs));
+  const step = 10 ** Math.floor(Math.log10(largest)) / 2;
+  const maximum = Math.max(0, Math.ceil(Math.max(0, ...known) / step) * step);
+  const minimum = Math.min(0, Math.floor(Math.min(0, ...known) / step) * step);
+  return { maximum: maximum || (minimum ? 0 : step), minimum };
+}
+
+function series(label, periods, field, active, line) {
+  const { maximum, minimum } = axis(periods.map(period => period[field]));
+  const y = cents => (maximum - cents) / (maximum - minimum) * 100;
+  const zero = y(0);
+  let path = '', lastKnown = false;
+  const controls = periods.map((period, index) => {
+    const cents = period[field];
+    const known = Number.isSafeInteger(cents);
+    const x = (index + .5) * 100 / periods.length;
+    if (known) path += (lastKnown ? ' L ' : ' M ') + x + ' ' + y(cents);
+    lastKnown = known;
+    const labelText = known ? 'MYR ' + money(cents) : 'unverified';
+    const bar = known && !line && cents ? `<span style="top:${Math.min(zero, y(cents))}%;height:${Math.abs(zero-y(cents))}%"></span>` : '';
+    return `<button type="button" class="report-bar" data-${period.kind}="${period.index}" ${known ? '' : 'data-unverified'}
+      aria-label="${period.label} ${label} ${labelText}" aria-pressed="${period.kind === 'month' && active === period.index}">${bar}</button>`;
+  }).join('');
+  const plot = line && path ? `<svg class="report-line-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path d="${path}" fill="none" stroke="#087b70" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${periods.map((period, index) => Number.isSafeInteger(period[field])
+      ? `<circle cx="${(index + .5) * 100 / periods.length}" cy="${y(period[field])}" r="1.15" fill="#087b70"/>` : '').join('')}</svg>` : '';
+  return `<div class="report-series ${field === 'grossProfitCents' ? 'gross' : ''}"><h3>${label}</h3><div class="report-plot">
+    <span class="report-ticks" aria-hidden="true"><span>${shortMoney(maximum)}</span><span>${shortMoney(minimum)}</span></span>
+    <div class="report-marks"><span class="report-zero" aria-hidden="true" style="top:${zero}%"></span>${controls}${plot}</div></div></div>`;
+}
+
+// Mount only with a report already authorized and calculated by MASTER.
+function mountMasterSalesReports(root, report, { scopeLabel, customerName = id => id }) {
+  const find = id => root.querySelector('#' + id);
+  if (!Number.isInteger(report?.year) || report.months?.length !== 12 || report.quarters?.length !== 4 ||
+      !Array.isArray(report.annual?.customers)) throw Error('The Sales Reports data could not be confirmed.');
+  const months = report.months.map((month, index) => ({ ...month, index, kind: 'month', label: monthNames[index] }));
+  const quarters = report.quarters.map((quarter, index) => ({ ...quarter, index, kind: 'quarter', label: 'Q' + (index + 1) }));
+  let view = 'monthly', quarter = -1, activeMonth = -1;
+
+  function render() {
+    const selectedQuarter = quarters[quarter];
+    const summary = selectedQuarter || report.annual;
+    const quarterlyOverview = view === 'quarterly' && !selectedQuarter;
+    const first = quarter * 3;
+    const chart = quarterlyOverview ? quarters : selectedQuarter ? months.slice(first, first + 3) : months;
+    find('report-scope').textContent = scopeLabel;
+    find('report-period').textContent = (selectedQuarter ? monthNames[first] + '–' + monthNames[first + 2] : 'Jan–Dec') + ' ' + report.year;
+    root.querySelectorAll('.report-tabs button').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.view === view)));
+    find('report-layout').dataset.layout = view;
+    find('report-trend').hidden = view === 'customers';
+    find('report-quarters').hidden = view !== 'quarterly';
+    find('report-all-quarters').hidden = !selectedQuarter;
+    find('report-all-customers').hidden = view === 'customers';
+    find('report-customer-title').textContent = selectedQuarter ? 'Customer performance · ' + selectedQuarter.label : 'Customer performance';
+    const metrics = [
+      ['Net sales', summary.netSalesCents, summary.salesPending ? summary.salesPending + ' unverified' : 'After posted adjustments'],
+      ['Gross profit', summary.grossProfitCents, summary.profitPending ? summary.profitPending + ' unverified' : 'Invoice-matched costs']
+    ];
+    find('report-kpis').innerHTML = metrics.map(([label, cents, note], index) => `<div class="report-kpi">
+      <span>${label}</span><strong class="${index ? 'report-gp' : ''}">${cents === null ? '—' : 'MYR ' + money(cents)}</strong>
+      <small>${note}</small></div>`).join('') + `<div class="report-kpi"><span>Confirmed orders</span>
+      <strong>${summary.orders ?? '—'}</strong><small>${summary.orderIdentityPending ? 'Order references awaiting verification' : 'Distinct orders'}</small></div>`;
+    const notices = [];
+    if (summary.salesPending || summary.profitPending) notices.push('Some amounts are awaiting Finance verification.');
+    const review = report.attributionReview || [];
+    find('report-attribution').hidden = !review.length;
+    find('report-attribution-label').textContent = 'Sales attribution to review · ' + review.length + ' · ' + report.year;
+    find('report-attribution-rows').innerHTML = review.map(row => `<tr>
+      <td>${escapeHtml(customerName(row.customerId))}</td><td>${escapeHtml(row.invoiceNumber)}<br>${escapeHtml(row.invoiceDate)}</td>
+      <td>${row.orderIds.map(escapeHtml).join('<br>') || '—'}</td><td>${escapeHtml(row.reason)}</td></tr>`).join('');
+    const status = find('report-status');
+    status.textContent = notices.join(' ');
+    status.hidden = !notices.length;
+    find('report-chart-title').textContent = quarterlyOverview ? 'Quarterly comparison' : 'Monthly sales and gross profit';
+    find('report-chart').style.setProperty('--periods', chart.length);
+    find('report-chart').innerHTML = series('Net sales', chart, 'netSalesCents', activeMonth, false) +
+      series('Gross profit', chart, 'grossProfitCents', activeMonth, !quarterlyOverview) +
+      '<div class="report-labels" aria-hidden="true">' + chart.map(period => '<span>' + period.label + '</span>').join('') + '</div>';
+    const detail = find('report-chart-selection');
+    const month = months[activeMonth];
+    detail.hidden = !month;
+    detail.textContent = month ? `${month.label} · Net sales MYR ${money(month.netSalesCents)} · Gross profit MYR ${money(month.grossProfitCents)}` : '';
+    find('report-quarter-rows').innerHTML = quarters.map(row => `<tr aria-selected="${row.index === quarter}">
+      <td><button type="button" data-quarter="${row.index}">${row.label} ${report.year}</button></td>
+      <td>${money(row.netSalesCents)}</td><td class="report-gp">${money(row.grossProfitCents)}</td></tr>`).join('');
+    const shown = view === 'customers' ? summary.customers : summary.customers.slice(0, view === 'quarterly' ? 4 : 5);
+    find('report-customer-rows').innerHTML = shown.length ? shown.map(row => `<tr>
+      <td>${escapeHtml(customerName(row.customerId))}</td><td>${row.orders ?? '—'}</td><td>${money(row.netSalesCents)}</td>
+      <td class="report-gp">${money(row.grossProfitCents)}</td><td>${row.margin === null ? '—' : (100 * row.margin).toFixed(1) + '%'}</td></tr>`).join('')
+      : '<tr><td colspan="5">' + (report.attributionReview ? 'No invoiced sales in this period.' :
+        'No invoiced sales attributed to you in this period.') + '</td></tr>';
+  }
+
+  function switchView(event) {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const next = button.dataset;
+    if (next.view) {
+      view = next.view;
+      if (view === 'monthly') quarter = -1;
+      activeMonth = -1;
+    }
+    if (next.quarter !== undefined) {
+      quarter = Number(next.quarter);
+      activeMonth = -1;
+    }
+    if (next.month !== undefined) activeMonth = Number(next.month);
+    render();
+    if (next.month !== undefined) find('report-chart').querySelector(`[data-month="${activeMonth}"]`)?.focus();
+    if (next.quarter !== undefined) find('report-quarter-rows').querySelector(`[data-quarter="${Math.max(0, quarter)}"]`)?.focus();
+  }
+
+  render();
+  root.hidden = false;
+  root.addEventListener('click', switchView);
+  return () => root.removeEventListener('click', switchView);
+}
+
+return mountMasterSalesReports;
+})();
+
+// Runs inside the existing MASTER quotations iframe.
+const reportRequests = new Map();
+const reportRoot = $('#master-sales-reports');
+const reportLink = $('#open-reports');
+const reportCompany = $('#report-company');
+const reportYear = $('#report-year');
+const reportMessage = $('#report-load-status');
+const reportContent = reportRoot.querySelector('.report-body');
+let reportRequestSequence = 0;
+let unmountReport;
+
+function requestReport(input) {
+  if (!trustedParent) return Promise.reject(Error('Open Reports from the MASTER workroom.'));
+  const id = requestId();
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reportRequests.delete(id);
+      reject(Error('The report request timed out.'));
+    }, 35000);
+    reportRequests.set(id, { resolve, reject, timeout });
+    parent.postMessage({ type: 'MASTER_REPORT_REQUEST', requestId: id, input }, trustedParent);
+  });
+}
+
+window.addEventListener('message', event => {
+  if (event.source !== parent || !trustedParent || event.origin !== trustedParent ||
+      event.data?.type !== 'MASTER_REPORT_RESULT') return;
+  const { requestId: id, result, unavailable } = event.data;
+  const pending = reportRequests.get(id);
+  if (!pending) return;
+  reportRequests.delete(id);
+  clearTimeout(pending.timeout);
+  if (unavailable) pending.reject(Error('Reports could not be loaded.'));
+  else pending.resolve(result);
+});
+
+async function initReportEntry() {
+  try {
+    const response = await requestReport();
+    const companies = ['NCT', 'GHR'].filter(company => response?.companies?.includes(company));
+    if (!companies.length) return;
+    reportCompany.replaceChildren(...companies.map(company => new Option(company, company)));
+    const year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()));
+    reportYear.replaceChildren(...Array.from({ length: year - 1999 }, (_, index) => new Option(year - index, year - index)));
+    reportLink.hidden = false;
+  } catch (error) {
+    console.warn('MASTER_REPORT_ACCESS_UNAVAILABLE', error.message);
+  }
+}
+
+async function loadReport() {
+  const sequence = ++reportRequestSequence;
+  const input = { company: reportCompany.value, year: Number(reportYear.value) };
+  unmountReport?.();
+  unmountReport = undefined;
+  reportContent.hidden = true;
+  reportMessage.textContent = 'Loading report…';
+  try {
+    const response = await requestReport(input);
+    if (sequence !== reportRequestSequence || document.body.dataset.salesView !== 'reports') return;
+    if (response?.accessDenied) {
+      reportMessage.textContent = 'Your access to this report could not be confirmed.';
+      return;
+    }
+    if (response?.report?.company !== input.company || response.report.year !== input.year) throw Error('Report scope changed.');
+    const names = new Map(Array.from($('#customer').options, item => [item.value, item.dataset.name]));
+    unmountReport = mountMasterSalesReports(reportRoot, response.report, {
+      scopeLabel: response.scope === 'company' ? 'Company performance' : 'My performance',
+      customerName: id => names.get(id) || id
+    });
+    reportContent.hidden = false;
+    reportMessage.textContent = '';
+  } catch {
+    if (sequence === reportRequestSequence) reportMessage.textContent = 'Reports could not be loaded. Select Refresh to try again.';
+  }
+}
+
+reportLink.onclick = () => {
+  showSalesView('reports');
+  void loadReport();
+};
+
+reportCompany.onchange = reportYear.onchange = $('#refresh-reports').onclick = () => { void loadReport(); };
+
+</script>
+
+<style>
+.wix-quotation-workroom[data-sales-view="order-review"] :is(#content,#notice,.quotation-title-row){display:none}
+#master-order-review[hidden]{display:none}
+#master-order-review .customer-card{margin-bottom:10px}
+#master-order-review .table-wrap{overflow:auto}
+#master-order-review table{min-width:560px}
+#master-order-review .review-controls,#master-order-review .review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#master-order-review .review-controls{justify-content:space-between;margin-top:12px}
+#master-order-review .review-icon{padding:4px;min-height:0;width:30px}
+#master-order-review .review-icon svg{display:block;margin:auto}
+#master-order-review .review-status{display:inline-block;margin-left:6px;padding:2px 5px;border-radius:4px}
+#master-order-review .review-status.healthy{background:#e5f4eb;color:#17663b}
+#master-order-review .review-status.low,#review-remove{background:#e51b2b;color:#fff;border-color:#e51b2b}
+#review-remove-warning{max-width:min(420px,calc(100% - 28px));border:1px solid #bccfe0;border-radius:8px;color:inherit}
+#review-remove-warning::backdrop{background:#102b4660}
+#review-warning-title{display:flex;align-items:center;gap:8px;color:#a41b33}
+</style>
+<script>
+(() => {
+  const review = document.getElementById('master-order-review');
+  const id = name => document.getElementById('review-' + name);
+  const list = id('lines'), company = id('destination'), submit = id('submit'), info = id('message');
+  const dialog = id('remove-warning'), checked = new Map();
+  let scope, loaded, waiting = false, pending, removeLine, activeRequest, canRetryPrepared = false;
+  const refreshIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 9a8 8 0 0 0-14-4L3 8m0-5v5h5M4 15a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>';
+  const trashIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+  function send(action, input = {}) {
+    if (!scope || waiting) return;
+    waiting = true;
+    activeRequest = crypto.randomUUID();
+    info.textContent = action === 'read' ? 'Loading order…' : 'Confirming…';
+    updateControls();
+    window.parent.postMessage({ type:'MASTER_ORDER_REVIEW_REQUEST', requestId:activeRequest, action,
+      customerId:scope.customerId, input:{ ...input, orderId:scope.orderId } }, '*');
+    const request = activeRequest;
+    setTimeout(() => {
+      if (activeRequest !== request || !waiting) return;
+      waiting = false;
+      info.textContent = 'Could not confirm this action. Check again before making another change.';
+      updateControls();
+    }, 28000);
+  }
+  function selection() {
+    return (loaded?.lines || []).filter(line => line.state === 'pending' && line.qtyCtn > 0 && checked.get(line.lineId))
+      .map(({ lineId, qtyCtn, priceCents }) => ({ lineId, qtyCtn, priceCents }));
+  }
+  function updateControls() {
+    const selected = selection();
+    const held = (loaded?.lines || []).filter(line => line.state === 'pending' && line.qtyCtn > 0).length - selected.length;
+    id('held').textContent = held > 0 ? held + (held === 1 ? ' item stays in this order' : ' items stay in this order') : '';
+    const retry = Boolean(pending || loaded?.pendingBatch);
+    company.disabled = waiting || retry || Boolean(loaded?.destination) || !loaded?.canSubmit;
+    submit.disabled = waiting || (!retry && (!loaded?.editable || loaded.locked || !loaded.canSubmit || !selected.length))
+      || (retry && !loaded?.canSubmit);
+    submit.textContent = retry ? (canRetryPrepared ? 'Retry same batch' : 'Check submission') : selected.length ?
+      'Submit ' + selected.length + (selected.length === 1 ? ' item to ' : ' items to ') + company.value : 'Submit to ' + company.value;
+  }
+  function button(label, icon, click) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'review-icon';
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    control.innerHTML = icon;
+    control.addEventListener('click', click);
+    return control;
+  }
+  function render(result) {
+    loaded = result;
+    const lockedCompany = result.destination || pending?.destination;
+    if (lockedCompany) company.value = lockedCompany;
+    id('company').textContent = result.companyName;
+    id('order-id').textContent = result.orderId;
+    id('price-heading').textContent = result.currency + ' / CTN';
+    const rows = document.createDocumentFragment();
+    for (const line of result.lines) {
+      const row = document.createElement('tr');
+      const statusCell = row.insertCell();
+      if (line.state === 'pending' && line.qtyCtn > 0 && result.canSubmit) {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label', 'Submit ' + line.name);
+        if (!checked.has(line.lineId)) checked.set(line.lineId, line.status === 'healthy');
+        checkbox.checked = checked.get(line.lineId);
+        checkbox.disabled = !result.editable || result.locked || Boolean(pending);
+        checkbox.addEventListener('change', () => { checked.set(line.lineId, checkbox.checked); updateControls(); });
+        statusCell.append(checkbox);
+      }
+      const badge = document.createElement('span');
+      badge.className = 'review-status ' + (line.state === 'pending' ? line.status : '');
+      badge.textContent = line.state === 'cancelled' ? 'Removed' : line.state === 'submitted' ? 'Submitted' :
+        line.status === 'healthy' ? 'Healthy' : line.status === 'low' ? line.marginPercent.toFixed(1) + '%' : 'Check Cost';
+      statusCell.append(badge);
+      row.insertCell().textContent = line.barcode;
+      const product = row.insertCell(), name = document.createElement('strong'), packing = document.createElement('small');
+      name.textContent = line.name;
+      packing.textContent = line.packing;
+      product.append(name, document.createElement('br'), packing);
+      row.insertCell().textContent = line.qtyCtn;
+      const price = row.insertCell();
+      price.textContent = Number.isSafeInteger(line.priceCents) ? (line.priceCents / 100).toFixed(2) : '—';
+      const remove = row.insertCell();
+      const canEdit = result.editable && !result.locked && result.canEdit && !pending && line.state === 'pending' && line.qtyCtn > 0;
+      if (canEdit && line.priceRefreshAvailable) {
+        price.append(' ', button('Refresh price for ' + line.name, refreshIcon, () => {
+          if (waiting) return;
+          checked.set(line.lineId, false);
+          send('refresh-price', { lineId:line.lineId, requestId:crypto.randomUUID(), previousQty:line.qtyCtn, previousCents:line.priceCents });
+        }));
+      }
+      if (canEdit) remove.append(button('Remove ' + line.name, trashIcon, () => {
+        if (waiting) return;
+        removeLine = line;
+        id('remove-product').textContent = line.name + ' · ' + line.qtyCtn + ' CTN';
+        dialog.showModal();
+      }));
+      rows.append(row);
+    }
+    list.replaceChildren(rows);
+    updateControls();
+  }
+  submit.addEventListener('click', () => {
+    if (waiting || !loaded) return;
+    const saved = pending || loaded.pendingBatch;
+    if (saved) {
+      pending = saved;
+      send(canRetryPrepared ? 'submit' : 'reconcile',{ destination:saved.destination, batchRequest:{ requestId:saved.requestId, selection:saved.selection } });
+      return;
+    }
+    const chosen = selection();
+    if (!chosen.length) return;
+    pending = { destination:company.value, requestId:crypto.randomUUID(), selection:chosen };
+    send('submit',{ destination:pending.destination, batchRequest:{ requestId:pending.requestId, selection:chosen } });
+  });
+  company.addEventListener('change', updateControls);
+  id('keep').addEventListener('click', () => dialog.close());
+  id('remove').addEventListener('click', () => {
+    if (!removeLine || waiting) return;
+    const line = removeLine;
+    dialog.close();
+    send('remove-item',{ lineId:line.lineId, requestId:crypto.randomUUID(), previousQty:line.qtyCtn, previousCents:line.priceCents });
+  });
+  dialog.addEventListener('close', () => { removeLine = null; });
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent) return;
+    const data = event.data;
+    if (data?.type === 'MASTER_ORDER_REVIEW_SCOPE' && !scope) {
+      scope = data;
+      showSalesView('order-review');
+      send('read');
+    }
+    if (data?.type !== 'MASTER_ORDER_REVIEW_RESULT' || data.requestId !== activeRequest) return;
+    waiting = false;
+    if (!data.result || data.result.accessDenied) {
+      info.textContent = data.result?.accessDenied ? 'You do not have access to this order.' : 'Could not confirm this action. Refresh or check submission.';
+      updateControls();
+      return;
+    }
+    if (data.result.batchReceived || (data.action === 'reconcile' && !data.result.pendingBatch)) pending = null;
+    canRetryPrepared = data.action === 'reconcile' && Boolean(data.result.pendingBatch) && !data.result.batchReceived;
+    info.textContent = data.result.batchReceived ? 'MASTER received the selected items.' :
+      data.result.pendingBatch ? 'Waiting for MASTER confirmation.' : data.action === 'refresh-price' ? 'Price updated.' : '';
+    render(data.result);
+  });
+  window.parent.postMessage({ type:'MASTER_ORDER_REVIEW_BOOT' }, '*');
+})();
 </script>
 </body>
 </html>

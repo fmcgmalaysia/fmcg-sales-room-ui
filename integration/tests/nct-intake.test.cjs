@@ -130,3 +130,62 @@ test('duplicate source line or invalid date is rejected before any data or cost 
   await assert.rejects(h.receive({ ...body(), estimatedShipmentDate: '2026-02-30' }), /shipment date/);
   assert.equal(h.rows.size, 0); assert.equal(h.count(), 0);
 });
+
+function batchBody(batchNumber, lines, destination = 'NCT') {
+  const input = body();
+  return { ...input, destination, batchNumber,
+    submissionId: destination + '-' + input.orderId + '-' + batchNumber,
+    lines: lines.map((sourceLineId, index) => ({
+      ...input.lines[0], sourceLineId, unitBarcode: '001234567890' + index
+    }))
+  };
+}
+
+test('two batches retain one order ID, independent receipts and distinct Purchase tasks', async () => {
+  const h = await harness();
+  const { createNctReceiptReader } = await core;
+  const read = createNctReceiptReader({ store: h.store });
+  const first = batchBody(1, ['LINE-A', 'LINE-B']);
+  const second = batchBody(2, ['LINE-C']);
+  await assert.rejects(h.receive(second), /previous batch must be accepted/);
+  h.fail('NCTTasks');
+  await assert.rejects(h.receive(first), /Database write failed/);
+  assert.equal((await read(first)).pending, true);
+  await assert.rejects(h.receive(second), /previous batch must be accepted/);
+  h.fail('');
+  const receiptOne = await h.receive(first);
+  const receiptTwo = await h.receive(second);
+  assert.notEqual(receiptOne.receiptId, receiptTwo.receiptId);
+  assert.equal(receiptOne.orderId, receiptTwo.orderId);
+  assert.deepEqual(await read(first), receiptOne);
+  assert.deepEqual(await read(second), receiptTwo);
+  assert.deepEqual(await h.receive(first), receiptOne);
+  assert.deepEqual(await h.receive(second), receiptTwo);
+  assert.equal(h.count(), 2);
+  assert.equal(collection(h, 'NCTTasks').length, 3);
+  assert.equal(collection(h, 'NCTOrders').length, 3);
+});
+
+test('a following batch cannot repeat any source line or change company or customer', async () => {
+  const h = await harness();
+  await h.receive(batchBody(1, ['LINE-A', 'LINE-B']));
+  await h.receive(batchBody(2, ['LINE-C']));
+  const priorRows = h.rows.size;
+  await assert.rejects(h.receive(batchBody(3, ['LINE-D', 'LINE-A'])), /already submitted/);
+  await assert.rejects(h.receive(batchBody(1, ['LINE-A'], 'GHR')), /another receiving company/);
+  await assert.rejects(h.receive({ ...batchBody(3, ['LINE-D']), customerId: 'OTHER' }), /for this customer/);
+  await assert.rejects(h.receive(body()), /different submission mode/);
+  assert.equal(h.rows.size, priorRows);
+});
+
+test('concurrent different payloads cannot both acquire the same batch', async () => {
+  const h = await harness();
+  await h.receive(batchBody(1, ['LINE-A']));
+  const results = await Promise.allSettled([
+    h.receive(batchBody(2, ['LINE-B'])),
+    h.receive(batchBody(2, ['LINE-C']))
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(collection(h, 'NCTTasks').length, 2);
+  assert.equal(collection(h, 'NCTActivity').filter(row => row.action === 'ORDER_RECEIVED').length, 2);
+});

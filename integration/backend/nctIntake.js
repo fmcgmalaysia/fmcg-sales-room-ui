@@ -11,6 +11,9 @@ const stableJson = value => JSON.stringify(value, (_key, item) => item && typeof
   !Array.isArray(item) ? Object.keys(item).sort().reduce((out, key) => ({ ...out, [key]: item[key] }), {}) : item);
 const digest = value => createHash('sha256').update(stableJson(value)).digest('hex');
 const recordId = (...parts) => digest(parts).slice(0, 32);
+const intakeId = (base, batchNumber, action) => batchNumber === undefined
+  ? recordId(...base, action)
+  : recordId(...base, 'BATCH', batchNumber, action);
 const sortIds = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 function preparePurchaseIntakeOrder(body, costs, base) {
@@ -38,6 +41,10 @@ function validate(body) {
   ['orderId', 'customerId', 'customerCompanyName', 'submissionId', 'submittedByStaffId', 'submittedByStaffName'].forEach(key => requireText(body[key], key));
   if (!/^[A-Z]{3}$/.test(body.transactionCurrency || '') || !Number.isFinite(body.fxRate) || body.fxRate <= 0) throw new Error('Current Admin FX and transaction currency are required');
   date(body.submittedAt, 'Sales submission time');
+  if (body.batchNumber !== undefined && (!Number.isSafeInteger(body.batchNumber) || body.batchNumber < 1 ||
+      body.submissionId !== body.destination + '-' + body.orderId + '-' + body.batchNumber)) {
+    throw new Error('Invalid order batch identity');
+  }
   if (body.estimatedShipmentDate) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(body.estimatedShipmentDate) ||
         date(body.estimatedShipmentDate, 'shipment date').toISOString().slice(0, 10) !== body.estimatedShipmentDate) throw new Error('Invalid shipment date');
@@ -72,14 +79,38 @@ export function createNctIntake({ store, captureCosts, now = () => new Date() })
     const body = clone(input), payloadHash = digest(body);
     const COLLECTIONS = COMPANY_COLLECTIONS[body.destination];
     const base = [SOURCE_SITE, body.orderId];
-    const prepareId = recordId(...base, 'PREPARED');
+    const batchNumber = body.batchNumber;
+    const prepareId = intakeId(base, batchNumber, 'PREPARED');
     const otherCompany = body.destination === 'NCT' ? 'GHR' : 'NCT';
-    if (await store.read(COMPANY_COLLECTIONS[otherCompany].activity, prepareId)) {
+    const otherActivity = COMPANY_COLLECTIONS[otherCompany].activity;
+    if (await store.read(otherActivity, intakeId(base, undefined, 'PREPARED')) ||
+        await store.read(otherActivity, intakeId(base, 1, 'PREPARED'))) {
       throw new Error('This order already belongs to another receiving company.');
     }
     let prepared = await store.read(COLLECTIONS.activity, prepareId);
     if (prepared && prepared.details?.payloadHash !== payloadHash) throw new Error('This order already has a different submission');
     if (!prepared) {
+      const conflictingMode = batchNumber === undefined ? 1 : undefined;
+      if (await store.read(COLLECTIONS.activity, intakeId(base, conflictingMode, 'PREPARED'))) {
+        throw new Error('This order already has a different submission mode.');
+      }
+      if (batchNumber > 1) {
+        const previous = batchNumber - 1;
+        const [previousReceipt, previousSnapshot] = await Promise.all([
+          store.read(COLLECTIONS.activity, intakeId(base, previous, 'ACCEPTED')),
+          store.read(COLLECTIONS.activity, intakeId(base, previous, 'PREPARED'))
+        ]);
+        if (previousReceipt?.action !== 'ORDER_RECEIVED' || previousReceipt.result !== 'ACCEPTED' ||
+            previousReceipt.details?.payloadHash !== previousSnapshot?.details?.payloadHash ||
+            previousSnapshot?.details?.sourceSnapshot?.customerId !== body.customerId) {
+          throw new Error('The previous batch must be accepted for this customer before receiving a new batch.');
+        }
+        for (let index = 0; index < body.lines.length; index += 24) {
+          const existing = await Promise.all(body.lines.slice(index, index + 24).map(line =>
+            store.read(COLLECTIONS.orders, recordId(...base, line.sourceLineId, 'ORDER'))));
+          if (existing.some(Boolean)) throw new Error('A line in this batch was already submitted.');
+        }
+      }
       const at = now().toISOString();
       let costs;
       try { costs = await captureCosts(body.lines.map(line => line.unitBarcode)); }
@@ -156,13 +187,14 @@ export function createNctIntake({ store, captureCosts, now = () => new Date() })
       }, row => row.description === body.orderId && row.imageAltText === taskId && row.details?.submissionId === body.submissionId);
     }
     // This immutable event is the receipt commit marker. Readers must require it.
-    const acceptedId = recordId(...base, 'ACCEPTED');
+    const acceptedId = intakeId(base, batchNumber, 'ACCEPTED');
     await insertOnce(COLLECTIONS.activity, {
       _id: acceptedId, title: acceptedId, description: body.orderId,
       action: 'ORDER_RECEIVED', activityTime: date(receivedAt, 'receipt time'), actorType: 'SYSTEM',
       initiatedByStaffId: body.submittedByStaffId, initiatedByStaffName: body.submittedByStaffName,
       message: 'All order lines, tasks and initial cost history persisted', result: 'ACCEPTED',
       details: { payloadHash, submissionId: body.submissionId, taskIds,
+        ...(batchNumber === undefined ? {} : { batchNumber }),
         ...(prepared.details.purchaseIntakeOrder ? { purchaseIntakeOrder: prepared.details.purchaseIntakeOrder } : {}) }
     }, row => row.details?.payloadHash === payloadHash);
     return { ok: true, destination: body.destination, orderId: body.orderId, submissionId: body.submissionId,
@@ -177,8 +209,8 @@ export function createNctReceiptReader({ store }) {
     validate(body);
     const names = COMPANY_COLLECTIONS[body.destination], base = [SOURCE_SITE, body.orderId], payloadHash = digest(body);
     const [prepared, accepted] = await Promise.all([
-      store.read(names.activity, recordId(...base, 'PREPARED')),
-      store.read(names.activity, recordId(...base, 'ACCEPTED'))
+      store.read(names.activity, intakeId(base, body.batchNumber, 'PREPARED')),
+      store.read(names.activity, intakeId(base, body.batchNumber, 'ACCEPTED'))
     ]);
     if (!accepted) return { ok: false, pending: true, orderId: body.orderId, destination: body.destination };
     const expectedTasks = body.lines.map(line => recordId(...base, line.sourceLineId, 'TASK'));

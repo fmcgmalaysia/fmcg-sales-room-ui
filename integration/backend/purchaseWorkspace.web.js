@@ -11,6 +11,7 @@ import { purchaseReceiptInfo } from 'backend/purchaseReceiptInfo.js';
 import { operationId } from 'backend/purchaseOperationJournal.js';
 import { indexWarehouseCbm, warehouseCbm } from 'backend/warehouseCbm.js';
 import { projectPurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
+import { purchaseDeskDates } from 'backend/purchaseDeskDates.js';
 const options = { suppressAuth: true, consistentRead: true };
 async function all(query) {
   let page = await query.limit(1000).find(options), rows = [...page.items];
@@ -26,31 +27,57 @@ async function purchaseActivity(collection) {
   return rows;
 }
 function applyInitialPurchaseOrder(workspace, activity) {
-  const groups = new Map();
+  const groups = [], rowsByOrder = new Map(), remainingBatches = new Map();
+  // A historical backfill is separate from the immutable intake receipt.
+  const backfills = new Map();
   for (const event of activity) {
-    const saved = event.details?.purchaseIntakeOrder;
-    if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED' ||
-        !Array.isArray(saved?.taskIds) || !Number.isFinite(Date.parse(saved.submittedAt))) continue;
-    groups.set(event.description, { ...saved, rows: new Map() });
+    const receiptId = event.details?.receiptId;
+    if (event.action === 'PURCHASE_INTAKE_ORDER_BACKFILLED' && event.result === 'SAVED' &&
+        event.company === workspace.company && receiptId) {
+      backfills.set(receiptId, backfills.has(receiptId) ? null : event);
+    }
   }
-  if (!groups.size) return workspace;
+  for (const event of activity) {
+    if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED') continue;
+    let saved = event.details?.purchaseIntakeOrder;
+    if (!saved) {
+      const backfill = backfills.get(event._id);
+      const original = event.details?.taskIds;
+      const candidate = backfill?.details?.purchaseIntakeOrder;
+      if (backfill?.description === event.description &&
+          Array.isArray(original) && Array.isArray(candidate?.taskIds) &&
+          candidate.taskIds.length === original.length) {
+        const orderedIds = new Set(candidate.taskIds);
+        if (orderedIds.size === original.length && original.every(id => orderedIds.has(id))) saved = candidate;
+      }
+    }
+    if (!Array.isArray(saved?.taskIds) || !Number.isFinite(Date.parse(saved.submittedAt))) continue;
+    const orderId = event.description;
+    groups.push({ ...saved, orderId, batchNumber: event.details?.batchNumber || 0 });
+    if (!rowsByOrder.has(orderId)) rowsByOrder.set(orderId, new Map());
+    remainingBatches.set(orderId, (remainingBatches.get(orderId) || 0) + 1);
+  }
+  if (!groups.length) return workspace;
 
   const tasks = [];
   for (const row of workspace.tasks) {
-    const group = groups.get(row.orderId);
-    if (group) group.rows.set(row.id, row);
+    const group = rowsByOrder.get(row.orderId);
+    if (group) group.set(row.id, row);
     else tasks.push(row);
   }
-  const orderedGroups = [...groups.entries()].sort(([leftId, left], [rightId, right]) =>
-    left.submittedAt.localeCompare(right.submittedAt) || leftId.localeCompare(rightId));
-  for (const [, group] of orderedGroups) {
+  groups.sort((left, right) => left.submittedAt.localeCompare(right.submittedAt) ||
+    left.orderId.localeCompare(right.orderId) || left.batchNumber - right.batchNumber);
+  for (const group of groups) {
+    const pendingRows = rowsByOrder.get(group.orderId);
     for (const id of group.taskIds) {
-      const row = group.rows.get(id);
+      const row = pendingRows.get(id);
       if (!row) continue;
       tasks.push(row);
-      group.rows.delete(id);
+      pendingRows.delete(id);
     }
-    tasks.push(...group.rows.values());
+    const left = remainingBatches.get(group.orderId) - 1;
+    remainingBatches.set(group.orderId, left);
+    if (!left) tasks.push(...pendingRows.values());
   }
   const purchaseDisplayOrder = projectPurchaseDisplayOrder(workspace.company, tasks, workspace.shipmentPlans, activity);
   return { ...workspace, tasks, purchaseDisplayOrder };
@@ -77,5 +104,8 @@ export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async comp
   const purchaseOrdersResult=purchaseOrderReadResult({company,rows:purchaseOrders,names:customerNames,customerNamesError:customerNamesError?'客户 Short Name 暂时无法读取，采购单保留已保存名称。':customerNames.some(row=>!row.shortName)?'客户 Short Name 尚未填写；该客户暂显示已保存名称。':''});
   const cbmEvidence=indexWarehouseCbm(activity);
   const display = applyInitialPurchaseOrder(workspace, activity);
-  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: display.tasks.map(row => ({ ...row, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
+  let dates;
+  try { dates = purchaseDeskDates(display, activity); }
+  catch (error) { console.warn('Purchase Desk dates unavailable',error.message); }
+  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: display.tasks.map(row => ({ ...row, purchaseDeskDates: dates ? (dates.has(row.id) ? dates.get(row.id) : []) : null, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
 });

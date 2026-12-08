@@ -19,6 +19,7 @@ import { allocationOriginInfo } from 'backend/allocationOriginInfo.js';
 import { readSupportDesks } from 'backend/supportDesk.js';
 import { deskTaskPortions } from 'backend/shortloadResolutionModel.js';
 import { readPhysicalOutflows } from 'backend/physicalOutflow.js';
+import { projectOpeningStockSources } from 'backend/openingStockState.js';
 const text = value => String(value ?? '').trim();
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const stamp = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toISOString() : null;
@@ -43,21 +44,30 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
   tasks=confirmed.tasks;activity=confirmed.activity;
   let shipmentPlans;
   const getShipmentPlans = () => (shipmentPlans ??= readShipmentPlans(activity));
-  const accepted = new Map();
+  const accepted = new Map(), receiptByTask = new Map();
   for (const event of activity) {
     if (event.action !== 'ORDER_RECEIVED' || event.result !== 'ACCEPTED') continue;
     const orderId = text(event.description), submissionId = text(event.details?.submissionId), ids = event.details?.taskIds;
     if (!orderId || !submissionId || !Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length) throw Error('Master receipt requires review.');
-    if (accepted.has(orderId)) throw Error('Duplicate Master receipt requires review.');
-    accepted.set(orderId, { submissionId, ids: new Set(ids), receivedAt: stamp(event.activityTime) });
+    const batch = event.details.batchNumber, known = accepted.get(orderId) || new Map();
+    if (batch !== undefined && (!Number.isSafeInteger(batch) || batch < 1 ||
+        submissionId !== company + '-' + orderId + '-' + batch)) throw Error('Invalid Master batch receipt.');
+    if (known.has(batch) || (known.size && batch === undefined) || known.has(undefined) ||
+        ids.some(id => receiptByTask.has(id))) throw Error('Duplicate Master receipt requires review.');
+    const receipt = { orderId, submissionId, ids: new Set(ids), receivedAt: stamp(event.activityTime) };
+    known.set(batch, receipt);
+    accepted.set(orderId, known);
+    ids.forEach(id => receiptByTask.set(id, receipt));
   }
   const rows = [], seen = new Set(), customers = new Map();let allocations=readAllocations(activity);
   for (const task of tasks) {
-    const receipt = accepted.get(text(task.description));
-    if (!receipt) continue;
+    if (!accepted.has(text(task.description))) continue;
     const specialEvent=activity.filter(event=>event.action==='SPECIAL_PURCHASE_ADDED'&&event.imageAltText===task.title&&event.result==='SAVED');
     const sourceEvent=activity.filter(event=>event.action==='PURCHASE_SOURCE_ADDED'&&event.imageAltText===task.title&&event.result==='SAVED');
-    if(!receipt.ids.has(text(task.title)) && specialEvent.length!==1 && sourceEvent.length!==1) continue;
+    const receipt = receiptByTask.get(text(task.title)) ||
+      (specialEvent.length === 1 ? receiptByTask.get(specialEvent[0].details?.parentTaskId) : null) ||
+      (sourceEvent.length === 1 ? receiptByTask.get(task.customerDemandTaskId) : null);
+    if (!receipt || receipt.orderId !== text(task.description)) continue;
     if (seen.has(task.title)) throw Error('Duplicate task identity requires review.');
     const matched = orders.filter(row => row.title === task.description && row.sourceLineId === task.imageAltText && row.submissionId === receipt.submissionId);
     if (matched.length !== 1) throw Error('Accepted task has no unique order line.');
@@ -93,7 +103,7 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
       shipmentDate,
       history: activity.filter(event => event.description === task.description &&
         ['ORDER_RECEIVED', 'COST_CAPTURE', 'COST_RETRY_ATTEMPT', 'COST_RETRY_CAPTURED', 'COST_RETRY_RESULT','PURCHASE_PRICE_SAVED','PURCHASE_AVERAGE_COST_APPLIED','PURCHASE_PLAN_SAVED','PURCHASE_ROW_MOVED','PURCHASE_PO_ASSIGNED','PURCHASE_QTY_REDUCED','SPECIAL_PURCHASE_ADDED','PURCHASE_SOURCE_ADDED'].includes(event.action) &&
-        (event.imageAltText === task.title || event.action === 'ORDER_RECEIVED')).map(event => ({
+        (event.imageAltText === task.title || (event.action === 'ORDER_RECEIVED' && event.details?.submissionId === receipt.submissionId))).map(event => ({
           id: text(event.title), action: text(event.action), time: stamp(event.activityTime),
           requestId: text(event.details?.requestId), retryOutcome: event.action === 'COST_RETRY_RESULT' ? {
             ok: event.details?.outcome?.ok === true, error: text(event.details?.outcome?.error)
@@ -140,6 +150,7 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
   for(const row of rows){const invoices=invoicedShipments.filter(shipment=>shipment.lines.some(line=>line.taskId===row.id));row.salesFulfilment={invoicedQty:invoices.reduce((sum,shipment)=>sum+shipment.lines.find(line=>line.taskId===row.id).quantity,0),invoices:invoices.map(shipment=>({shipmentId:shipment.id,number:shipment.invoice.number,date:shipment.invoice.date,quantity:shipment.lines.find(line=>line.taskId===row.id).quantity,at:shipment.invoice.at,dispatched:shipment.status==='DISPATCHED'})),sourceInvoicedQty:invoicedShipments.flatMap(shipment=>shipment.lines).flatMap(line=>line.sources).filter(source=>source.sourceTaskId===row.id).reduce((sum,source)=>sum+source.quantity,0)};}
   // Resolve existing automatic customer earmarks only from verified physical
   // receipts. Legacy quantities without receipt evidence retain their review path.
+  rows.push(...projectOpeningStockSources(company,activity));
   const physicalAllocation=customerAllocationContext({company,tasks:rows},activity,allocations,'');
   const automatic=physicalAllocation.sources.filter(source=>(source.implicit||source.automaticDelta>0)&&source.targets.length).map(source=>({...allocations.find(row=>row.sourceTaskId===source.id),sourceTaskId:source.id,revision:allocations.find(row=>row.sourceTaskId===source.id)?.revision||'',targets:source.targets.map(({protectedQuantity,...target})=>target),automatic:true}));
   allocations=allocations.filter(source=>!automatic.some(auto=>auto.sourceTaskId===source.sourceTaskId)).concat(automatic);
@@ -154,7 +165,7 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
       row.shortage={...feedback,supplierDecision:receipt?.decision?.supplierDecision||'PENDING',financeRequired:Boolean(receipt),scopedCases:true};
     }
   }
-  for (const receipt of accepted.values()) if ([...receipt.ids].some(id => !seen.has(id))) throw Error('Accepted receipt is missing a task. Please contact Admin.');
+  if ([...receiptByTask.keys()].some(id => !seen.has(id))) throw Error('Accepted receipt is missing a task. Please contact Admin.');
   for(const root of rows.filter(row=>!row.procurementSource&&!row.specialPurchase)){
     const plan=getShipmentPlans().find(plan=>plan.customerId===root.customerId&&plan.orderId===root.orderId&&plan.batches.some(batch=>batch.lines.some(line=>line.taskId===root.id)));
     if(plan){const sources=rows.filter(row=>row.id===root.id||row.customerDemandTaskId===root.id).map(row=>({id:row.id,quantity:Math.max(0,(row.procurement.totalCtn||0)-(row.procurement.expectedExtra||0)),batchId:preferredSourceBatch(row.id,activity)}));root.batchEntitlements=resolveBatchEntitlements(plan,root.id,{committed:root.salesCommittedQty??root.ord,received:Math.max(0,root.inc||0)},sources);}

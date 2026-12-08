@@ -1,14 +1,17 @@
 import { randomUUID } from 'crypto';
+import { writeBuyerExcelActivity } from 'backend/buyerExcelActivity.js';
 import { requestMasterFulfilment } from 'backend/masterFulfilmentClient.js';
 import { withMasterQuantities } from 'backend/masterQuantityClient.js';
+import { readAcceptedSalesBatchIndex, readAcceptedSalesBatches } from 'backend/nctSalesIntake.js';
 import { webMethod, Permissions } from 'wix-web-module';
 import { currentMember } from 'wix-members-backend';
 import wixData from 'wix-data';
 import { getSecret } from 'wix-secrets-backend';
+import { isBuyerLoginRegionPilotBuyer, issueBuyerLoginRegionPilotGrant } from 'backend/buyerLoginRegionPilot.js';
 import { createBuyerSelectionExportToken } from 'backend/buyerSelectionExportToken.js';
 import { createBuyerOrderExportToken } from 'backend/buyerOrderExportToken.js';
 import { buildBuyerOrderDownload } from 'backend/buyerOrderDownload.js';
-import { createBuyerSelectionMediaDownload } from 'backend/buyerSelectionDownload.js';
+import { assertBuyerSelectionExportAvailable, createBuyerSelectionMediaDownload } from 'backend/buyerSelectionDownload.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
 import { requireStaffCustomerAccess } from 'backend/masterStaffAccessClient.js';
 import { applyWebQuotations, readMasterWebQuotationData } from 'backend/masterWebQuotationData.js';
@@ -72,10 +75,10 @@ function payloadData(record) {
   if (raw && typeof raw === 'object') return raw;
   try { return JSON.parse(String(raw || '{}')); } catch (_) { return {}; }
 }
-async function productsByIds(ids) {
+async function productsByIds(ids, consistentRead = false) {
   const products = [];
   for (let index = 0; index < ids.length; index += 100) {
-    const result = await wixData.query(PRODUCT_COLLECTION).hasSome('_id', ids.slice(index, index + 100)).limit(100).find({ suppressAuth: true });
+    const result = await wixData.query(PRODUCT_COLLECTION).hasSome('_id', ids.slice(index, index + 100)).limit(100).find({ suppressAuth: true, consistentRead });
     products.push(...result.items);
   }
   return products;
@@ -215,7 +218,7 @@ async function resolveBuyerContext(assistCustomerId = '', staffAction = 'BUYER_R
   const isPrimary = normalize(customer.primaryUserId) === resolvedUserId || Boolean(user.primaryUser);
   return contextFromCustomer(customer, { email, name: user.title || email, type: 'CUSTOMER_USER', userId: resolvedUserId, primaryUser: isPrimary });
 }
-async function workspaceItems(buyer) {
+async function workspaceItems(buyer, forNewOrder = false) {
   const { customerId } = buyer;
   let result = await wixData.query(BUYER_LIST_COLLECTION).eq('customerId', normalize(customerId)).limit(1000).find({ suppressAuth: true, consistentRead: true });
   const records = [...result.items];
@@ -223,7 +226,7 @@ async function workspaceItems(buyer) {
   const rows = records.map(record => ({ record, data: payloadData(record) })).filter(entry => normalize(entry.data.customerId) === normalize(customerId));
   const productIds = [...new Set(rows.map(entry => normalize(entry.data.productId)).filter(Boolean))];
   const barcodes = [...new Set(rows.map(entry => normalize(entry.data.barcode || entry.data.unitBarcode)).filter(Boolean))];
-  const products = await productsByIds(productIds);
+  const products = await productsByIds(productIds, forNewOrder);
   const resolvedBarcodes = new Set(products.map(product => normalize(product.barcode)).filter(Boolean));
   const barcodeProducts = await productsByBarcodes(barcodes.filter(barcode => !resolvedBarcodes.has(barcode)));
   products.push(...barcodeProducts);
@@ -250,6 +253,7 @@ async function workspaceItems(buyer) {
     const category = normalize(data.category || data.mainCategory || (categoryContext.foodProductIds.has(normalize(product._id)) ? 'FOOD' : '') || product.mainCategory || referenceIds(product.subCategories).map(id => categoryContext.map.get(id)).find(Boolean));
     return {
       ...safeData, id, itemId: id,
+      ...(forNewOrder ? { activeCatalogueProduct: upper(product.pointBaseStatus) === 'ACTIVE' } : {}),
       barcode: normalize(data.barcode || data.unitBarcode || product.barcode),
       itemName: normalize(data.itemName || product.name || product.title),
       // Current selections follow the latest Catalogue packing size. Keep the
@@ -376,15 +380,34 @@ function buyerPageContext(buyer) {
   return context;
 }
 
-export const getCurrentBuyerContext = webMethod(Permissions.SiteMember, async (assistCustomerId = '') => {
+async function buyerLoginContextResult(buyer, loginStartedAt) {
+  const result = { ok: true, buyer: buyerPageContext(buyer) };
+  if (!Number.isSafeInteger(loginStartedAt) || !isBuyerLoginRegionPilotBuyer(buyer)) return result;
+  let timer;
   try {
-    return { ok: true, buyer: buyerPageContext(await resolveBuyerContext(assistCustomerId)) };
+    const grant = await Promise.race([
+      signedInMember().then(member => issueBuyerLoginRegionPilotGrant(buyer, member, loginStartedAt)),
+      new Promise(resolve => { timer = setTimeout(() => resolve(''), 850); })
+    ]);
+    if (grant) result.loginRegionPilotGrant = grant;
+  } catch (_) {
+    // The optional pilot never determines buyer access.
+  } finally {
+    clearTimeout(timer);
+  }
+  return result;
+}
+
+export const getCurrentBuyerContext = webMethod(Permissions.SiteMember, async (assistCustomerId = '', loginStartedAt) => {
+  const pilotStartedAt = assistCustomerId ? undefined : loginStartedAt;
+  try {
+    return await buyerLoginContextResult(await resolveBuyerContext(assistCustomerId), pilotStartedAt);
   } catch (error) {
     if (!assistCustomerId) {
       try {
         const member = await signedInMember();
         const { companies: [company] } = await listBuyerCompanies(member, member?.loginEmail);
-        if (company) return { ok: true, buyer: buyerPageContext(await resolveBuyerContext({ buyerCompanyId: company.customerId })) };
+        if (company) return await buyerLoginContextResult(await resolveBuyerContext({ buyerCompanyId: company.customerId }), pilotStartedAt);
       } catch (_) { /* Use the original sign-in failure. */ }
     }
     return { ok: false, reason: normalize(error?.message || error) };
@@ -550,10 +573,21 @@ export const markBuyerAccountNotificationsRead = webMethod(Permissions.SiteMembe
   }
   return { ok: true, changed };
 });
+export const recordBuyerSelectionDownloadRequest = webMethod(Permissions.SiteMember, async (requestId, companyScope = '') => {
+  const buyer = await resolveBuyerContext(companyScope);
+  return { ok: await writeBuyerExcelActivity(buyer, requestId) };
+});
+
 export const createBuyerSelectionDownload = webMethod(Permissions.SiteMember, async (assistCustomerId = '') => {
   const buyer = await resolveBuyerContext(assistCustomerId);
-  if (buyer.downloadGrant) {
-    const { token, expiresAt } = createBuyerSelectionExportToken(buyer.customerId, await getSecret(BUYER_EXCEL_SIGNING_KEY), 3600, buyer.downloadGrant);
+  assertBuyerSelectionExportAvailable(buyer.customerId);
+  if (buyer.actorType === 'CUSTOMER_USER') {
+    let grant = buyer.downloadGrant;
+    if (!grant) {
+      const member = await signedInMember();
+      ({ grant } = await resolveBuyerCompany(member, member.loginEmail, { buyerCompanyId: buyer.customerId }));
+    }
+    const { token, expiresAt } = createBuyerSelectionExportToken(buyer.customerId, await getSecret(BUYER_EXCEL_SIGNING_KEY), 3600, grant);
     return { ok: true, expiresAt, url: '/_functions/buyerSelectionExcel?token=' + encodeURIComponent(token) };
   }
   return createBuyerSelectionMediaDownload(buyer.customerId, 'https://www.fmcgmalaysia.com/buyer-room');
@@ -725,7 +759,7 @@ export const removeBuyerItem = webMethod(Permissions.SiteMember, async (itemId, 
   const row = await findOwnedItem(buyer, itemId);
   if (row.data.removed) return { ok: true, itemId: normalize(itemId), removed: true };
   const now = new Date().toISOString();
-  const next = { ...row.data, removed: true, removedTime: now, orderQtyCtn: 0, quoteStatus: 'REMOVED', quoteActive: false,
+  const next = { ...row.data, removed: true, removalReason: '', removedTime: now, orderQtyCtn: 0, quoteStatus: 'REMOVED', quoteActive: false,
     normalPriceEa: 0, normalPriceCtn: 0, vipPriceEa: 0, vipPriceCtn: 0, vipPrice: 0,
     quotePerPc: 0, quotePerCtn: 0, pricePerPc: 0, pricePerCtn: 0, previousQuote: null, targetGp: null,
     qdSyncStatus: '', qdCleanupStatus: '', qdCleanupError: '', updatedAt: now, lastEditedBy: buyer.actorName || buyer.email };
@@ -737,14 +771,134 @@ export const recoverBuyerItem = webMethod(Permissions.SiteMember, async (itemId,
   const row = await findOwnedItem(buyer, itemId);
   if (removedSelectionExpired(row.data)) throw new Error('This removal is over 30 days old. Select the product again in Catalogue.');
   if (!row.data.removed) return { ok: true, itemId: normalize(itemId), removed: false, quoteStatus: row.data.quoteStatus };
+  if (normalize(row.data.removalReason).startsWith('CATALOGUE_') &&
+      await confirmSelectionCatalogueState(row.data) !== 'ACTIVE') {
+    throw new Error('This product is still unavailable for ordering.');
+  }
   if ((await activeBuyerSelectionCount(buyer.customerId, buyer.selectionLimit)) >= buyer.selectionLimit) throw new Error(`My Selection is at its ${buyer.selectionLimit}-product limit. Remove an item before restoring this one.`);
   const now = new Date().toISOString();
   const next = { ...row.data, removed: false, recoveredAt: now, requoteRequestedAt: now, quoteStatus: 'RFQ', quoteActive: false, quotePerPc: 0, quotePerCtn: 0, vipPriceEa: 0, vipPriceCtn: 0, orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '', qdSyncStatus: '', qdCleanupStatus: '', qdCleanupError: '', updatedAt: now, lastEditedBy: buyer.actorName || buyer.email };
   await putPayload(BUYER_LIST_COLLECTION, row.record.title, next);
   return { ok: true, itemId: normalize(itemId), removed: false, quoteStatus: 'RFQ' };
 });
+
+function catalogueSelectionIdentity(data) {
+  const productId = normalize(data.productId);
+  const barcode = normalize(data.barcode || data.unitBarcode);
+  const otherBarcode = normalize(data.unitBarcode);
+  if (!productId || !/^\d{6,22}$/.test(barcode) || (otherBarcode && barcode !== otherBarcode)) return null;
+  const numericBarcode = Number(barcode);
+  return { productId, barcode, numericBarcode: Number.isSafeInteger(numericBarcode) ? numericBarcode : null };
+}
+
+function classifySelectionCatalogueState(identity, currentProduct, barcodeMatches) {
+  const matches = new Map(barcodeMatches.map(product => [product._id, product]));
+  if (currentProduct) {
+    const productBarcode = currentProduct.barcode;
+    const sameBarcode = typeof productBarcode === 'number'
+      ? productBarcode === identity.numericBarcode : normalize(productBarcode) === identity.barcode;
+    if (!sameBarcode) return 'UNVERIFIED';
+    if (upper(currentProduct.pointBaseStatus) === 'ACTIVE') return 'ACTIVE';
+    matches.set(currentProduct._id, currentProduct);
+  }
+  if (matches.size > 1) return 'UNVERIFIED';
+  if (!matches.size) return identity.numericBarcode === null ? 'UNVERIFIED' : 'CATALOGUE_MISSING';
+  const status = upper(matches.values().next().value.pointBaseStatus);
+  if (status === 'ACTIVE') return 'ACTIVE';
+  if (['INACTIVE', 'DISCONTINUED', 'DRAFT'].includes(status)) return 'CATALOGUE_' + status;
+  return 'UNVERIFIED';
+}
+
+async function confirmSelectionCatalogueState(data) {
+  const identity = catalogueSelectionIdentity(data);
+  if (!identity) return 'UNVERIFIED';
+  const lookup = (field, value) => wixData.query(PRODUCT_COLLECTION).eq(field, value)
+    .limit(2).find({ suppressAuth: true, consistentRead: true });
+  const [byId, byBarcode, byNumber] = await Promise.all([
+    lookup('_id', identity.productId),
+    lookup('barcode', identity.barcode),
+    identity.numericBarcode === null ? { items: [] } : lookup('barcode', identity.numericBarcode)
+  ]);
+  return classifySelectionCatalogueState(identity, byId.items[0], [...byBarcode.items, ...byNumber.items]);
+}
+
+async function planUnavailableBuyerSelections() {
+  const options = { suppressAuth: true, consistentRead: true };
+  let [selectionPage, cataloguePage] = await Promise.all([
+    wixData.query(BUYER_LIST_COLLECTION).eq('removed', false).limit(500).find(options),
+    wixData.query(PRODUCT_COLLECTION).limit(500).find(options)
+  ]);
+  if (selectionPage.items.length && !cataloguePage.items.length) {
+    throw new Error('Catalogue is empty. Automatic selection removal could not be verified.');
+  }
+  const byId = new Map();
+  const textBarcodes = new Map();
+  const numericBarcodes = new Map();
+  while (true) {
+    for (const { _id, barcode: storedBarcode, pointBaseStatus } of cataloguePage.items) {
+      const product = { _id, barcode: storedBarcode, pointBaseStatus };
+      byId.set(product._id, product);
+      const isNumeric = typeof product.barcode === 'number';
+      const barcode = isNumeric ? product.barcode : normalize(product.barcode);
+      const index = isNumeric ? numericBarcodes : textBarcodes;
+      if (!index.has(barcode)) index.set(barcode, []);
+      index.get(barcode).push(product);
+    }
+    if (!cataloguePage.hasNext()) break;
+    cataloguePage = await cataloguePage.next();
+  }
+  const candidates = [];
+  const totals = { scanned: 0, unverified: 0, unavailable: 0 };
+  while (true) {
+    for (const record of selectionPage.items) {
+      const data = payloadData(record);
+      if (data.removed || !record._id || !normalize(data.customerId) || record.customerId !== data.customerId) continue;
+      totals.scanned++;
+      const identity = catalogueSelectionIdentity(data);
+      const state = identity ? classifySelectionCatalogueState(identity, byId.get(identity.productId), [
+        ...(textBarcodes.get(identity.barcode) || []), ...(numericBarcodes.get(identity.numericBarcode) || [])
+      ]) : 'UNVERIFIED';
+      if (state === 'UNVERIFIED') totals.unverified++;
+      if (state.startsWith('CATALOGUE_')) candidates.push({ itemId: record._id, customerId: data.customerId });
+    }
+    if (!selectionPage.hasNext()) break;
+    selectionPage = await selectionPage.next();
+  }
+  totals.unavailable = candidates.length;
+  return { candidates, totals };
+}
+
+export async function previewUnavailableBuyerSelections() {
+  return (await planUnavailableBuyerSelections()).totals;
+}
+
+export async function removeUnavailableBuyerSelections() {
+  const { candidates, totals } = await planUnavailableBuyerSelections();
+  const results = await Promise.allSettled(candidates.slice(0, 12).map(({ itemId, customerId }) =>
+    withBuyerWriteLock(buyerQuantityLockId(itemId), { action: 'BUYER_CATALOGUE_REMOVAL_LOCK', customerId },
+      'This selection is being updated.', async () => {
+        const { record, data } = await findOwnedItem({ customerId }, itemId);
+        if (record.removed || data.removed) return false;
+        const reason = await confirmSelectionCatalogueState(data);
+        if (!reason.startsWith('CATALOGUE_')) return false;
+        const now = new Date().toISOString();
+        await putPayload(BUYER_LIST_COLLECTION, record.title, {
+          ...data, removed: true, removalReason: reason, removedTime: now,
+          orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '', quoteStatus: 'REMOVED',
+          quoteActive: false, updatedAt: now, lastEditedBy: 'Catalogue'
+        });
+        return true;
+      })
+  ));
+  const removed = results.filter(result => result.status === 'fulfilled' && result.value).length;
+  const retry = results.filter(result => result.status === 'rejected').length;
+  const summary = { ...totals, removed, retry, waiting: Math.max(0, candidates.length - results.length) };
+  console.info('Buyer Catalogue removal sweep', summary);
+  return summary;
+}
+
 function nextOrderId(customerId, requestId) { return 'ORD-' + normalize(customerId).replace(/[^A-Z0-9-]/gi, '').toUpperCase() + '-' + requestId.replace(/-/g, '').toUpperCase(); }
-export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (requestedLines, assistCustomerId = '', requestId = '', customerPoNumber = '') => {
+export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (requestedLines, assistCustomerId = '', requestId = '', customerPoNumber = '', deferDraftReset = false) => {
   const buyer = await resolveBuyerContext(assistCustomerId, 'SEND_ORDER_REQUEST');
   if (typeof customerPoNumber !== 'string' || /[\r\n\x00-\x1f]/.test(customerPoNumber) || customerPoNumber.trim().length > 100) throw new Error('Enter a P.O. number of up to 100 characters.');
   const buyerPo = customerPoNumber.trim();
@@ -767,15 +921,16 @@ export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (request
   if (unfinished) throw new Error('A previous order request is still being saved. Retry that request before sending another.');
   if (stored) {
     if (!Array.isArray(stored.pendingLines) || stored.pendingLines.length !== stored.lineCount) throw new Error('Incomplete order requires Sales Room review.');
-    return stored.additionVersion === 1 ? finishBuyerAddition(stored, buyer) : finishBuyerOrder(stored, buyer);
+    return stored.additionVersion === 1 ? finishBuyerAddition(stored, buyer, deferDraftReset) : finishBuyerOrder(stored, buyer, deferDraftReset);
   }
   if (requests.length > buyer.selectionLimit) throw new Error('Order lines are invalid. Please refresh the order form.');
-  const list = (await workspaceItems(buyer)).filter(item => !item.removed);
+  const list = (await workspaceItems(buyer, true)).filter(item => !item.removed);
   const byId = new Map(list.map(item => [normalize(item.id), item]));
   const lines = requests.map((request, index) => {
     const item = byId.get(normalize(request.itemId));
     const qty = quantity(request.quantityCtn);
     if (!item || qty < 1) throw new Error('Invalid order line.');
+    if (!item.activeCatalogueProduct) throw new Error('One or more products are unavailable for ordering. Refresh My Selection.');
     const eaPerCtn = money(item.catalogueEa || item.ea);
     const explicitUnitPrice = money(item.vipPriceEa || item.quotePerPc);
     const lockedUnitPrice = money(item.vipPriceCtn || item.quotePerCtn || item.vipPrice) || (explicitUnitPrice * eaPerCtn);
@@ -787,38 +942,23 @@ export const submitBuyerOrder = webMethod(Permissions.SiteMember, async (request
   const confirmedAt = new Date().toISOString();
   const order = { orderId: id, requestId: submissionId, requestFingerprint, ...(buyerPo ? { customerPoNumber: buyerPo } : {}), additionVersion: 1, customerId: buyer.customerId, companyName: buyer.companyName, currency: lines[0].currency, status: 'CREATING', isComplete: false, lineCount: lines.length, pendingLines: lines, source: buyer.actorType === 'STAFF' ? 'SALES ASSISTED' : 'BUYER ROOM', confirmedAt, confirmedBy: buyer.actorName || buyer.email, totalCartons: lines.reduce((sum, line) => sum + line.quantityCtn, 0), totalCbm: Number(lines.reduce((sum, line) => sum + line.totalCbm, 0).toFixed(4)), estimatedTotal: Number(lines.reduce((sum, line) => sum + line.lineAmount, 0).toFixed(2)) };
   const savedOrder = await putPayload(BUYER_ORDER_COLLECTION, id, order);
-  return finishBuyerAddition(payloadData(savedOrder), buyer);
+  return finishBuyerAddition(payloadData(savedOrder), buyer, deferDraftReset);
   });
 });
-async function finishBuyerOrder(order, buyer) {
+async function finishBuyerOrder(order, buyer, deferDraftReset = false) {
   const id = order.orderId;
   for (const line of order.pendingLines) await putPayload(BUYER_LINE_COLLECTION, id + '|' + line.lineId, { ...line, requestId: order.requestId, orderId: id, customerId: buyer.customerId, priceLockedAt: order.confirmedAt });
   const lineResult = await wixData.query(BUYER_LINE_COLLECTION).eq('orderId', id).limit(1000).find({ suppressAuth: true, consistentRead: true });
   if (lineResult.items.length !== order.lineCount) throw new Error('Order is still being saved. Please retry this same submission.');
   const auditId = 'OA-' + order.requestId;
-  await putPayload(BUYER_ORDER_AUDIT_COLLECTION, auditId, { auditId, requestId: order.requestId, action: 'BUYER_CONFIRMED_ORDER', orderId: id, customerId: buyer.customerId, at: order.confirmedAt, actorEmail: buyer.email, actorType: buyer.actorType });
+  const submittedDrafts = order.pendingLines.map(({ itemId, quantityCtn, qtyEditedAt, qtyEditedBy }) => ({ itemId, quantityCtn, qtyEditedAt, qtyEditedBy }));
+  await putPayload(BUYER_ORDER_AUDIT_COLLECTION, auditId, { auditId, requestId: order.requestId, action: 'BUYER_CONFIRMED_ORDER', orderId: id, customerId: buyer.customerId, at: order.confirmedAt, actorEmail: buyer.email, actorType: buyer.actorType, submittedDrafts });
   await putPayload(BUYER_ORDER_COLLECTION, id, { ...order, pendingLines: [], ...(order.additionVersion === 1 ? { additionPlan: null } : {}), isComplete: true, status: 'CONFIRMED' });
+  if (deferDraftReset === true) return { ok: true, orderId: id, status: 'CONFIRMED' };
   let resetFailures = 0;
-  for (const line of order.pendingLines) {
+  for (const line of submittedDrafts) {
     try {
-      await withBuyerWriteLock(buyerQuantityLockId(line.itemId), {
-        action: 'BUYER_QUANTITY_WRITE_LOCK', customerId: buyer.customerId
-      }, 'This order quantity is being updated. Please try again shortly.', async () => {
-        const row = await findOwnedItem(buyer, line.itemId);
-        if (row.data.removed) return;
-        const draftMatches = quantity(row.data.orderQtyCtn) === line.quantityCtn &&
-          normalize(row.data.qtyEditedAt) === normalize(line.qtyEditedAt) &&
-          normalize(row.data.qtyEditedBy) === normalize(line.qtyEditedBy);
-        await putPayload(BUYER_LIST_COLLECTION, row.record.title, {
-          ...row.data,
-          ...(draftMatches ? {
-            orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '',
-            updatedAt: order.confirmedAt, lastEditedBy: buyer.actorName || buyer.email
-          } : {}),
-          lastOrderId: id,
-          lastOrderedAt: order.confirmedAt
-        });
-      });
+      await clearSubmittedBuyerDraft(order, buyer, line);
     } catch (error) {
       resetFailures++;
       console.warn('Confirmed order quantity reset failed', { orderId: id, itemId: normalize(line.itemId), error: normalize(error?.message || error) });
@@ -826,6 +966,81 @@ async function finishBuyerOrder(order, buyer) {
   }
   return { ok: true, orderId: id, status: 'CONFIRMED', warning: resetFailures ? 'Order confirmed, but some quantities could not be cleared. Please check Order Form before submitting another order.' : '' };
 }
+
+async function clearSubmittedBuyerDraft(order, buyer, line, requireEditProof = false) {
+  const editTime = Date.parse(line.qtyEditedAt);
+  const confirmedTime = Date.parse(order.confirmedAt);
+  if (requireEditProof && (!Number.isFinite(editTime) || !Number.isFinite(confirmedTime) ||
+      editTime > confirmedTime || !normalize(line.qtyEditedBy))) return false;
+  return withBuyerWriteLock(buyerQuantityLockId(line.itemId), {
+    action: 'BUYER_QUANTITY_WRITE_LOCK', customerId: buyer.customerId
+  }, 'This order quantity is being updated. Please try again shortly.', async () => {
+    const row = await findOwnedItem(buyer, line.itemId);
+    if (row.data.removed || Date.parse(row.data.lastOrderedAt) > confirmedTime) return false;
+    const draftMatches = quantity(row.data.orderQtyCtn) === line.quantityCtn &&
+      normalize(row.data.qtyEditedAt) === normalize(line.qtyEditedAt) &&
+      normalize(row.data.qtyEditedBy) === normalize(line.qtyEditedBy);
+    if (!draftMatches && (requireEditProof || row.data.lastOrderId === order.orderId)) return false;
+    await putPayload(BUYER_LIST_COLLECTION, row.record.title, {
+      ...row.data,
+      ...(draftMatches ? { orderQtyCtn: 0, qtyEditedAt: '', qtyEditedBy: '',
+        ...(!requireEditProof ? { updatedAt: order.confirmedAt, lastEditedBy: buyer.actorName || buyer.email } : {}) } : {}),
+      lastOrderId: order.orderId,
+      lastOrderedAt: order.confirmedAt
+    });
+    return draftMatches;
+  });
+}
+
+async function buyerOrderForRecovery(assistCustomerId, requestId) {
+  const buyer = await resolveBuyerContext(assistCustomerId, 'SEND_ORDER_REQUEST');
+  const id = normalize(requestId);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Order request is invalid.');
+  const order = await readBuyerSubmission(buyer, id, nextOrderId(buyer.customerId, id));
+  return { buyer, order: order?.requestId === id ? order : null };
+}
+
+export const getBuyerOrderSubmissionStatus = webMethod(Permissions.SiteMember, async (requestId, assistCustomerId = '') => {
+  const { order } = await buyerOrderForRecovery(assistCustomerId, requestId);
+  return order?.isComplete
+    ? { ok: true, orderId: order.orderId, status: order.status }
+    : { ok: false, status: 'UNCONFIRMED' };
+});
+
+async function readSubmittedBuyerDrafts(order) {
+  const auditId = 'OA-' + order.requestId;
+  const audits = await wixData.query(BUYER_ORDER_AUDIT_COLLECTION).eq('title', auditId).limit(2)
+    .find({ suppressAuth: true, consistentRead: true });
+  const audit = payloadData(audits.items[0]);
+  if (audits.items.length !== 1 || audit.customerId !== order.customerId || audit.orderId !== order.orderId ||
+      audit.requestId !== order.requestId || audit.action !== 'BUYER_CONFIRMED_ORDER') return [];
+  if (Array.isArray(audit.submittedDrafts)) return audit.submittedDrafts;
+  // A historical receipt has no immutable draft snapshot. Use only exact original line evidence.
+  let expected;
+  try { expected = new Map(JSON.parse(String(order.requestFingerprint || '').split('|PO:')[0])); }
+  catch (_) { return []; }
+  const original = await wixData.query(BUYER_LINE_COLLECTION).eq('orderId', order.orderId).limit(1000)
+    .find({ suppressAuth: true, consistentRead: true });
+  const byItem = new Map();
+  for (const line of original.items.map(payloadData)) {
+    const itemId = normalize(line.itemId);
+    if (line.customerId !== order.customerId || line.requestId !== order.requestId ||
+        line.orderId !== order.orderId || !expected.has(itemId)) continue;
+    byItem.set(itemId, !byItem.has(itemId) && expected.get(itemId) === line.quantityCtn ? line : null);
+  }
+  return [...expected.keys()].map(itemId => byItem.get(itemId) || null);
+}
+
+export const clearBuyerOrderDrafts = webMethod(Permissions.SiteMember, async (requestId, offset = 0, assistCustomerId = '') => {
+  const { buyer, order } = await buyerOrderForRecovery(assistCustomerId, requestId);
+  if (!order?.isComplete || !Number.isSafeInteger(offset) || offset < 0) throw new Error('A confirmed order is required.');
+  const lines = await readSubmittedBuyerDrafts(order);
+  const batch = lines.slice(offset, offset + 8);
+  const results = await Promise.allSettled(batch.filter(Boolean).map(line => clearSubmittedBuyerDraft(order, buyer, line, true)));
+  const retry = results.some(result => result.status === 'rejected');
+  return { ok: true, retry, cleared: results.filter(result => result.status === 'fulfilled' && result.value).length,
+    nextOffset: retry ? offset : offset + batch.length < lines.length ? offset + batch.length : null };
+});
 
 async function buyerCustomerRecords(collection, customerId) {
   let page = await wixData.query(collection).eq('customerId', customerId).limit(1000).find({ suppressAuth: true, consistentRead: true });
@@ -844,7 +1059,7 @@ async function readBuyerSubmission(buyer, requestId, orderId, fingerprint) {
   if (!record) return null;
   const stored = payloadData(record);
   if (normalize(stored.customerId) !== buyer.customerId || normalize(stored.orderId) !== orderId) throw new Error('Order request conflict. Please contact Sales Room.');
-  if (stored.requestFingerprint && stored.requestFingerprint !== fingerprint) throw new Error('Order request conflict. Please refresh the order form.');
+  if (fingerprint !== undefined && stored.requestFingerprint && stored.requestFingerprint !== fingerprint) throw new Error('Order request conflict. Please refresh the order form.');
   return stored;
 }
 async function withBuyerSubmissionLock(buyer, requestId, readOrder, action) {
@@ -892,7 +1107,7 @@ async function withBuyerWriteLock(lockId, details, busyMessage, action, readConf
 }
 function buyerAdditionEligible(order, line, incoming) {
   if (!order?.isComplete || order.receiptOnly || order.submittedAt || normalize(order.destination) || !['CONFIRMED', 'PROFORMA REQUESTED'].includes(upper(order.status))) return false;
-  if (line.addedToOrderId || line.masterSubmittedAt || line.submittedToMasterAt || line.orderConfirmedAt || ['committedQtyCtn', 'committedQty', 'customerOrderQty', 'masterQtyCtn', 'completedQtyCtn'].some(field => hasValue(line[field]))) return false;
+  if (line.salesCancelledAt || line.addedToOrderId || line.masterSubmittedAt || line.submittedToMasterAt || line.orderConfirmedAt || ['committedQtyCtn', 'committedQty', 'customerOrderQty', 'masterQtyCtn', 'completedQtyCtn'].some(field => hasValue(line[field]))) return false;
   if (quantity(line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn) < 1) return false;
   const sameProduct = normalize(line.itemId) ? normalize(line.itemId) === normalize(incoming.itemId) : normalize(line.barcode) === normalize(incoming.barcode);
   return sameProduct && normalize(line.barcode) === normalize(incoming.barcode) && normalize(line.packingSize) === normalize(incoming.packingSize)
@@ -940,7 +1155,11 @@ async function planBuyerAddition(order, buyer) {
     const left = payloadData(orders.get(normalize(payloadData(a).orderId))), right = payloadData(orders.get(normalize(payloadData(b).orderId)));
     return String(left.confirmedAt || '').localeCompare(String(right.confirmedAt || '')) || normalize(a.title).localeCompare(normalize(b.title));
   });
-  const matches = order.pendingLines.map(line => candidates.find(record => buyerAdditionEligible(payloadData(orders.get(normalize(payloadData(record).orderId))), payloadData(record), line)) || null);
+  const submittedBatches = await readAcceptedSalesBatchIndex([...orders.values()].map(payloadData));
+  const matches = order.pendingLines.map(line => candidates.find(record => {
+    const item = payloadData(record), targetId = normalize(item.orderId);
+    return !submittedBatches.has(targetId) && buyerAdditionEligible(payloadData(orders.get(targetId)), item, line);
+  }) || null);
   const targetIds = [...new Set(matches.filter(Boolean).map(record => normalize(payloadData(record).orderId)))].sort();
   const acquired = [];
   try {
@@ -954,10 +1173,12 @@ async function planBuyerAddition(order, buyer) {
       const targetId = normalize(payloadData(match).orderId), record = orders.get(targetId);
       if (!groups.has(targetId)) {
         const fresh = await wixData.get(BUYER_ORDER_COLLECTION, record._id, { suppressAuth: true, consistentRead: true });
-        groups.set(targetId, { title: fresh.title, recordId: fresh._id, before: payloadData(fresh), lines: [] });
+        const before = payloadData(fresh);
+        const hasBatches = (await readAcceptedSalesBatches(before)).length > 0;
+        groups.set(targetId, { title: fresh.title, recordId: fresh._id, before, hasBatches, lines: [] });
       }
       const group = groups.get(targetId), fresh = freshLines.find(entry => entry._id === match._id), line = payloadData(fresh);
-      if (!fresh || !buyerAdditionEligible(group.before, line, incoming)) { pendingLines.push(incoming); continue; }
+      if (!fresh || group.hasBatches || !buyerAdditionEligible(group.before, line, incoming)) { pendingLines.push(incoming); continue; }
       const previousQty = quantity(line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn), nextQty = previousQty + incoming.quantityCtn;
       const actor = buyer.actorName || buyer.email;
       const after = { ...line, originalQuantityCtn: quantity(line.originalQuantityCtn ?? line.quantityCtn), effectiveRequestedQtyCtn: nextQty,
@@ -981,7 +1202,7 @@ async function planBuyerAddition(order, buyer) {
     throw error;
   }
 }
-async function finishBuyerAddition(order, buyer) {
+async function finishBuyerAddition(order, buyer, deferDraftReset = false) {
   if (!order.additionPlan) order = await planBuyerAddition(order, buyer);
   for (const targetId of order.additionTargetOrderIds || []) await acquireBuyerAdditionLock(targetId, order, buyer);
   // Keep order locks on failure. Restore unaccepted changes and retry the saved absolute plan.
@@ -1002,7 +1223,7 @@ async function finishBuyerAddition(order, buyer) {
       else await wixData.insert(BUYER_ORDER_AUDIT_COLLECTION, { _id: line.audit.auditId, title: line.audit.auditId, payload: JSON.stringify(line.audit) }, { suppressAuth: true });
     }
   }
-  const result = await finishBuyerOrder(order, buyer);
+  const result = await finishBuyerOrder(order, buyer, deferDraftReset);
   await releaseConfirmedBuyerAdditionLocks(order, buyer);
   return result;
   } catch (error) {
