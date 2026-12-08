@@ -34,9 +34,10 @@ const operate=async request=>{
     try{return await createPurchaseOperations({store:measured})(request);}
     finally{if(enabled)try{console.info('MASTER_SAVE_STEPS '+JSON.stringify({company:request.company,requestId:request.requestId,operation:request.operation,totalMs:Date.now()-started,steps}));}catch(_){/* Timing must not affect the save outcome. */}}
    },suppliers=createSharedSupplierOperations({store,brandOptions:getPointbaseBrands});
-const readPlannerWorkspace=async(company,staff)=>{
+const readPlannerWorkspace=async(company,staff,includeActivity=false)=>{
  const names=PURCHASE_COLLECTIONS[company];const [orders,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);
- return projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
+ const workspace=projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
+ return includeActivity?{...workspace,activity}:workspace;
 };
 const addSource=createPurchaseSourceOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});
 const decideQuantityCase=createQuantityCaseOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});
@@ -67,7 +68,7 @@ export const getPurchaseReferenceCost=webMethod(Permissions.SiteMember,async(com
 export const getPurchasePaidHistory=webMethod(Permissions.SiteMember,async(company,taskId)=>{
  const staff=await getPurchaseStaffContext(company,'VIEW');
  if(!PURCHASE_COLLECTIONS[company]||typeof taskId!=='string'||!/^[a-f0-9]{32}$/i.test(taskId))throw Error('Invalid reference task.');
- const workspace=await readPlannerWorkspace(company,staff),task=workspace.tasks.find(row=>row.id===taskId);
+ const workspace=await readPlannerWorkspace(company,staff,true),task=workspace.tasks.find(row=>row.id===taskId);
  const entries=await readSupplierSplitPaidPurchaseCosts({company,staff,task,workspace});
  return {company,taskId,entries};
 });

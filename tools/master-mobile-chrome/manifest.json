@@ -1,5 +1,5 @@
 {
-  "version": "20261208-paid-purchase-history-v1",
+  "version": "20261208-purchase-price-trend-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -189,8 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "purchase-live/index-20261124-split-surplus.html": "a8b4048f28dd2af43d3cbe5a0f9a0f890aa0d0e8d68609c1d16b401ea138516c",
+    "purchase-live/index-20261124-split-surplus.html": "3fd611cb6d493543a9cd015f5dc794cbad17c515cfdaa330a94eaee99cce8add",
     "purchase-live/app-20261125-dashboard-handle.js": "4292e2c3262b1bfd30a88959cb4e76b3f81d23a7aa4c3d5295f6c945bc962f9e",
-    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "53cc05fdabc90ae4995ec1b2d5218a5ab08dcfb7cc58184cfdf5f8d2aa730449"
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "d2d993bc2c07e08eb00c49f2f4841d3d9afebc8733b71dee7cf4f6bf120ad6f4"
   }
 }

@@ -3,8 +3,9 @@ import { procurementContentLock } from 'backend/paymentHandoff.js';
 import { PURCHASE_ORDER_COLLECTION, projectPurchaseOrders } from 'backend/purchaseOrderWorkflow.js';
 import { calculatePlanCosting } from 'backend/purchasePlan.js';
 import { normalizeStaffAccess } from 'backend/staffManagementPolicy.js';
+import { readCustomerShipments } from 'backend/customerShipmentLedger.js';
 import wixData from 'wix-data';
-import { createSettledPurchaseReferenceReader } from 'backend/settledPurchaseReference.js';
+import { createSettledPurchaseReferenceReader, projectPurchaseReferenceCustomers } from 'backend/settledPurchaseReference.js';
 
 const readOptions = { suppressAuth: true, consistentRead: true };
 const validProduct = ({ barcode, ea } = { barcode: '', ea: 0 }) => typeof barcode === 'string' && /^[0-9]{6,22}$/.test(barcode) &&
@@ -66,7 +67,12 @@ export async function readQuotationPaidPurchaseCosts({ record, customerId, produ
 
 export async function readSupplierSplitPaidPurchaseCosts({ company, staff, task, workspace }) {
   if (!task || task.archived || !validProduct(task) || !task.packing) throw Error('Purchase reference task is unavailable.');
-  const entries = await readReferences({ company, staff, products: [task], workspace });
-  return entries.map(({ supplierId, supplierName, purchaseOrderNo, netCostCtn, lockedAt, boughtCtn }) =>
-    ({ supplierId, supplierName, purchaseOrderNo, netCostCtn, lockedAt, boughtCtn }));
+  const entries = await readReferences({ company, staff, products: [task], workspace, includePurchaseDetails: true });
+  if (!entries.length) return [];
+  const customers = projectPurchaseReferenceCustomers(workspace, readCustomerShipments(workspace.activity),
+    new Set(entries.map(entry => entry.sourceTaskId)));
+  return entries.map(({ sourceTaskId, supplierId, supplierName, purchaseOrderNo, purchaseDate, netCostCtn,
+    lockedAt, boughtCtn, paidCtn, freeCtn, listPriceCtn, disc1, disc2, disc3 }) =>
+    ({ supplierId, supplierName, purchaseOrderNo, purchaseDate, netCostCtn, lockedAt, boughtCtn, paidCtn, freeCtn,
+      listPriceCtn, disc1, disc2, disc3, customers: customers.get(sourceTaskId) || [] }));
 }
