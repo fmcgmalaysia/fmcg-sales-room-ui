@@ -7,6 +7,7 @@ import wixData from 'wix-data';
 import { fetch } from 'wix-fetch';
 import wixRealtimeBackend from 'wix-realtime-backend';
 import { readAcceptedSalesBatchIndex, readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
+import { readSalesReviewState, runSalesReviewAction } from 'backend/sourceSalesOrderReview.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
 import { requireStaffCustomerAccess, staffMayAccessCustomer, getMasterSalesCreationAssignees, resolveMasterSalesCreationAssignee } from 'backend/masterStaffAccessClient.js';
 import { reserveWebQuotationCustomer, reserveWebQuotationPrimaryUser, reserveLinkedRegistrationPrimary, activateWebQuotationCustomer } from 'backend/webQuotationRegistration.js';
@@ -560,14 +561,44 @@ export const getSalesRoomOrderDetail = webMethod(
       .map((entry) => entry.data)
       .filter((line) => normalize(line.orderId) === normalize(orderId) && !line.addedToOrderId)
       .sort((a, b) => normalize(a.lineId).localeCompare(normalize(b.lineId)));
-    const [displayOrder] = await withMasterQuantities(normalize(orderEntry.data.customerId), [{...orderEntry.data, lines}]);
+    const [displayOrder] = orderEntry.data.masterReceipt?.submissionId
+      ? await withMasterQuantities(normalize(orderEntry.data.customerId), [{ ...orderEntry.data, lines }])
+      : [{ ...orderEntry.data, lines }];
     const sortRows=lines.map(line=>({record:{_id:line.itemId||line.productId||line.lineId},data:{productId:line.itemId||line.productId,barcode:line.barcode}}));
     const barcodes=[...new Set(lines.map(line=>normalize(line.barcode)).filter(Boolean))],sortProducts=[];
     for(let i=0;i<barcodes.length;i+=100){const batch=barcodes.slice(i,i+100),keys=[...batch,...batch.filter(value=>Number.isFinite(Number(value))).map(Number)];const result=await wixData.query('FMCGMALAYSIA').hasSome('barcode',keys).limit(1000).find({suppressAuth:true,consistentRead:true});sortProducts.push(...result.items);}
     const selectionOrder=await salesSelectionSortProjection(sortRows,sortProducts);
-    return Object.freeze({ ok: true, order: { ...displayOrder, selectionOrder, totalCartons: orderEntry.data.effectiveTotalCartons ?? orderEntry.data.totalCartons, estimatedTotal: orderEntry.data.effectiveEstimatedTotal ?? orderEntry.data.estimatedTotal } });
+    const batchReview = !orderEntry.data.receiptOnly && orderEntry.data.isComplete === true
+      ? await readSalesReviewState({ orderId: normalize(orderId), customerId: normalize(orderEntry.data.customerId) }) : null;
+    const review = batchReview && { ...batchReview,
+      canEdit: staffMayAccessCustomer(staff, 'EDIT_REVIEW_QTY', batchReview.customerId),
+      canSubmit: staffMayAccessCustomer(staff, 'SUBMIT_ORDER', batchReview.customerId) };
+    return Object.freeze({ ok: true, order: { ...displayOrder, review, selectionOrder, totalCartons: orderEntry.data.effectiveTotalCartons ?? orderEntry.data.totalCartons, estimatedTotal: orderEntry.data.effectiveEstimatedTotal ?? orderEntry.data.estimatedTotal } });
   }
 );
+
+export const runSalesRoomOrderReview = webMethod(Permissions.SiteMember, async input => {
+  const action = input?.action;
+  if (!['refresh-price', 'remove-item', 'submit', 'reconcile'].includes(action) ||
+      !/^[A-Za-z0-9_-]{1,160}$/.test(input?.orderId || '') ||
+      !/^[A-Za-z0-9_-]{16,80}$/.test(input?.requestId || '')) throw Error('Invalid order review request.');
+  const staff = await requireAuthorizedStaffContext();
+  const entry = (await readPayloadRows(BUYER_ORDER_COLLECTION))
+    .find(row => normalize(row.data.orderId) === input.orderId);
+  if (!entry) throw Error('Order was not found.');
+  const customerId = normalize(entry.data.customerId);
+  const submit = action === 'submit' || action === 'reconcile';
+  await findAuthorizedCustomer(customerId, staff, submit ? 'SUBMIT_ORDER' : 'EDIT_REVIEW_QTY');
+  if (!submit && (!/^[A-Za-z0-9_-]{1,160}$/.test(input.lineId || '') ||
+      !Number.isSafeInteger(input.previousQty) || !Number.isSafeInteger(input.previousCents))) {
+    throw Error('Refresh the order before editing this item.');
+  }
+  const state = await runSalesReviewAction({ action, orderId: input.orderId, customerId, staff,
+    lineId: input.lineId, requestId: input.requestId, previousQty: input.previousQty,
+    previousCents: input.previousCents, destination: input.destination,
+    batchRequest: submit ? { requestId: input.requestId, selection: input.selection } : undefined });
+  return { ok: true, receipt: state.receipt || null };
+});
 
 export const getSalesRoomOrderForm = webMethod(
   Permissions.SiteMember,

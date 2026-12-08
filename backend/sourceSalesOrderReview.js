@@ -7,9 +7,10 @@ import { createFmcgSalesOrderReceiver } from 'backend/masterQuoteTransport.js';
 import { readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
 
 const ORDERS = 'WixBuyerOrders', LINES = 'WixBuyerOrderLines', AUDIT = 'WixOrderAudit';
+const SELECTIONS = 'WixBuyerListItems';
 const readOptions = { suppressAuth: true, consistentRead: true }, writeOptions = { suppressAuth: true };
 const text = value => String(value ?? '').trim();
-const parse = record => JSON.parse(record.payload);
+const parse = record => typeof record.payload === 'string' ? JSON.parse(record.payload) : record.payload;
 const cartons = line => line.effectiveRequestedQtyCtn ?? line.requestedQtyCtn ?? line.quantityCtn;
 const cents = line => Math.round((line.salesAgreedCartonPrice ?? line.lockedPriceCtn ?? line.lockedUnitPrice) * 100);
 const amount = line => cartons(line) * cents(line);
@@ -50,7 +51,7 @@ async function scopedLines(customerId, orderId) {
   return result;
 }
 
-async function readReview(input) {
+export async function readSalesReviewState(input) {
   const { data: order } = await scopedOrders(input.customerId, input.orderId);
   const [entries, batches, lock] = await Promise.all([
     scopedLines(input.customerId, input.orderId),
@@ -65,7 +66,7 @@ async function readReview(input) {
   return {
     orderId: input.orderId, customerId: input.customerId, companyName: text(order.companyName),
     currency: text(order.currency), destination: order.destination || batches[0]?.receipt.destination || prepared?.destination || '',
-    editable: reviewable(order) && !lock, locked: orderLocked(order), pendingBatch: prepared?.batchNumber !== undefined ? {
+    editable: reviewable(order) && !lock && !orderLocked(order), locked: orderLocked(order), hasSubmittedBatch: batches.length > 0, pendingBatch: prepared?.batchNumber !== undefined ? {
       destination: prepared.destination, requestId: prepared.batchRequestId,
       selection: prepared.lines.map(line => ({ lineId: line.sourceLineId, qtyCtn: line.qtyCtn,
         priceCents: Math.round(line.sellingPricePc * line.eaPerCtn * 100) }))
@@ -76,6 +77,28 @@ async function readReview(input) {
       state: line.salesCancelledAt ? 'cancelled' : orderLocked(order) || transferred.has(line.lineId) ? 'submitted' : 'pending'
     }))
   };
+}
+
+async function publishedSelectionPrice(line, order) {
+  const unavailable = () => Error('My Selection has no published box price matching this item, packing and currency.');
+  const selectionId = text(line.itemId);
+  if (!selectionId) throw unavailable();
+  const record = await one(wixData.query(SELECTIONS).eq('_id', selectionId));
+  const item = record && parse(record);
+  const productId = text(item?.productId);
+  if (!item || item.customerId !== order.customerId || item.removed || !productId ||
+      text(item.quoteStatus).toUpperCase() !== 'VIEW QUOTE') throw unavailable();
+  const product = await one(wixData.query('FMCGMALAYSIA').eq('_id', productId));
+  const ea = Number(product?.ea ?? item.ea);
+  const barcode = text(item.barcode || item.unitBarcode || product?.barcode);
+  const currency = text(item.vipCurrency || order.currency).toUpperCase();
+  const priceCents = Math.round(Number(item.vipPriceCtn || item.quotePerCtn || item.vipPrice) * 100);
+  if (!product || text(product.pointBaseStatus).toUpperCase() !== 'ACTIVE' || !barcode ||
+      barcode !== text(line.barcode) || text(product.description || item.packingSize) !== text(line.packingSize) ||
+      !Number.isSafeInteger(ea) || ea <= 0 || ea !== line.eaPerCtn ||
+      currency !== text(order.currency).toUpperCase() || currency !== text(line.currency).toUpperCase() ||
+      !Number.isSafeInteger(priceCents) || priceCents <= 0) throw unavailable();
+  return priceCents;
 }
 
 async function applyLineReview(input) {
@@ -97,11 +120,13 @@ async function applyLineReview(input) {
     const auditId = 'SALE-REVIEW-' + createHash('sha256').update(JSON.stringify([orderId, action, lineId, requestId])).digest('hex').slice(0, 24);
     const existing = await one(wixData.query(AUDIT).eq('_id', auditId));
     if (existing) return;
-    if (line.salesCancelledAt || cartons(line) !== input.previousQty || cents(line) !== input.previousCents) {
+    if (line.salesCancelledAt || !Number.isSafeInteger(cartons(line)) || cartons(line) <= 0 ||
+        cartons(line) !== input.previousQty || cents(line) !== input.previousCents) {
       throw Error('This item was changed. Refresh the order.');
     }
     const cancelled = action === 'remove-item';
-    const nextCents = cancelled ? cents(line) : input.priceCents;
+    const nextCents = cancelled ? cents(line) : await publishedSelectionPrice(line, entry.data);
+    if (!cancelled && nextCents === cents(line)) return;
     const qty = cancelled ? 0 : cartons(line);
     const next = { ...line, ...(cancelled ? { salesCancelledAt: at, salesCancelledQtyCtn: cartons(line), originalQuantityCtn: line.originalQuantityCtn ?? line.quantityCtn,
       effectiveRequestedQtyCtn: 0, effectiveLineCbm: 0 } : { salesAgreedCartonPrice: nextCents / 100,
@@ -141,24 +166,29 @@ async function applyLineReview(input) {
   }
 }
 
-async function operate(input) {
+export async function runSalesReviewAction(input) {
   const { orderId, customerId, staff, action, destination, batchRequest } = input;
-  if (action === 'read') return readReview(input);
+  if (action === 'read') return readSalesReviewState(input);
   if (action === 'refresh-price' || action === 'remove-item') {
     await applyLineReview(input);
-    return readReview(input);
+    return readSalesReviewState(input);
   }
   const readPayloadRows = async collection => collection === ORDERS ? [await scopedOrders(customerId, orderId)]
     : collection === LINES ? scopedLines(customerId, orderId) : [];
+  if (!['submit', 'reconcile'].includes(action) || !batchRequest) throw Error('Select the products for this batch.');
   const receipt = await submitNctSalesOrder({ orderId, staff, destination, batchRequest,
     reconcileOnly: action === 'reconcile', readPayloadRows,
     authorizeCustomer: async id => { if (id !== customerId) throw Error('Order customer scope changed.'); },
     putPayload: async () => { throw Error('Legacy order mutation is unavailable in this workflow.'); }
   });
-  return { ...await readReview(input), batchReceived: Boolean(receipt) };
+  return { ...await readSalesReviewState(input), receipt };
 }
 
 export const receiveMasterSalesOrderReview = createFmcgSalesOrderReceiver({
   getSecret: () => getSecret('MASTER_WEB_QUOTATION_SHARED_SECRET'),
-  operate
+  async operate(input) {
+    const result = await runSalesReviewAction(input);
+    const { receipt, ...review } = result;
+    return receipt === undefined ? result : { ...review, batchReceived: Boolean(receipt) };
+  }
 });

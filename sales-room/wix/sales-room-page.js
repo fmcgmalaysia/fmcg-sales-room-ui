@@ -1,4 +1,5 @@
 import { connectAccountSession } from 'public/wix-account-session.js';
+import { runSalesRoomOrderReview } from 'backend/onboarding.web';
 import { salesRoomShipment } from 'backend/onboarding.web';
 import { createSalesRoomCustomer, getSalesRoomCustomers, getSalesRoomCustomerDetail, getAssignableSalesStaff, updateSalesRoomCustomerProfile, updateSalesRoomSelectionLimit, saveSalesRoomCustomerUser, getSalesRoomCustomerAudit, recordSalesRoomActivity, getSalesRoomActivityForAdmin, getSalesRoomCustomersOperational, getSalesRoomConfirmedOrders, getSalesRoomOrderDetail, checkSalesRoomOrderReceipt, getSalesRoomOrderForm, submitSalesRoomOrder, createSalesRoomProforma, confirmSalesRoomOrderForm, updateSalesRoomCustomerLifecycle, addSalesRoomCustomerUser, reviewSalesRoomCustomerUser, getSalesRoomOrderProgress, saveSalesRoomOrderQty, saveSalesRoomOrderPo, saveSalesRoomOrderPlanning } from 'backend/onboarding.web';
 import { getFxRateSettings, saveAndSyncFxRates } from 'backend/fxRates.web.js';
@@ -445,6 +446,16 @@ $w.onReady(function () {
         salesRoom.postMessage({ type: 'SALES_ROOM_ORDER_DETAIL', ...(await getSalesRoomOrderDetail(message.orderId || '')) });
       }
       catch (error) { salesRoom.postMessage({ type: 'SALES_ROOM_ORDER_DETAIL', ok: false, error: error?.message || 'Order detail could not be loaded.' }); }
+      return;
+    }
+    if (message.type === 'SALES_ROOM_BATCH_REVIEW_REQUEST') {
+      const key = { type: 'SALES_ROOM_BATCH_REVIEW_RESULT', requestId: message.requestId,
+        orderId: message.orderId, action: message.action };
+      try {
+        salesRoom.postMessage({ ...key, ...await runSalesRoomOrderReview(message) });
+      } catch (error) {
+        salesRoom.postMessage({ ...key, ok: false, error: error?.message || 'Review could not be updated.' });
+      }
       return;
     }
     if (message.type === 'SALES_ROOM_ORDER_QTY_UPDATE') {
