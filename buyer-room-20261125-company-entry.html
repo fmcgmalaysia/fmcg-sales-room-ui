@@ -3,9 +3,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="build-version" content="20261120-selection-removal-requote-v1">
-<meta name="buyer-order-recovery-build" content="20261125-buyer-order-recovery-v1">
+<meta name="buyer-order-recovery-build" content="20261207-buyer-order-confirmation-recovery-v2">
 <meta name="buyer-mobile-layout-build" content="20261123-buyer-mobile-layout-v1">
 <meta name="buyer-mobile-order-build" content="20261201-selection-scroll-tools-v1">
+<meta name="buyer-selection-search-build" content="20261206-selection-search-arrows-v2">
+<meta name="buyer-selection-limit-build" content="20261206-selection-limit-disclosure-v1">
+<meta name="buyer-selection-search-icons-build" content="20261206-selection-search-arrow-icons-v2">
 <meta name="buyer-track-progress-build" content="20261123-buyer-track-progress-v1">
 <meta name="buyer-current-shipment-progress-build" content="20261126-buyer-current-shipment-loaded-v1">
 <meta name="buyer-mobile-quantity-build" content="20261123-buyer-mobile-quantity-visible-v1">
@@ -755,16 +758,20 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
 #myRows .selection-row.selection-search-target{
   background-color:#e2f0e7;box-shadow:inset 3px 0 #12883e
 }
-#mySearchStatus{color:#52677e;font-size:11px;white-space:nowrap}
+#mySearchStatus{flex:none;color:#cbd8e2;font-size:11px;white-space:nowrap}
 #mySearchStatus:empty{display:none}
 #mySearchClear{flex:none;border:0;padding:0 4px;background:transparent;color:#52677e;font-size:18px;line-height:1;cursor:pointer}
+#myView #selectionSearch{height:30px;gap:4px;padding:0;border:0;background:transparent;box-shadow:none}
+#selectionSearch .selection-search-field{display:flex;flex:1;align-items:center;gap:6px;min-width:0;height:30px;padding-inline:8px;border:1px solid #bacbd9;border-radius:5px;background:#fff;color:#415b70}
+#selectionSearch .selection-search-field:focus-within{border-color:#5b9270;outline:2px solid #d6e8dc}
+#mySearchSteps{display:flex;flex:none;gap:4px}
+#mySearchSteps[hidden]{display:none}
+#mySearchSteps button{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #bacbd9;border-radius:4px;background:#fff;color:#214e75;cursor:pointer}
+#mySearchSteps button svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mySearchSteps button:disabled{color:#63778a;cursor:default}
+#mySearchSteps button:not(:disabled):is(:hover,:focus-visible){background:#e2f0e7;border-color:#5b9270}
+#mySearchSteps button:focus-visible{outline:2px solid #12883e;outline-offset:1px}
 #mySearch::-webkit-search-cancel-button{display:none}
-#myView .toolbar-search:has(#mySearch){position:relative;container-type:inline-size}
-@container (max-width:180px) {
-  #mySearchStatus:not(:empty){
-    position:absolute;top:100%;right:0;z-index:1;padding:2px 5px;background:#fff
-  }
-}
 </style>
 <style id="buyer-selection-scroll-tools">
 #myView .selection-order-summary{
@@ -827,17 +834,31 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
     position:static;grid-row:2;grid-template-rows:var(--selection-filter-row);align-items:center
   }
   .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filters{grid-area:1/1/2/2}
-  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-limit-row{grid-area:1/2/2/3;min-height:0;margin:0}
+  .touch-buyer #myView .page-title:has(>.selection-limit-row){
+    display:grid;grid-template-columns:auto max-content minmax(0,1fr);gap:1px 8px
+  }
+  .touch-buyer #myView .page-title:has(>.selection-limit-row)>.buyer-title-menu{grid-area:1/1/3/2}
+  .touch-buyer #myView .page-title:has(>.selection-limit-row)>h1{grid-area:1/2/2/3}
+  .touch-buyer #myView .page-title:has(>.selection-limit-row)>.inline-stats{grid-area:1/3/2/4}
+  .touch-buyer #myView .page-title>.selection-limit-row{grid-area:2/2/3/-1;min-height:0;margin:0;justify-self:start}
+  .touch-buyer #myView .page-title>.selection-limit-row .limit-popover{left:0;right:auto;width:min(390px,calc(100vw - 76px))}
+  .touch-buyer #myView .page-title>.selection-limit-row .limit-popover:before{left:5px;right:auto}
+  .touch-buyer #myView .buyer-selection-tools>#browse{grid-area:1/2/2/3;justify-self:end}
   .touch-buyer #myView .selection-order-summary{grid-row:3;gap:5px 8px}
-  .touch-buyer #myView .toolbar-search:has(#mySearch){height:32px;padding-inline:10px;gap:6px}
   .touch-buyer #myView .toolbar-search #mySearch{font-size:12px}
   .touch-buyer #myView .selection-order-summary .toolbar-search{grid-area:1/1/2/-1;max-width:none;margin:0}
-  .touch-buyer #myView>.page-head>#browse,
+  .touch-buyer #myView #browse,
   .touch-buyer #myView .selection-order-summary #submitOrder{height:32px;min-height:32px;padding-inline:8px;font-size:11px;font-weight:700}
-  .touch-buyer #myView>.page-head>#browse .plus{width:14px;height:14px;flex-basis:14px}
+  .touch-buyer #myView #browse .plus{width:14px;height:14px;flex-basis:14px}
   .touch-buyer #myView #currentPanel .row.head{top:calc(var(--top) + var(--selection-order-space,90px))}
   .touch-buyer #myView #currentPanel .grid .row{grid-template-columns:27px 40px minmax(0,1fr) minmax(61px,20%) 44px}
   .touch-buyer #myView #currentPanel .grid .row>.selection-qty-cell{padding-inline:0}
+}
+@media(max-width:360px){
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .buyer-selection-tools{column-gap:4px}
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filter{padding-inline:2px}
+  .touch-buyer #myView:not(:has(#removedPanel.active)) .selection-filter b{margin-left:1px;font-size:11px}
+  .touch-buyer #myView .buyer-selection-tools>#browse .plus{display:none}
 }
 </style>
 </head>
@@ -876,7 +897,7 @@ body,.shell{background:#fff}.global-header{height:var(--top);padding:0 25px;back
       <div class="buyer-selection-tools"><div class="list-tabs-bar selection-toolbar"><div class="selection-filters" role="tablist" aria-label="Filter My Selection"><button class="selection-filter active" id="currentTab" type="button" data-list-mode="current" data-selection-filter="all" role="tab" aria-selected="true" aria-pressed="true">All <b id="currentCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="food" role="tab" aria-selected="false" aria-pressed="false">Food <b id="foodCount">0</b></button><button class="selection-filter" type="button" data-selection-filter="nonfood" role="tab" aria-selected="false" aria-pressed="false">Non-food <b id="nonFoodCount">0</b></button><button class="selection-filter removed-filter" id="removedTab" type="button" data-list-mode="removed" role="tab" aria-selected="false">Removed <b id="removedCount">0</b></button></div></div>
       <div class="selection-limit-row"><div class="showing" id="myShowing" aria-live="polite">Loading your company workspace…</div><span class="limit-note"><button class="limit-lock" id="limitInfoButton" type="button" aria-label="How selection limits and V.I.P quotations work" aria-expanded="false" aria-controls="limitInfo"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg></button><b id="selectionSummaryCount">0</b> of <b id="selectionLimit">100</b> <span class="limit-unit">selected</span><span class="limit-popover" id="limitInfo" role="dialog" aria-label="Selection limit information" hidden><strong>How V.I.P quotations and selection limits work</strong><p>After you select products, we will provide V.I.P prices within 24 hours. You can then download the product details and current quotation.</p><ul class="limit-tiers"><li><span>New account</span><b>100 SKUs</b></li><li><span>Contact Customer Service</span><b>Up to 300 SKUs</b></li><li><span>After your first completed transaction</span><b>500 SKUs automatically</b></li><li><span>Highest account access</span><b>700 SKUs</b></li></ul></span></span><span class="selection-progress" aria-hidden="true"><i id="selectionProgress"></i></span></div>
       </div>
-      <div class="selection-order-summary" id="selectionOrderSummary" aria-label="Search and order summary"><div class="metric"><label>Total CTN</label><strong id="sumCtn">0 CTN</strong></div><div class="metric"><label>CBM</label><strong id="sumCbm">0.0000</strong></div><div class="metric"><label>Amount</label><strong id="sumAmount">—</strong></div><div class="toolbar-search" id="selectionSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" aria-describedby="mySearchStatus" autocomplete="off"><span id="mySearchStatus" role="status"></span><button id="mySearchClear" type="button" aria-label="Clear product search" hidden>×</button></div><div class="order-submit"><button class="btn primary" id="submitOrder">Review Request</button></div></div>
+      <div class="selection-order-summary" id="selectionOrderSummary" aria-label="Search and order summary"><div class="metric"><label>Total CTN</label><strong id="sumCtn">0 CTN</strong></div><div class="metric"><label>CBM</label><strong id="sumCbm">0.0000</strong></div><div class="metric"><label>Amount</label><strong id="sumAmount">—</strong></div><div class="toolbar-search" id="selectionSearch"><div class="selection-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg><input id="mySearch" type="search" aria-label="Find product by name or barcode" placeholder="Product name or barcode" aria-describedby="mySearchStatus" autocomplete="off"><button id="mySearchClear" type="button" aria-label="Clear product search" hidden>×</button></div><span id="mySearchStatus" role="status"></span><div id="mySearchSteps" role="group" aria-label="Search matches"><button id="mySearchPrev" type="button" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5v-9m-4 4 4-4 4 4"/></svg></button><button id="mySearchNext" type="button" aria-label="Next match" title="Next match (Enter)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9m-4-4 4 4 4-4"/></svg></button></div></div><div class="order-submit"><button class="btn primary" id="submitOrder">Review Request</button></div></div>
       <div class="list-panel active" id="currentPanel"><div class="table-wrap"><div class="grid"><div class="row head"><div class="selection-row-number">No.</div><div>Image</div><div>Products</div><div class="selection-note">Note</div><div>V.I.P Price</div><div>Added Time</div><div>Last Quoted</div><div class="selection-qty-head"><span class="desktop-order-label">Order</span><span class="mobile-order-label">Qty (CTN)</span></div><div class="selection-line-cbm">Line CBM</div><div class="selection-last-order" title="Most recent Sales Invoice for this product">Last Order</div><div class="remove-head">Remove</div></div><div id="myRows" class="empty">
         <div id="buyerSelectionLoading" class="selection-loading">
           <div class="selection-loading-status">
@@ -1080,26 +1101,32 @@ function repositionSelectionRow(item) {
   focused?.focus({preventScroll:true});
   findSelectionRow();
 }
-function findSelectionRow(reveal = false) {
+let selectionSearchScope = '';
+let selectionSearchId = '';
+function findSelectionRow(reveal = false, step = 0) {
   const list = $('myRows');
   const status = $('mySearchStatus');
   const term = $('mySearch').value.trim().toLowerCase();
-  list.querySelector('.selection-search-target')?.classList.remove('selection-search-target');
-  if (!term || state.listMode !== 'current' || !state.customerId) {
-    status.textContent = '';
-    return;
+  const scope = JSON.stringify([state.customerId, state.listMode, term]);
+  if (selectionSearchScope !== scope) {
+    selectionSearchScope = scope;
+    selectionSearchId = '';
   }
-  const rows = [...list.querySelectorAll('.selection-row')];
-  const index = rows.findIndex(row => ['.name', '.selection-barcode'].some(selector =>
+  const searching = Boolean(term && state.listMode === 'current' && state.customerId);
+  const rows = searching ? [...list.querySelectorAll('.selection-row')] : [];
+  const matches = rows.filter(row => ['.name', '.selection-barcode'].some(selector =>
     row.querySelector(selector)?.textContent.toLowerCase().includes(term)));
-  if (index === -1) {
-    status.textContent = 'No match';
-    return;
-  }
-  const target = rows[index];
-  target.classList.add('selection-search-target');
-  status.textContent = 'Row ' + selectionRowNumber(index);
-  if (reveal) target.scrollIntoView({block:'center', inline:'nearest'});
+  const previous = matches.findIndex(row => row.dataset.id === selectionSearchId);
+  const index = previous < 0 ? (step < 0 ? matches.length - 1 : 0) : (previous + step + matches.length) % matches.length;
+  const target = matches[index];
+  list.querySelector('.selection-search-target')?.classList.remove('selection-search-target');
+  target?.classList.add('selection-search-target');
+  selectionSearchId = target?.dataset.id || '';
+  for (const button of $('mySearchSteps').querySelectorAll('button')) button.disabled = matches.length < 2;
+  if (!searching) status.textContent = '';
+  else if (!target) status.textContent = 'No match';
+  else status.textContent = matches.length > 1 ? `${index + 1} / ${matches.length}` : 'Row ' + selectionRowNumber(rows.indexOf(target));
+  if (reveal && target) target.scrollIntoView({block:'center', inline:'nearest'});
 }
 function renderSelectionRows(){if(!state.customerId&&$('buyerSelectionLoading'))return;const foodCount=state.my.filter(isFoodItem).length,nonFoodCount=state.my.length-foodCount,categoryItems=state.selectionFilter==='food'?state.my.filter(isFoodItem):state.selectionFilter==='nonfood'?state.my.filter(item=>!isFoodItem(item)):state.my,items=bySelectionQuantity(categoryItems);$('myCount').textContent=state.my.length;$('currentCount').textContent=state.my.length;$('selectionSummaryCount').textContent=state.my.length;$('selectionProgress').style.width=`${Math.min(100,state.selectionLimit?state.my.length/state.selectionLimit*100:0)}%`;const awaitingCount=state.my.filter(isAwaiting).length;$('awaitingCount').textContent=awaitingCount;$('awaitingCount').toggleAttribute('data-empty',awaitingCount===0);$('foodCount').textContent=foodCount;$('nonFoodCount').textContent=nonFoodCount;document.querySelectorAll('[data-selection-filter]').forEach(button=>{const active=state.listMode==='current'&&button.dataset.selectionFilter===state.selectionFilter;button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-selected',String(active));button.classList.toggle('active',active)});const label=state.selectionFilter==='food'?'FOOD':state.selectionFilter==='nonfood'?'NON-FOOD':'';$('myShowing').textContent=label?`Showing ${items.length} ${label} products`:`Showing ${items.length} of ${state.my.length} products`;$('myRows').className=items.length?'':'empty';closeSelectionRemove();$('myRows').innerHTML=items.length?items.map((item,index)=>row(item,false,index)).join(''):'<strong>No products here</strong>';$('removedCount').textContent=state.removed.length;bindRows();bindSelectionQuantityControls($('myRows'));summary();markDisplayedQuotesSeen('my',items)}
 function renderMy(){
@@ -1117,7 +1144,19 @@ function placeSelectionSearch() {
   const host = state.listMode === 'removed' ? $('myView').querySelector('.selection-toolbar') : summary;
   if (search.parentElement !== host) host.insertBefore(search, host === summary ? summary.lastElementChild : null);
 }
-function showListMode(mode){state.listMode=mode==='removed'?'removed':'current';document.body.classList.toggle('removed-history-active',state.listMode==='removed');$('currentPanel').classList.toggle('active',state.listMode==='current');$('removedPanel').classList.toggle('active',state.listMode==='removed');document.querySelectorAll('[data-list-mode]').forEach(x=>{const active=x.dataset.listMode===state.listMode;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active))});if(state.listMode==='removed')document.querySelectorAll('[data-selection-filter]').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false');x.setAttribute('aria-pressed','false')});placeSelectionSearch();updateSelectionSearchPlaceholder();if(state.listMode==='removed')closeExportMenus();state.listMode==='current'?renderMy():renderRemoved()}
+function placeSelectionMobileControls() {
+  const view = $('myView');
+  const heading = view.querySelector('.page-head');
+  const tools = view.querySelector('.buyer-selection-tools');
+  const limit = view.querySelector('.selection-limit-row');
+  const catalogue = $('browse');
+  const mobile = mobileSelection.matches && state.listMode === 'current';
+  const limitHost = mobile ? heading.querySelector('.page-title') : tools;
+  const catalogueHost = mobile ? tools : heading;
+  if (catalogue.parentElement !== catalogueHost) catalogueHost.append(catalogue);
+  if (limit.parentElement !== limitHost) limitHost.append(limit);
+}
+function showListMode(mode){state.listMode=mode==='removed'?'removed':'current';document.body.classList.toggle('removed-history-active',state.listMode==='removed');$('currentPanel').classList.toggle('active',state.listMode==='current');$('removedPanel').classList.toggle('active',state.listMode==='removed');document.querySelectorAll('[data-list-mode]').forEach(x=>{const active=x.dataset.listMode===state.listMode;x.classList.toggle('active',active);x.setAttribute('aria-selected',String(active))});if(state.listMode==='removed')document.querySelectorAll('[data-selection-filter]').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false');x.setAttribute('aria-pressed','false')});placeSelectionSearch();placeSelectionMobileControls();updateSelectionSearchPlaceholder();if(state.listMode==='removed')closeExportMenus();state.listMode==='current'?renderMy():renderRemoved()}
 function ctnPrice(x){return num(x.vipPriceCtn)||(num(x.vipPriceEa)*num(x.ea))}
 function historyUnitsPerCarton(line){const current=state.my.find(item=>String(item.id)===String(line.itemId));if(num(current?.ea)>0)return num(current.ea);const factors=[...String(line.packingSize||'').matchAll(/[x×]\s*(\d+(?:\.\d+)?)/gi)].map(match=>num(match[1])).filter(value=>value>0);return factors.length?factors.reduce((total,value)=>total*value,1):0}
 function historyPcPrice(line,ctn){if(num(line.lockedPricePc)>0)return num(line.lockedPricePc);const units=historyUnitsPerCarton(line);return units&&ctn?ctn/units:0}
@@ -1141,10 +1180,12 @@ discardCompanyQuantities.setAttribute('aria-labelledby', 'discardCompanyQuantiti
 discardCompanyQuantities.innerHTML = '<h2 id="discardCompanyQuantitiesTitle">Unsaved quantities</h2><p>Stay to save your changes, or discard the unsaved changes and switch companies.</p><div class="buyer-company-choices"><button type="button" data-keep-quantities>Stay and edit quantities</button><button type="button" data-discard-quantities>Discard and switch</button></div>';
 document.body.append(discardCompanyQuantities);
 const companyDialogs=[...document.querySelectorAll('dialog.buyer-company-dialog')];
+const selectionLimitDisclosure=$('limitInfo');
 const companyDialogObserver=new MutationObserver(() => {
-  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:companyDialogs.some(dialog=>dialog.open)});
+  post('BUYER_ROOM_COMPANY_DIALOG_STATE',{open:!selectionLimitDisclosure.hidden||companyDialogs.some(dialog=>dialog.open)});
 });
 for(const dialog of companyDialogs)companyDialogObserver.observe(dialog,{attributeFilter:['open']});
+companyDialogObserver.observe(selectionLimitDisclosure,{attributeFilter:['hidden']});
 
 document.addEventListener('buyer-company-switch-request', event => {
   if (!quantityEditsBlocked()) return;
@@ -1252,6 +1293,7 @@ function hideOrderWait(){$('orderWaitBg').classList.remove('show');$('orderWaitB
 function requestQuantityReview(){
   if(state.quantityReviewRequested||state.orderSubmitting||$('submitModalBg').classList.contains('show'))return;
   if(pendingOrderRequestId){showOrderRecovery();return}
+  if(cleanupPendingRequestId){startOrderStatusCheck(cleanupPendingRequestId);return}
   showOrderWait(true);
   state.quantityReviewRequested=true;
   document.querySelectorAll('#myRows [data-qty]').forEach(input=>{const item=state.my.find(x=>String(x.id)===input.dataset.qty);if(item&&isOrderable(item)&&!input.disabled&&!input.readOnly&&state.quantityDrafts.get(String(item.id))?.editing)confirmQuantityDraft(item,input,false)});
@@ -1433,6 +1475,7 @@ function summary(){const ordered=state.my.filter(x=>isOrderable(x)&&num(x.orderQ
 const selectionImageDialog=$('selectionImageDialog'),selectionImage=$('selectionImage');
 const selectionRemoveDialog=$('selectionRemoveDialog');
 const mobileSelection=matchMedia('(max-width:880px)');
+placeSelectionMobileControls();
 const mobileQtySheet=$('mobileQtySheet'),mobileQtyInput=$('mobileQtyInput');
 const selectionRows=$('myRows');
 let mobileQtyItemId='',mobileQtyCustomer='';
@@ -1499,7 +1542,8 @@ function updateSelectionSearchPlaceholder(){
   const removed = state.listMode === 'removed';
   input.placeholder = removed ? 'Search removed products' : 'Product name or barcode';
   input.setAttribute('aria-label', removed ? 'Search removed products' : 'Find product by name or barcode');
-  if (removed) $('mySearchStatus').textContent = '';
+  $('mySearchSteps').hidden = removed;
+  if (removed) findSelectionRow();
 }
 updateSelectionSearchPlaceholder();
 selectionRows.addEventListener('pointerdown',event=>{
@@ -1589,6 +1633,7 @@ selectionImageDialog.addEventListener('close',()=>{
   selectionImage.removeAttribute('src');
 });
 mobileSelection.addEventListener('change',event=>{
+  placeSelectionMobileControls();
   closeSelectionRemove();
   clearSwipeFeedback(selectionSwipe);
   selectionSwipe=null;
@@ -1711,7 +1756,11 @@ window.addEventListener('scroll',()=>{
   }
   selectionScrollPosition=position;
 },{passive:true});
-function setLimitInfo(open){$('limitInfo').hidden=!open;$('limitInfoButton').setAttribute('aria-expanded',String(open))}
+function setLimitInfo(open){
+  if(selectionLimitDisclosure.hidden===!open)return;
+  selectionLimitDisclosure.hidden=!open;
+  $('limitInfoButton').setAttribute('aria-expanded',String(open));
+}
 $('limitInfoButton').onclick=event=>{event.stopPropagation();setLimitInfo($('limitInfo').hidden)};
 $('accountAddUser').onclick=()=>{const form=$('accountUserForm'),opening=form.hidden;form.hidden=!opening;$('accountAddUser').setAttribute('aria-expanded',String(opening));$('accountUserFormStatus').textContent='';if(opening)$('accountNewUserName').focus()};$('accountCancelUser').onclick=()=>{$('accountUserForm').reset();$('accountUserForm').hidden=true;$('accountAddUser').setAttribute('aria-expanded','false');$('accountUserFormStatus').textContent=''};$('accountUserForm').onsubmit=e=>{e.preventDefault();const button=$('accountSaveUser'),status=$('accountUserFormStatus');button.disabled=true;status.className='account-form-status';status.textContent='Submitting request…';post('BUYER_ROOM_USER_REQUEST',{requestId:crypto.randomUUID(),payload:{name:$('accountNewUserName').value.trim(),email:$('accountNewUserEmail').value.trim(),mobile:$('accountNewUserMobile').value.trim()}})};
 function openAccountNotification(notification){showView('account');const row=document.querySelector(`[data-account-user="${CSS.escape(String(notification.targetUserId||''))}"]`);if(row){row.classList.add('account-row-focus');row.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>row.classList.remove('account-row-focus'),2500)}post('BUYER_ROOM_NOTIFICATIONS_READ',{eventIds:[notification.eventId]});notification.read=true;updateNotificationBadge();$('quoteNotifications').hidden=true;$('quoteBell').setAttribute('aria-expanded','false')}
@@ -1730,6 +1779,20 @@ function searchSelection(event) {
 }
 $('mySearch').oninput = searchSelection;
 $('mySearch').addEventListener('compositionend', searchSelection);
+$('mySearch').addEventListener('keydown', event => {
+  const input = event.currentTarget;
+  if (event.isComposing || state.listMode !== 'current' || !input.value || !['Enter', 'ArrowUp', 'ArrowDown', 'Escape'].includes(event.key)) return;
+  event.preventDefault();
+  if (event.key === 'Escape') {
+    input.value = '';
+    searchSelection();
+    return;
+  }
+  const backwards = event.key === 'ArrowUp' || (event.key === 'Enter' && event.shiftKey);
+  findSelectionRow(true, backwards ? -1 : 1);
+});
+$('mySearchPrev').onclick = () => findSelectionRow(true, -1);
+$('mySearchNext').onclick = () => findSelectionRow(true, 1);
 $('mySearchClear').onclick = () => {
   $('mySearch').value = '';
   searchSelection();
@@ -1739,11 +1802,12 @@ function closeExportMenus(){document.querySelectorAll('.export-wrap').forEach(w=
 function reviewDate(){return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date()).replaceAll('/','-')}
 function clearOrderSubmitError(){const box=$('orderSubmitError');box.hidden=true;box.textContent=''}
 function showOrderSubmitError(message){const detail=String(message||'Order could not be confirmed.');const uncertain=/\b(?:500|502|503|504)\b|timeout|timed out|network|failed to fetch/i.test(detail);const box=$('orderSubmitError');box.textContent=(uncertain?'Submission status not confirmed. Your request may already have been received. Check Track Orders before sending again.':'Request needs attention. Your entered quantities have been kept.')+'\n'+detail;box.hidden=false;box.focus()}
-let pendingOrderRequestId='', activeOrderRequestId='', receivedOrderRequestId='', orderResponseTimer;
+let pendingOrderRequestId='', activeOrderRequestId='', receivedOrderRequestId='', cleanupPendingRequestId='', orderResponseTimer;
+let orderConfirmationRecovery=false;
 const orderRecovery = document.createElement('dialog');
 orderRecovery.className='buyer-company-dialog';
 orderRecovery.setAttribute('aria-labelledby','orderRecoveryHeading');
-orderRecovery.innerHTML='<h2 id="orderRecoveryHeading">Resume order request</h2><p data-order-recovery-company></p><p data-order-recovery-detail></p><div class="buyer-company-choices"><button type="button" data-resume-order>Check and resume request</button><button type="button" data-order-recovery-close>Later</button></div>';
+orderRecovery.innerHTML='<h2 id="orderRecoveryHeading">Resume order request</h2><p data-order-recovery-company></p><p data-order-recovery-detail role="status"></p><div class="buyer-company-choices"><button type="button" data-resume-order>Check and resume request</button><button type="button" data-order-recovery-close>Later</button></div>';
 document.body.append(orderRecovery);
 const selectionOverlays=[selectionImageDialog,selectionRemoveDialog,mobileQtySheet,orderRecovery,$('submitModalBg'),$('orderWaitBg'),$('orderReceivedBg')];
 let selectionOverlayOpen=false;
@@ -1754,13 +1818,25 @@ const selectionOverlayObserver=new MutationObserver(()=>{
   post('BUYER_ROOM_SELECTION_IMAGE_STATE',{open});
 });
 for(const node of selectionOverlays)selectionOverlayObserver.observe(node,{attributes:true,attributeFilter:['open','class']});
-function showOrderRecovery(message=''){
+function showOrderRecovery(message='',checking=false){
   orderRecovery.querySelector('[data-order-recovery-company]').textContent=state.companyName;
-  orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'This request may already have been received. Continue with the same request to avoid sending it twice.';
+  const check=orderRecovery.querySelector('[data-resume-order]');
+  if(orderConfirmationRecovery){
+    orderRecovery.querySelector('#orderRecoveryHeading').textContent='Order status';
+    orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'The order is not yet confirmed. Please contact Sales if the status stays unchanged.';
+    check.textContent='Check status';
+    check.disabled=checking;
+  }else orderRecovery.querySelector('[data-order-recovery-detail]').textContent=message||'This request may already have been received. Continue with the same request to avoid sending it twice.';
   if(!orderRecovery.open)orderRecovery.showModal();
+}
+function startOrderStatusCheck(requestId,automatic=false){
+  if(!requestId)return;
+  showOrderRecovery(requestId===receivedOrderRequestId?'Order received. Updating order quantities…':'Checking your order. Please do not send it again.',true);
+  post('BUYER_ROOM_CHECK_ORDER_STATUS',{requestId,automatic});
 }
 orderRecovery.querySelector('[data-order-recovery-close]').onclick=()=>orderRecovery.close();
 orderRecovery.querySelector('[data-resume-order]').onclick=()=>{
+  if(orderConfirmationRecovery){startOrderStatusCheck(pendingOrderRequestId||cleanupPendingRequestId);return}
   if(!pendingOrderRequestId||state.orderSubmitting)return;
   orderRecovery.close();
   sendOrderRequest('BUYER_ROOM_RESUME_ORDER',{requestId:pendingOrderRequestId});
@@ -1775,6 +1851,11 @@ function sendOrderRequest(type,request){
     if(!state.orderSubmitting)return;
     hideOrderWait();
     state.orderSubmitting=false;$('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
+    if(orderConfirmationRecovery){
+      pendingOrderRequestId=activeOrderRequestId;
+      startOrderStatusCheck(pendingOrderRequestId,true);
+      return;
+    }
     if(pendingOrderRequestId)showOrderRecovery();
     else if(state.pendingOrder){
       $('submitModalBg').classList.add('show');
@@ -1789,7 +1870,9 @@ function openOrderReview(){
   state.pendingOrder=ordered.map(x=>({itemId:x.id,quantityCtn:num(x.orderQtyCtn)}));
   const signature=JSON.stringify(state.pendingOrder);
   $('reviewPoNumber').value=state.orderAttempt?.signature===signature?(state.orderAttempt.customerPoNumber||''):'';
-  if(!state.orderAttempt||state.orderAttempt.signature!==signature)state.orderAttempt={signature,requestId:crypto.randomUUID()};
+  if(!state.orderAttempt||state.orderAttempt.signature!==signature)state.orderAttempt={
+    signature,requestId:crypto.randomUUID(),draftEdits:new Map(ordered.map(item=>[String(item.id),String(item.qtyEditedAt||'')]))
+  };
   clearOrderSubmitError();
   $('reviewPoNumber').readOnly=state.orderAttempt.customerPoNumber!==undefined;
   $('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
@@ -1809,7 +1892,7 @@ $('confirmSubmit').onclick=()=>{
   state.orderAttempt.customerPoNumber=customerPoNumber;
   $('reviewPoNumber').readOnly=true;
   clearOrderSubmitError();
-  sendOrderRequest('BUYER_ROOM_SUBMIT_ORDER',{lines:state.pendingOrder,requestId:state.orderAttempt.requestId,customerPoNumber:state.orderAttempt.customerPoNumber});
+  sendOrderRequest('BUYER_ROOM_SUBMIT_ORDER',{lines:state.pendingOrder,requestId:state.orderAttempt.requestId,customerPoNumber:state.orderAttempt.customerPoNumber,confirmationRecovery:orderConfirmationRecovery});
   $('submitModalBg').classList.remove('show');
 };
 $('trackMore').onclick=()=>{if(!state.ordersNextCursor||state.historyLoading)return;state.historyLoading=true;post('BUYER_ROOM_ORDER_PAGE',{cursor:state.ordersNextCursor});renderOrderTracking()};
@@ -1818,7 +1901,7 @@ $('closeReduction').onclick=closeReduction;
 $('submitReduction').onclick=()=>{const pending=state.pendingReduction;if(!pending||state.reductionSubmitting)return;const nextQty=Math.max(0,Math.floor(num($('reductionNewQty').value)));if(nextQty>=pending.currentQty){toast('Enter a quantity below the current requested quantity.');return}state.reductionSubmitting=true;$('submitReduction').disabled=true;$('submitReduction').textContent='Submitting…';post('BUYER_ROOM_REDUCE_ORDER',{orderId:pending.orderId,lineId:pending.lineId,newQuantityCtn:nextQty,requestId:crypto.randomUUID()})};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('submitModalBg').classList.remove('show');closeReduction();closeExportMenus();if(!state.orderSubmitting)state.pendingOrder=null}});
 let receivedReturnFocus=null;
-function openOrderReceived(orderId){const id=String(orderId||'').trim();if(!id)return;receivedReturnFocus=document.activeElement;$('receivedOrderReference').textContent='Order #'+(id.split('-').pop()||id).slice(0,8).toUpperCase();$('orderReceivedBg').classList.add('show');$('orderReceivedBg').setAttribute('aria-hidden','false');$('viewReceivedOrder').focus()}
+function openOrderReceived(orderId,confirmedBySales=false){const id=String(orderId||'').trim();if(!id)return;receivedReturnFocus=document.activeElement;$('orderReceivedTitle').textContent=confirmedBySales?'Sales Room received your order':'We’ve received your order!';const reference=$('receivedOrderReference');reference.textContent='Order #'+(id.split('-').pop()||id).slice(0,8).toUpperCase();reference.title=id;reference.setAttribute('aria-label','Order '+id);$('orderReceivedBg').classList.add('show');$('orderReceivedBg').setAttribute('aria-hidden','false');$('viewReceivedOrder').focus()}
 function closeOrderReceived(){const modal=$('orderReceivedBg');if(!modal.classList.contains('show'))return;modal.classList.remove('show');modal.setAttribute('aria-hidden','true');if(receivedReturnFocus?.isConnected)receivedReturnFocus.focus();receivedReturnFocus=null}
 $('closeOrderReceived').onclick=closeOrderReceived;
 $('orderReceivedBg').onclick=e=>{if(e.target===$('orderReceivedBg'))closeOrderReceived()};
@@ -1854,10 +1937,14 @@ window.addEventListener('message',e=>{
   if(m.type==='BUYER_ROOM_DATA'){
     applyData(m.data||{});
     if(e.source===window.parent&&m.data?.customerId){
+      orderConfirmationRecovery=m.data.orderConfirmationRecovery===true;
       const saved=m.data.pendingOrderRequestId===receivedOrderRequestId?'':m.data.pendingOrderRequestId||'';
       if(saved!==pendingOrderRequestId){
         pendingOrderRequestId=saved;
-        if(saved&&!state.orderSubmitting&&saved!==activeOrderRequestId)showOrderRecovery();
+        if(saved&&!state.orderSubmitting&&saved!==activeOrderRequestId){
+          if(orderConfirmationRecovery)startOrderStatusCheck(saved,true);
+          else showOrderRecovery();
+        }
         if(!saved&&orderRecovery.open)orderRecovery.close();
       }
     }
@@ -1896,7 +1983,8 @@ window.addEventListener('message',e=>{
   }
   if(m.type==='BUYER_ROOM_ORDER_REFRESH')requestOrderDetails(true);
   if(m.type==='BUYER_ROOM_ORDER_RESULT'){
-    if(m.requestId&&(e.source!==window.parent||m.requestId!==activeOrderRequestId))return;
+    if(m.requestId&&(e.source!==window.parent||
+      ![activeOrderRequestId,pendingOrderRequestId].includes(m.requestId)))return;
     clearTimeout(orderResponseTimer);
     hideOrderWait();
     state.orderSubmitting=false;$('confirmSubmit').disabled=false;$('confirmSubmit').textContent='Send Request';
@@ -1904,13 +1992,20 @@ window.addEventListener('message',e=>{
       pendingOrderRequestId='';activeOrderRequestId='';
       if(orderRecovery.open)orderRecovery.close();
       $('submitModalBg').classList.remove('show');
-      state.orderAttempt=null;for(const line of state.pendingOrder||[])state.quantityDrafts.delete(String(line.itemId));state.pendingOrder=null;addOrderNotification(m.orderId);
-      openOrderReceived(m.orderId);
+      cleanupPendingRequestId=m.cleanupPending&&m.requestId||'';
+      for(const line of state.pendingOrder||[]){
+        const id=String(line.itemId),draft=state.quantityDrafts.get(id);
+        if(!m.cleanupPending||draft&&!draft.editing&&!draft.error&&!draft.awaitingEcho&&
+          !state.pendingQuantities.has(id)&&String(draft.savedAt||'')===state.orderAttempt?.draftEdits?.get(id))state.quantityDrafts.delete(id);
+      }
+      state.orderAttempt=null;state.pendingOrder=null;addOrderNotification(m.orderId);
+      openOrderReceived(m.orderId,m.cleanupPending===true);
       if(m.requestId){receivedOrderRequestId=m.requestId;post('BUYER_ROOM_ORDER_ACK',{requestId:m.requestId})}
     }else if(m.pendingOrderRequestId){
       pendingOrderRequestId=m.pendingOrderRequestId;
       $('submitModalBg').classList.remove('show');
-      showOrderRecovery(m.message);
+      if(orderConfirmationRecovery)startOrderStatusCheck(pendingOrderRequestId,true);
+      else showOrderRecovery(m.message);
     }else if(m.recoveryUnavailable||!state.pendingOrder){
       pendingOrderRequestId='';activeOrderRequestId='';
       toast(m.message||'Check Track Orders before preparing another request.');
@@ -1919,6 +2014,18 @@ window.addEventListener('message',e=>{
       $('submitModalBg').classList.add('show');
       showOrderSubmitError(m.message);
     }
+  }
+  if(m.type==='BUYER_ROOM_ORDER_STATUS'&&e.source===window.parent&&
+    [pendingOrderRequestId,cleanupPendingRequestId].includes(m.requestId)){
+    if(cleanupPendingRequestId===m.requestId)showOrderRecovery(m.checking?'Order received. Updating order quantities…':'Order received. The order quantities are still updating.',m.checking===true);
+    else if(m.checking)showOrderRecovery('Checking your order. Please do not send it again.',true);
+    else showOrderRecovery();
+  }
+  if(m.type==='BUYER_ROOM_ORDER_CLEANUP'&&e.source===window.parent&&m.requestId===cleanupPendingRequestId){
+    if(!m.pending){
+      cleanupPendingRequestId='';
+      if(orderRecovery.open)orderRecovery.close();
+    }else if(orderRecovery.open)showOrderRecovery('Order received. The order quantities are still updating. You can check again later.');
   }
 });
 $('buyerSelectionRetry').addEventListener('click',()=>{
