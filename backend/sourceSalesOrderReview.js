@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { getSecret } from 'wix-secrets-backend';
 import { createFmcgSalesOrderReceiver } from 'backend/masterQuoteTransport.js';
 import { readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
+import { applyWebQuotations } from 'backend/masterWebQuotationData.js';
 
 const ORDERS = 'WixBuyerOrders', LINES = 'WixBuyerOrderLines', AUDIT = 'WixOrderAudit';
 const SELECTIONS = 'WixBuyerListItems';
@@ -86,16 +87,19 @@ async function publishedSelectionPrice(line, order) {
   const record = await one(wixData.query(SELECTIONS).eq('_id', selectionId));
   const item = record && parse(record);
   const productId = text(item?.productId);
-  if (!item || item.customerId !== order.customerId || item.removed || !productId ||
-      text(item.quoteStatus).toUpperCase() !== 'VIEW QUOTE') throw unavailable();
+  if (!item || item.customerId !== order.customerId || record.removed || item.removed || !productId) throw unavailable();
   const product = await one(wixData.query('FMCGMALAYSIA').eq('_id', productId));
   const ea = Number(product?.ea ?? item.ea);
   const barcode = text(item.barcode || item.unitBarcode || product?.barcode);
-  const currency = text(item.vipCurrency || order.currency).toUpperCase();
-  const priceCents = Math.round(Number(item.vipPriceCtn || item.quotePerCtn || item.vipPrice) * 100);
   if (!product || text(product.pointBaseStatus).toUpperCase() !== 'ACTIVE' || !barcode ||
       barcode !== text(line.barcode) || text(product.description || item.packingSize) !== text(line.packingSize) ||
-      !Number.isSafeInteger(ea) || ea <= 0 || ea !== line.eaPerCtn ||
+      !Number.isSafeInteger(ea) || ea <= 0 || ea !== line.eaPerCtn) throw unavailable();
+  const customer = await one(wixData.query('WixCustomers').eq('customerId', order.customerId));
+  if (!customer) throw unavailable();
+  const [released] = await applyWebQuotations(customer, [{ ...item, id: selectionId, barcode, ea }]);
+  const currency = text(released.vipCurrency || order.currency).toUpperCase();
+  const priceCents = Math.round(Number(released.vipPriceCtn || released.quotePerCtn || released.vipPrice) * 100);
+  if (text(released.quoteStatus).toUpperCase() !== 'VIEW QUOTE' ||
       currency !== text(order.currency).toUpperCase() || currency !== text(line.currency).toUpperCase() ||
       !Number.isSafeInteger(priceCents) || priceCents <= 0) throw unavailable();
   return priceCents;
