@@ -214,6 +214,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
         documentInput={type:'PO',number:row.number};
         documentDigest={sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length};
       }
+      /** @type {Record<string, any>} */
       let patch;
       let upload;
       if(input.action==='DOCUMENT_ISSUE_RESPONSE'){

@@ -71,7 +71,10 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
   };
 }
 
-const color = hex => rgb(...hex.match(/[a-f\d]{2}/gi).map(part => parseInt(part, 16) / 255));
+const color = hex => {
+  const [red, green, blue] = hex.match(/[a-f\d]{2}/gi).map(part => parseInt(part, 16) / 255);
+  return rgb(red, green, blue);
+};
 const [width, height] = PageSizes.A4;
 const margin = 32;
 const tableBottom = 68, lastTableBottom = 133;
@@ -88,7 +91,7 @@ export async function renderPurchaseIssue(model) {
   const logo = await pdf.embedPng(Buffer.from(model.logo, 'base64'));
   const theme = companies[model.company], nct = model.company === 'NCT';
   const ink = color(theme.ink), accent = color(theme.accent);
-  let page, y, pageNo = 0;
+  let page, y = 0, pageNo = 0;
   /** @param {{bold?: boolean, align?: 'left'|'center'|'right', color?: ReturnType<typeof rgb>}} [options] */
   function drawText(value, x, top, size, options = {}) {
     const font = options.bold ? bold : regular;
@@ -250,7 +253,7 @@ export async function renderPurchaseIssue(model) {
   drawText('Purchasing contact: ' + model.email, margin, y + 35, 8, { color: paper.muted });
   drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 47, 8, { color: paper.muted });
   const totalRight = width - margin;
-  if (!nct) page.drawLine({ start: { x: totalRight - 152, y: height - y - 11 }, end: { x: totalRight, y: height - y - 11 },
+  if (!nct) pdf.getPage(pageNo - 1).drawLine({ start: { x: totalRight - 152, y: height - y - 11 }, end: { x: totalRight, y: height - y - 11 },
     thickness: 0.85, color: accent });
   drawText('ORDER TOTAL', totalRight, y + 17, 9, { bold: true, align: 'right', color: accent });
   drawText('MYR ' + money(model.total), totalRight, y + 31, 19, { bold: true, align: 'right' });
