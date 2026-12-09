@@ -97,7 +97,7 @@ body.support-orders-view #content{border:0;border-radius:0;background:transparen
 .desk-invoice-action{text-align:right;margin-top:12px}.desk-invoice-action .primary{background:#3766a2;border:1px solid #3766a2;color:#fff;font:600 11px/15px var(--master-font);padding:7px 12px;min-height:30px}
 .desk-invoice-action .primary:disabled{background:#e8eef3;border-color:#d5e0e9;color:#8292a3;cursor:not-allowed}.desk-retry{display:block;margin-top:8px;margin-left:auto}
 .desk-task-table{overflow-x:auto;border:1px solid #b9d0e4;border-radius:6px;background:#fff;margin-top:12px}
-.desk-cell select{width:70px!important;max-width:100%;font:600 11px/14px var(--master-font);color:#2563eb;min-height:28px;padding:4px 1px 4px 4px;background:#fff;border:1px solid #b7cde3;border-radius:4px}
+.desk-cell select{width:70px!important;max-width:100%;font:600 11px/14px var(--master-font);color:#2563eb;height:26px;min-height:26px;padding:2px 1px 2px 4px;background:#fff;border:1px solid #b7cde3;border-radius:4px}
 .desk-cell select:disabled{color:#8292a3;background:#eef3f7;cursor:not-allowed}.desk-description{display:flex;align-items:center;gap:5px}.desk-description .row-drag{font-size:17px;flex:0 0 auto;padding-right:0}
 #booking-arrival{display:block;width:100%;margin-top:7px}#booking .date-label[hidden]{display:none}
 @media(max-width:800px){.desk-groups{grid-template-columns:1fr 1.2fr}.desk-groups .desk-totals{grid-column:1/-1;border-left:0;border-top:1px solid #dce6ef;padding:14px 0 0}.desk-totals dl{grid-template-columns:auto auto auto auto}.desk-amount{display:flex;justify-content:space-between;align-items:baseline}.desk-invoice-action{text-align:right}}
@@ -150,7 +150,7 @@ body.support-workroom .desk-task-table .order-tasks{width:100%;min-width:900px;t
 body.support-workroom .desk-task-table.has-bulk-desk .order-tasks{min-width:922px}
 .desk-task-table .order-tasks :is(th,td){padding:7px 6px}
 .desk-task-table .order-tasks :is(th,td):first-child{width:82px;padding-left:3px;padding-right:5px;white-space:nowrap}
-.desk-task-table.has-bulk-desk .order-tasks th:first-child{width:104px}
+.desk-task-table.has-bulk-desk .order-tasks th:first-child{width:111px}
 .desk-task-table .order-tasks th:nth-child(3){width:clamp(66px,7vw,100px)}
 .desk-task-table .order-tasks th:nth-child(4),.desk-task-table .order-tasks th:nth-child(5){width:clamp(50px,5.5vw,80px)}
 .desk-task-table .order-tasks th:nth-child(6){width:clamp(56px,6vw,85px)}
@@ -159,9 +159,14 @@ body.support-workroom .desk-task-table.has-bulk-desk .order-tasks{min-width:922p
 .desk-task-table .order-tasks th:nth-child(9){width:clamp(84px,8vw,115px)}
 .desk-task-table .order-tasks th:last-child{width:17%}
 .desk-task-table .order-tasks td:nth-child(2),.desk-task-table .order-tasks td:nth-child(9){overflow-wrap:anywhere;white-space:normal}
-.desk-cell>*{vertical-align:middle}
-.desk-bulk-check{display:inline-flex;align-items:center;justify-content:center;min-height:32px;width:26px}
-.desk-cell input[data-desk-bulk-row]{width:16px;height:16px;margin:0;padding:0;accent-color:#2563eb}
+.desk-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;text-align:left}
+.has-bulk-desk .desk-grid{grid-template-columns:26px minmax(0,1fr);column-gap:3px}
+.desk-control{grid-column:-2;min-width:0}
+.desk-bulk-check,.desk-all-check{display:grid;grid-column:1;grid-row:1;justify-items:center;align-content:center;min-height:26px;cursor:pointer}
+.has-bulk-desk .desk-control{grid-column:2;grid-row:1}
+.desk-all-check{gap:2px;font-size:10px;line-height:12px}
+.desk-grid input[type=checkbox]{width:16px;height:16px;margin:0;padding:0;accent-color:#2563eb}
+.desk-assignee{display:block;margin-top:3px;color:#4f6780;font:500 10px/13px var(--master-font);white-space:normal;overflow-wrap:anywhere}
 .desk-bulk-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
 .desk-bulk-toolbar button{min-height:32px;padding:4px 8px;white-space:nowrap}
 .desk-bulk-toolbar [hidden]{display:none}

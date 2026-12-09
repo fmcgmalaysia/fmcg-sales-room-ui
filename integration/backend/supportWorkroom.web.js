@@ -25,8 +25,37 @@ function scopedPacking(access,view){
 }
 const saveDesk=createSupportDeskOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext:readFulfilmentContext});
 const save=createSupportBookingOperations({store:fulfilmentStore,names:PURCHASE_COLLECTIONS,readContext:readFulfilmentContext});
+function deskAssignmentHistory(activity,states){
+ const events=new Map(activity.filter(row=>row.result==='SAVED'&&['SUPPORT_DESK_SAVED','DESK_SHORTLOAD_RESOLVED'].includes(row.action)).map(row=>[row.title,row]));
+ const desksFor=assignment=>(assignment.parts||[assignment]).map(part=>part.desk).filter(desk=>desk>0);
+ return states.map(state=>{
+  const chain=[];
+  for(let revision=state.revision;revision;){
+   const event=events.get(revision);
+   if(!event)break;
+   chain.push(event);
+   revision=event.action==='DESK_SHORTLOAD_RESOLVED'?event.details.deskBeforeRevision:event.details.beforeRevision;
+  }
+  let previous=new Map();
+  for(const event of chain.reverse()){
+   const next=new Map();
+   const actor=event.action==='SUPPORT_DESK_SAVED'?event.initiatedByStaffName:'';
+   for(const assignment of event.details.state.assignments){
+    const before=previous.get(assignment.taskId);
+    next.set(assignment.taskId,new Map(desksFor(assignment).map(desk=>[desk,before?.has(desk)?before.get(desk):actor])));
+   }
+   previous=next;
+  }
+  const assignments=state.assignments.flatMap(assignment=>desksFor(assignment).flatMap(desk=>{
+   const name=previous.get(assignment.taskId)?.get(desk);
+   return name?[{taskId:assignment.taskId,desk,name}]:[];
+  }));
+  return {customerId:state.customerId,assignments};
+ });
+}
 function projectSupportBookings(company,staff,activity,access){
   const deskLocks=visible(access,readSupportDeskLocks({company,activity}));
+  const deskStates=visible(access,readSupportDesks(activity,company));
   const preparedInvoices=activity.filter(row=>row.action==='SUPPORT_INVOICE_PREPARED'&&row.details?.desk&&access.can('VIEW',row.image))
     .map(row=>({row,readyId:operationId(row._id,'SUPPORT_INVOICE_INPUT_SAVED')}));
   const invoiceInputs=new Map(preparedInvoices.map(({readyId})=>[readyId,null]));
@@ -36,7 +65,7 @@ function projectSupportBookings(company,staff,activity,access){
       if(invoiceInputs.get(title)===null) invoiceInputs.set(title,row);
     }
   }
-  const invoiceDesks=preparedInvoices.flatMap(({row,readyId})=>{const ready=invoiceInputs.get(readyId);return ready?[{invoiceId:ready.description,desk:{...row.details.desk,batchId:row.details.desk.batchId||supportDeskBatchId({company,customerId:row.image},row.details.desk.number)}}]:[];});return {company,bookings:visible(access,readSupportBookings(activity,company)),desks:visible(access,readSupportDesks(activity,company)).map(state=>{const current=currentSupportDeskState({company,activity},state,deskLocks);return {...current,batches:[1,2,3].map(desk=>({desk,id:supportDeskBatchId(current,desk),initialId:supportDeskBatchId({company,customerId:current.customerId},desk)}))};}),deskLocks,pendingDeskInvoices:deskLocks.filter(row=>row.status==='PENDING'&&row.memberId===staff.memberId&&row.input).map(row=>({customerId:row.customerId,desk:row.desk,requestId:row.requestId,input:row.input})),deskMetadataVersion:2,deskAssignmentBatchLimit:SUPPORT_DESK_ASSIGN_LIMIT,invoiceDesks};
+  const invoiceDesks=preparedInvoices.flatMap(({row,readyId})=>{const ready=invoiceInputs.get(readyId);return ready?[{invoiceId:ready.description,desk:{...row.details.desk,batchId:row.details.desk.batchId||supportDeskBatchId({company,customerId:row.image},row.details.desk.number)}}]:[];});return {company,bookings:visible(access,readSupportBookings(activity,company)),deskAssignedBy:deskAssignmentHistory(activity,deskStates),desks:deskStates.map(state=>{const current=currentSupportDeskState({company,activity},state,deskLocks);return {...current,batches:[1,2,3].map(desk=>({desk,id:supportDeskBatchId(current,desk),initialId:supportDeskBatchId({company,customerId:current.customerId},desk)}))};}),deskLocks,pendingDeskInvoices:deskLocks.filter(row=>row.status==='PENDING'&&row.memberId===staff.memberId&&row.input).map(row=>({customerId:row.customerId,desk:row.desk,requestId:row.requestId,input:row.input})),deskMetadataVersion:2,deskAssignmentBatchLimit:SUPPORT_DESK_ASSIGN_LIMIT,invoiceDesks};
 }
 export const getSupportBookings=webMethod(Permissions.SiteMember,async company=>{
   const access=await supportAccess(company),staff=access.staff;
