@@ -141,45 +141,35 @@ export async function renderPurchaseIssue(model) {
     }
     return next;
   }
-  function ghrAddress(label, value, top, name = '') {
-    const labelX = 258, valueX = 341, valueWidth = width - margin - valueX;
-    drawText(label, labelX, top, 9, { bold: true, color: accent });
+  function letterRecipient(label, value, top, name = '') {
+    const x = margin + 93, available = width - margin - x;
+    drawText(label, margin, top, 9, { bold: true, color: paper.muted });
     let next = top;
     if (name) {
-      for (const part of wrap(name, valueWidth, 9, bold)) {
-        drawText(part, valueX, next, 9, { bold: true });
+      for (const part of wrap(name, available, 9, bold)) {
+        drawText(part, x, next, 9, { bold: true });
         next += 11;
       }
     }
-    if (value) {
-      for (const part of wrap(value, valueWidth, 9)) {
-        drawText(part, valueX, next, 9);
-        next += 11;
-      }
+    for (const part of wrap(value.replace(/,?\s*\n\s*/g, ', '), available, 9)) {
+      if (!part) continue;
+      drawText(part, x, next, 9);
+      next += 11;
     }
     return Math.max(next, top + 11);
   }
   function ghrOrderDetails() {
-    const mark = logo.scaleToFit(65, 33);
-    page.drawImage(logo, { ...mark, x: margin, y: height - 26 - mark.height });
-    drawText(model.issuer, margin + mark.width + 10, 37, 11, { bold: true });
-    line(66, accent, 1.1);
-    const top = 77;
-    const supplierEnd = ghrAddress('Supplier', model.supplierAddress, top + 3, model.supplier);
-    page.drawLine({ start: { x: 258, y: height - supplierEnd - 3 },
-      end: { x: width - margin, y: height - supplierEnd - 3 }, thickness: 0.55, color: paper.line });
-    const shippingEnd = ghrAddress(model.transport, model.shippingAddress, supplierEnd + 9);
-
-    const titleX = margin + 11;
-    const number = wrap('PO No.: ' + model.number, 183, 10, bold);
-    const dateTop = top + 37 + number.length * 12;
-    const bottom = Math.max(dateTop + 16, shippingEnd + 4);
-    page.drawRectangle({ x: margin, y: height - bottom, width: 205, height: bottom - top, color: color('#f8f5ed') });
-    page.drawRectangle({ x: margin, y: height - bottom, width: 2, height: bottom - top, color: accent });
-    drawText('PURCHASE ORDER', titleX, top + 8, 19, { bold: true });
-    number.forEach((value, index) => drawText(value, titleX, top + 34 + index * 12, 10, { bold: true }));
-    drawText(model.date, titleX, dateTop, 9);
-    return bottom + 10;
+    const mark = logo.scaleToFit(64, 30);
+    page.drawImage(logo, { ...mark, x: (width - mark.width) / 2, y: height - 23 - mark.height });
+    drawText(model.issuer, width / 2, 55, 10, { bold: true, align: 'center' });
+    line(71, accent, 1.1);
+    line(74, accent, 0.55);
+    drawText('Purchase Order', margin, 81, 20, { bold: true });
+    drawText('PO No.: ' + model.number, width - margin, 81, 10, { bold: true, align: 'right' });
+    drawText(model.date, width - margin, 96, 9, { align: 'right' });
+    const belowSupplier = letterRecipient('Supplier', model.supplierAddress, 116, model.supplier);
+    const belowShipping = letterRecipient(model.transport, model.shippingAddress, belowSupplier + 5);
+    return belowShipping + 9;
   }
   function startPage() {
     page = pdf.addPage(PageSizes.A4);
@@ -187,14 +177,14 @@ export async function renderPurchaseIssue(model) {
     const right = width - margin;
     if (pageNo === 1) {
       if (nct) {
-        const mark = logo.scaleToFit(122, 36);
+        const mark = logo.scaleToFit(116, 33);
         page.drawImage(logo, { ...mark, x: margin, y: height - 27 - mark.height });
-        drawText(model.issuer, margin, 67, 10, { bold: true });
+        drawText(model.issuer, margin, 63, 10, { bold: true });
         drawText('PURCHASE ORDER', right, 28, 19, { bold: true, align: 'right' });
         drawText('PO No.: ' + model.number, right, 51, 10, { bold: true, align: 'right' });
         drawText(model.date, right, 65, 9, { align: 'right' });
-        line(83, accent, 1.1);
-        const top = 96;
+        line(77, accent, 1.1);
+        const top = 87;
         const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
         const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
         y = Math.max(supplierEnd, shippingEnd) + 8;
@@ -215,12 +205,14 @@ export async function renderPurchaseIssue(model) {
       }
       y = 81;
     }
-    if (nct) rect(y, 30, accent);
-    else { line(y, accent, 1.1); line(y + 30, accent, 0.8); }
+    if (nct) {
+      rect(y, 26, color('#eef2f7'));
+      line(y + 26, accent, 0.9);
+    } else { line(y, accent, 1.05); line(y + 26, paper.line, 0.75); }
     headings.forEach((parts, i) => parts.forEach((label, j) =>
-      drawText(label, columns[i] + (i < 3 ? 5 : i === 3 ? 20 : i === 4 ? 23 : -5), y + (parts.length === 1 ? 10 : 4) + j * 11, j ? 7.5 : 9,
-        { bold: !j, color: nct ? paper.plain : ink, align: i < 3 ? 'left' : i === 3 ? 'center' : 'right' })));
-    y += 30;
+      drawText(label, columns[i] + (i < 3 ? 5 : i === 3 ? 20 : i === 4 ? 23 : -5), y + (parts.length === 1 ? 8 : 2) + j * 11, j ? 7.5 : 9,
+        { bold: !j, color: ink, align: i < 3 ? 'left' : i === 3 ? 'center' : 'right' })));
+    y += 26;
   }
   const groups = model.groups.map(group => group.map(row => {
     const title = wrap((row.free ? 'FOC ' : '') + row.title, 253, 9);
@@ -257,11 +249,9 @@ export async function renderPurchaseIssue(model) {
   drawText('Prepared by: ' + model.preparedBy, margin, y + 22, 9);
   drawText('Purchasing contact: ' + model.email, margin, y + 35, 8, { color: paper.muted });
   drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 47, 8, { color: paper.muted });
-  if (!nct) {
-    page.drawRectangle({ x: width - margin - 177, y: height - y - 59, width: 177, height: 46,
-      color: color('#f8f5ed') });
-  }
-  const totalRight = width - margin - (nct ? 0 : 10);
+  const totalRight = width - margin;
+  if (!nct) page.drawLine({ start: { x: totalRight - 152, y: height - y - 11 }, end: { x: totalRight, y: height - y - 11 },
+    thickness: 0.85, color: accent });
   drawText('ORDER TOTAL', totalRight, y + 17, 9, { bold: true, align: 'right', color: accent });
   drawText('MYR ' + money(model.total), totalRight, y + 31, 19, { bold: true, align: 'right' });
   footer();

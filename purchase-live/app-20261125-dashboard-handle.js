@@ -755,15 +755,18 @@ const stages=[
       '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.unitPrice)+'</td><td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
     const ghr=model.company==='GHR';
     const brand='<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>';
-    const metadata='<div class="issue-po-metadata"><strong class="issue-po-title">PURCHASE ORDER</strong><b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div>';
-    const supplier='<strong>'+esc(model.supplier)+'</strong><span>'+esc(model.supplierAddress)+'</span>';
-    const shipping='<span>'+esc(model.shippingAddress)+'</span>';
+    const title='<strong class="issue-po-title">'+(ghr?'Purchase Order':'PURCHASE ORDER')+'</strong>';
+    const number='<b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span>';
+    const letterAddress=address=>ghr?address.replace(/,?\s*\n\s*/g,', '):address;
+    const supplier='<strong>'+esc(model.supplier)+'</strong><span>'+esc(letterAddress(model.supplierAddress))+'</span>';
+    const shipping='<span>'+esc(letterAddress(model.shippingAddress))+'</span>';
     const shippingLabel='<b>'+esc(model.transport)+'</b>';
     const heading=ghr?
-      '<div class="issue-po-issuer">'+brand+'</div><div class="issue-po-order-brief">'+metadata+
-        '<div class="issue-po-addresses"><div><b>Supplier</b><div>'+supplier+'</div></div><div>'+shippingLabel+'<div>'+shipping+'</div></div></div></div>':
-      '<div class="issue-po-letterhead">'+brand+metadata+'</div>'+
-        '<div class="issue-po-addresses"><div><b>Supplier</b>'+supplier+'</div><div>'+shippingLabel+shipping+'</div></div>';
+      '<div class="issue-po-issuer">'+brand+'</div>'+
+      '<div class="issue-po-order-line">'+title+'<div class="issue-po-metadata">'+number+'</div></div>'+
+      '<div class="issue-po-addresses"><div><b>Supplier</b><div>'+supplier+'</div></div><div>'+shippingLabel+'<div>'+shipping+'</div></div></div>':
+      '<div class="issue-po-letterhead">'+brand+'<div class="issue-po-metadata">'+title+number+'</div></div>'+
+      '<div class="issue-po-addresses"><div><b>Supplier</b>'+supplier+'</div><div>'+shippingLabel+shipping+'</div></div>';
     return '<article class="issue-po-sheet '+(ghr?'ghr':'nct')+'">'+heading+
       '<div class="issue-po-scroll"><table aria-label="Purchase order items"><colgroup><col><col><col><col><col><col></colgroup>'+
       '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR</small></th><th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
