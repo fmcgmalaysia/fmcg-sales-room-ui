@@ -840,21 +840,21 @@ const stages=[
       await renderPage();
     }catch(_){useTablePreview();}
   }
-  async function reviewPo(id){
-    const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
+  function legacyPurchaseOrderDetails(first){
     const rows=data.tasks.filter(row=>row.po===first.po&&row.supplierId===first.supplierId),totals=window.purchaseTaskGrid.totals(rows),products=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,customers=new Set(rows.map(row=>row.customerId)).size;
     const metrics=[['Products',products],['Customers',customers],['Total cartons',qtyDigits(totals.ordered)+' CTN'],['Total amount','MYR '+num(totals.amount)]];
-    formDialog('Review P.O.',first.po,`<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section><details class="po-review-changes po-internal-details"><summary>Internal order details</summary><section class="po-review" aria-label="Review purchase order"><div class="po-review-summary">${metrics.map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div><div class="po-review-table"><table><colgroup><col style="width:32px"><col style="width:116px"><col><col style="width:120px"><col style="width:120px"><col style="width:85px"><col style="width:75px"><col style="width:115px"><col style="width:85px"></colgroup><thead><tr><th>#</th><th>Barcode</th><th>Descriptions</th><th>Packing Size</th><th>Customer</th><th>MYR / CTN</th><th>Qty CTN</th><th>Line Amount MYR</th><th>Line CBM</th></tr></thead><tbody>${rows.map((row,index)=>`<tr><td>${index+1}</td><td>${esc(row.barcode)}</td><td aria-description="${esc(row.name)}">${esc(row.name)}</td><td aria-description="${esc(row.packing)}">${esc(row.packing)}</td><td>${esc(data.customers.find(c=>c.id===row.customerId)?.shortName||data.customers.find(c=>c.id===row.customerId)?.name||row.customerId)}</td><td>${num(row.procurement?.costing?.averageCostCtn??row.netCostCtn)}</td><td aria-description="${row.procurement?.costing?.mode==='FOC'?esc('Paid '+row.procurement.costing.paidCtn+' + FOC '+row.procurement.costing.freeCtn):''}">${qtyDigits(row.procurement?.totalCtn)}</td><td>${num(window.purchaseTaskGrid.totals([row]).amount)}</td><td>${Number.isFinite(row.cbmPerCtn)&&Number.isFinite(row.procurement?.totalCtn)?(row.cbmPerCtn*row.procurement.totalCtn).toFixed(3):'—'}</td></tr>`).join('')}</tbody></table></div>${reviewPoHistory(rows)}</section></details>`,'', 'po');
+    return `<section class="po-review" aria-label="Review purchase order"><div class="po-review-summary">${metrics.map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div><div class="po-review-table"><table><colgroup><col style="width:32px"><col style="width:116px"><col><col style="width:120px"><col style="width:120px"><col style="width:85px"><col style="width:75px"><col style="width:115px"><col style="width:85px"></colgroup><thead><tr><th>#</th><th>Barcode</th><th>Descriptions</th><th>Packing Size</th><th>Customer</th><th>MYR / CTN</th><th>Qty CTN</th><th>Line Amount MYR</th><th>Line CBM</th></tr></thead><tbody>${rows.map((row,index)=>`<tr><td>${index+1}</td><td>${esc(row.barcode)}</td><td aria-description="${esc(row.name)}">${esc(row.name)}</td><td aria-description="${esc(row.packing)}">${esc(row.packing)}</td><td>${esc(data.customers.find(c=>c.id===row.customerId)?.shortName||data.customers.find(c=>c.id===row.customerId)?.name||row.customerId)}</td><td>${num(row.procurement?.costing?.averageCostCtn??row.netCostCtn)}</td><td aria-description="${row.procurement?.costing?.mode==='FOC'?esc('Paid '+row.procurement.costing.paidCtn+' + FOC '+row.procurement.costing.freeCtn):''}">${qtyDigits(row.procurement?.totalCtn)}</td><td>${num(window.purchaseTaskGrid.totals([row]).amount)}</td><td>${Number.isFinite(row.cbmPerCtn)&&Number.isFinite(row.procurement?.totalCtn)?(row.cbmPerCtn*row.procurement.totalCtn).toFixed(3):'—'}</td></tr>`).join('')}</tbody></table></div>${reviewPoHistory(rows)}</section>`;
+  }
+  async function reviewPo(id){
+    const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
+    formDialog('Review P.O.',first.po,'<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>','','po');
     const preview=document.querySelector('#issuePoPreview');
     function currentPreview(){return modal.open&&preview.isConnected;}
     try{
       const result=await readOperation('PURCHASE_ORDERS_REQUEST',{previewTaskId:id});
       if(!currentPreview())return;
       if(Array.isArray(result?.orders)){
-        const details=preview.nextElementSibling;
-        const legacy=details?.querySelector('.po-review');
-        if(legacy)details.replaceWith(legacy);
-        preview.remove();
+        preview.outerHTML=legacyPurchaseOrderDetails(first);
         const header=modal.querySelector('.dialoghead>div');
         const supplier=supplierName(first.supplierId);
         if(header&&supplier){
