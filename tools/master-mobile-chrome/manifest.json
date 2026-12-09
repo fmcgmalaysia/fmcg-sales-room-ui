@@ -1,5 +1,5 @@
 {
-  "version": "20261209-sales-order-review-in-place-v2",
+  "version": "20261209-supplier-split-workflow-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -153,7 +153,7 @@
     "sales-room-20261123-mobile-buyer-entry.html": "91956bcbfb022e49e828c9f64f8d4d04f970e26419ae80f970a4976a9a2bda9e",
     "sales-room-20261123-workspace-entry.html": "41e64290eb51b69a0e11063d4a1b3cfedb8ff4b5037fa90920cade6a3d011771",
     "sales-room-20261124-company-switch.html": "acdf1c9bb4ece4b84f4208ee2b1e17a71c7ee63e715cfeb047d9e00154b47b17",
-    "sales-room-20261125-company-consent.html": "b02fc94a4177b41d6cf6cedb216ffa4de06e326ce193918ede73d07d1e9c93d3",
+    "sales-room-20261125-company-consent.html": "f68cd14c2f49b4a30653eb16a7508a916cf86d3000db44d5e9b032e12a2ad612",
     "sales-room-20261125-linked-registration.html": "50becb5950e43f58068955bb5b2001a046ba815b3b243bf4d6cb06d09e79e4ae",
     "sales-room/order-adjustment.css": "8a9b759105a4e9d91dee8624f3f034905e1c2a22ed8628df2fbc6dfc51177cf3",
     "sales-room/order-adjustment.js": "56680596a5221a75dcec9300a66da4dd0c63bcf827967d744dba22e4577c0fc5",
@@ -189,6 +189,8 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9"
   },
   "overlay": {
-    "sales-room-20261125-company-consent.html": "f68cd14c2f49b4a30653eb16a7508a916cf86d3000db44d5e9b032e12a2ad612"
+    "purchase-live/index-20261124-split-surplus.html": "58f285879dcd6fe9b93a005d26d279737ad087003ecb9a1c40cc29903a059206",
+    "purchase-live/app-20261125-dashboard-handle.js": "4481376f38a5b83d01fc116afdf345f08b80d4a20e56fdf202656a5b199d4896",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "e78f51d26c54e0b8ac869ba5a2b0969a56f0e2f6dbb7ece1216a71ae54288de0"
   }
 }
