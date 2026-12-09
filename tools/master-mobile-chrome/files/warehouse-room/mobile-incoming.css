@@ -206,6 +206,11 @@
 #entry #entryError:empty { display: none; }
 #entry #receiptPhotoStatus { background: #edf3fa; color: #174f83; }
 #entry #receiptPhotoStatus[hidden] { display: none; }
+#entry .receipt-correct-rejected { grid-column: 1/-1; }
+#entry .receipt-correct-rejected > summary {
+  color: #315d87; cursor: pointer; padding-block: 8px;
+}
+#entry .receipt-correct-rejected > label { display: grid; gap: 4px; }
 #entry .receipt-zero-confirmation:not([hidden]) {
   display: flex; grid-column: 1/-1; align-items: center; gap: 8px;
   min-height: 44px; font-weight: 650; cursor: pointer;
