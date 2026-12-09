@@ -206,6 +206,14 @@
 #entry #entryError:empty { display: none; }
 #entry #receiptPhotoStatus { background: #edf3fa; color: #174f83; }
 #entry #receiptPhotoStatus[hidden] { display: none; }
+#entry .receipt-zero-confirmation:not([hidden]) {
+  display: flex; grid-column: 1/-1; align-items: center; gap: 8px;
+  min-height: 44px; font-weight: 650; cursor: pointer;
+}
+#entry .receipt-zero-confirmation > input {
+  inline-size: 20px; block-size: 20px; min-height: 0; margin: 0; padding: 0;
+  appearance: auto; accent-color: #2563eb; flex: 0 0 20px;
+}
 
 .field-receipt-editor { display: contents; }
 .field-receipt-control, [data-field-receipt-preview], [data-field-receipt-save], .field-receipt-inline-packing { display: none; }
