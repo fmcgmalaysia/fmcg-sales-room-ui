@@ -753,10 +753,11 @@ const stages=[
     let index=0;
     const rows=model.groups.map(group=>'<tbody>'+group.map(entry=>
       '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.unitPrice)+'</td><td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
-    const title='<strong class="issue-po-title">PURCHASE ORDER</strong>';
-    return '<article class="issue-po-sheet '+(model.company==='GHR'?'ghr':'nct')+'">'+
-      '<div class="issue-po-letterhead"><div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>'+
-      '<div class="issue-po-metadata">'+title+'<b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div></div>'+
+    const ghr=model.company==='GHR';
+    const brand='<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>';
+    const metadata='<div class="issue-po-metadata"><strong class="issue-po-title">PURCHASE ORDER</strong><b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div>';
+    return '<article class="issue-po-sheet '+(ghr?'ghr':'nct')+'">'+
+      '<div class="issue-po-letterhead">'+(ghr?metadata+brand:brand+metadata)+'</div>'+
       '<div class="issue-po-addresses"><div><b>Supplier</b><strong>'+esc(model.supplier)+'</strong><span>'+esc(model.supplierAddress)+'</span></div>'+
       '<div><b>'+esc(model.transport)+'</b><span>'+esc(model.shippingAddress)+'</span></div></div>'+
       '<div class="issue-po-scroll"><table aria-label="Purchase order items"><colgroup><col><col><col><col><col><col></colgroup>'+

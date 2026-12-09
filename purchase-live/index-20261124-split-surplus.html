@@ -119,19 +119,21 @@ dialog.task-dialog{width:460px;max-width:calc(100vw - 32px);padding:0;font-size:
 @media(max-width:700px){#modal .supplier-stock-notice .review-stock-btn{min-height:36px;height:36px}#modal .stock-use-table th:last-child{width:100px}#modal .stock-use-table input[type=number]{height:38px;font-size:16px}#modal .stock-use-table .stock-legacy-choice{min-height:40px}}
 #app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-net{font-weight:500!important}
 #app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-line{font-weight:800!important}
-</style><meta name="purchase-use-stock-build" content="20261206-purchase-use-stock-dialog-v1"><meta name="purchase-issue-po-build" content="20261210-purchase-issue-po-letterhead-v2">
+</style><meta name="purchase-use-stock-build" content="20261206-purchase-use-stock-dialog-v1"><meta name="purchase-issue-po-build" content="20261210-purchase-issue-po-letterhead-v3">
 <style>
 #modal.po-dialog:has(#issuePoPreview){width:210mm;max-width:calc(100vw - 24px)}
 .issue-po-sheet{--po-ink:#19264c;--po-rule:#d7dce2;--po-accent:#19264c;background:#fff;color:var(--po-ink);border:1px solid var(--po-rule);font:14px/1.4 Arial,sans-serif;padding:clamp(14px,2.5vw,28px);max-width:100%;margin:0 auto}
 .issue-po-sheet.ghr{--po-ink:#252321;--po-accent:#967139}
 .issue-po-letterhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:14px;padding-bottom:8px;border-bottom:2px solid var(--po-accent)}
 .issue-po-sheet .issue-po-brand{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
-.issue-po-sheet.ghr .issue-po-letterhead{border-bottom:4px double var(--po-accent)}
-.issue-po-sheet.ghr .issue-po-brand{flex-direction:row;align-items:center;gap:10px}
+.issue-po-sheet.ghr .issue-po-letterhead{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);border-bottom:4px double var(--po-accent)}
+.issue-po-sheet.ghr .issue-po-brand{justify-self:end;align-items:center;text-align:center;gap:3px}
 .issue-po-brand b{font-size:13px;overflow-wrap:anywhere}
 .issue-po-sheet .issue-po-brand img{width:min(100%,148px);height:42px;object-fit:contain;object-position:left}
-.issue-po-sheet.ghr .issue-po-brand img{width:65px;height:51px;flex:none}
+.issue-po-sheet.ghr .issue-po-brand img{width:min(100%,94px);height:47px;object-position:center}
 .issue-po-metadata{text-align:right;min-width:0}
+.issue-po-sheet.ghr .issue-po-metadata{text-align:left}
+.issue-po-sheet.ghr .issue-po-addresses>div+div{border-left:1px solid var(--po-accent);padding-left:12px}
 .issue-po-metadata b{display:block;font-size:13px;overflow-wrap:anywhere}
 .issue-po-title{display:block;font-size:clamp(16px,2.1vw,24px);line-height:1.18;margin-bottom:4px}
 .issue-po-addresses,.issue-po-sheet .issue-po-totals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
@@ -140,8 +142,8 @@ dialog.task-dialog{width:460px;max-width:calc(100vw - 32px);padding:0;font-size:
 .issue-po-addresses{margin:10px 0 12px;line-height:1.3}
 .issue-po-addresses b{display:block;color:var(--po-accent);margin-bottom:2px}
 @media(max-width:560px){
-  .issue-po-sheet.ghr .issue-po-brand{flex-direction:column;align-items:flex-start;gap:4px}
-  .issue-po-sheet .issue-po-brand img{height:34px}
+  .issue-po-sheet .issue-po-brand img,.issue-po-sheet.ghr .issue-po-brand img{height:34px}
+  .issue-po-sheet.ghr .issue-po-addresses>div+div{padding-left:8px}
 }
 .issue-po-scroll{overflow:auto}
 .issue-po-sheet table{width:100%;min-width:575px;table-layout:fixed;border-collapse:collapse;color:inherit;font-size:13px}
@@ -165,5 +167,5 @@ dialog.task-dialog{width:460px;max-width:calc(100vw - 32px);padding:0;font-size:
 <header data-master-workroom-header data-app-header-search='#dashboardCustomerSearch,#poSearch,#activitySearch,#ledgerSearch' data-app-header-search-region="#app" class="purchase-header"><strong class="master-brand"><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span class="dept">Purchase Department</span><label class="company-picker"><span class="company-picker-label">Company</span><select id="companySelect" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select></label><span id="session" class="session">Verifying staff…</span></header>
 <nav aria-label="Purchase navigation"><button data-view="dashboard" class="active">Dashboard</button><button data-view="active">Active Orders</button><button data-view="po">Purchase Order</button><button data-view="payments">Payment Follow-up</button><button data-view="pohistory">Purchase History</button><button data-view="history">Activity History</button><button data-view="stock">Stock Actions</button><span id="workspaceCompany" class="company-pill">NCT</span><span class="demo">Master CMS</span></nav>
 <div id="liveStatus" class="live-status" role="status" aria-live="polite"></div><button id="refresh" type="button" class="workspace-read-retry" hidden>Retry loading</button><section id="saveTracker" class="save-tracker" aria-label="Pending save 待确认保存" role="status" hidden></section><div id="taskSignals" style="margin:0 24px"></div><main id="app"><div class="live-empty">正在读取真实采购资料…</div></main>
-<dialog id="modal"><div id="dialogContent"></div></dialog><script src="display-rows.js?v=20261206-purchase-sort-id-only-v1"></script><script src="task-info-20261124-receipt-compact-v1.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-grid.js?v=20261206-purchase-since-two-lines-v1"></script><script src="supplier-allocation-20261125-sourcing-handoff.js?v=20261209-supplier-split-workflow-v1"></script><script src="dashboard.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-chat-purchase-english-20261129.js?v=20261209-receipt-correction-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="customer-allocation-plan.js?v=20261106-purchase-waiting-borrow-v1-opening-lots-v1"></script><script src="customer-allocation.js?v=20261206-purchase-use-stock-dialog-v1"></script><script src="app-20261125-dashboard-handle.js?v=20261210-purchase-issue-po-letterhead-v2"></script><script src="stock-exceptions-purchase-english-20261129.js"></script><script src="active-layout.js?v=20261206-purchase-stock-visibility-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<dialog id="modal"><div id="dialogContent"></div></dialog><script src="display-rows.js?v=20261206-purchase-sort-id-only-v1"></script><script src="task-info-20261124-receipt-compact-v1.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-grid.js?v=20261206-purchase-since-two-lines-v1"></script><script src="supplier-allocation-20261125-sourcing-handoff.js?v=20261209-supplier-split-workflow-v1"></script><script src="dashboard.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-chat-purchase-english-20261129.js?v=20261209-receipt-correction-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="customer-allocation-plan.js?v=20261106-purchase-waiting-borrow-v1-opening-lots-v1"></script><script src="customer-allocation.js?v=20261206-purchase-use-stock-dialog-v1"></script><script src="app-20261125-dashboard-handle.js?v=20261210-purchase-issue-po-letterhead-v3"></script><script src="stock-exceptions-purchase-english-20261129.js"></script><script src="active-layout.js?v=20261206-purchase-stock-visibility-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
 <script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>

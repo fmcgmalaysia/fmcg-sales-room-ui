@@ -146,26 +146,48 @@ export async function renderPurchaseIssue(model) {
     pageNo++;
     const right = width - margin;
     if (pageNo === 1) {
-      const mark = logo.scaleToFit(nct ? 122 : 62, nct ? 36 : 42);
-      page.drawImage(logo, { ...mark, x: margin, y: height - 27 - mark.height });
-      if (nct) drawText(model.issuer, margin, 67, 10, { bold: true });
-      else drawText(model.issuer, margin + mark.width + 11, 42, 11, { bold: true });
-      drawText('PURCHASE ORDER', right, 28, 19, { bold: true, align: 'right' });
-      drawText('PO No.: ' + model.number, right, 51, 10, { bold: true, align: 'right' });
-      drawText(model.date, right, 65, 9, { align: 'right' });
-
-      line(83, accent, 1.1);
-      if (!nct) line(86, accent, 0.55);
-      const top = 96;
-      const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
-      const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
-      y = Math.max(supplierEnd, shippingEnd) + 8;
+      if (nct) {
+        const mark = logo.scaleToFit(122, 36);
+        page.drawImage(logo, { ...mark, x: margin, y: height - 27 - mark.height });
+        drawText(model.issuer, margin, 67, 10, { bold: true });
+        drawText('PURCHASE ORDER', right, 28, 19, { bold: true, align: 'right' });
+        drawText('PO No.: ' + model.number, right, 51, 10, { bold: true, align: 'right' });
+        drawText(model.date, right, 65, 9, { align: 'right' });
+        line(83, accent, 1.1);
+      } else {
+        drawText('PURCHASE ORDER', margin, 28, 22, { bold: true });
+        drawText('PO No.: ' + model.number, margin, 56, 10, { bold: true });
+        drawText(model.date, margin, 70, 9);
+        const mark = logo.scaleToFit(80, 39);
+        const center = right - 64;
+        page.drawImage(logo, { ...mark, x: center - mark.width / 2, y: height - 25 - mark.height });
+        drawText(model.issuer, center, 68, 10, { bold: true, align: 'center' });
+        line(86, accent, 1.1);
+        line(89, accent, 0.55);
+      }
+      const top = nct ? 96 : 99;
+      const supplierEnd = address('Supplier', model.supplierAddress, margin, top, nct ? 246 : 236, model.supplier);
+      const shippingEnd = address(model.transport, model.shippingAddress, nct ? 306 : 314, top, nct ? 245 : 238);
+      const addressesEnd = Math.max(supplierEnd, shippingEnd);
+      if (!nct) {
+        page.drawLine({ start: { x: 299, y: height - top }, end: { x: 299, y: height - addressesEnd + 3 },
+          thickness: 0.65, color: accent });
+      }
+      y = addressesEnd + 8;
       if (y > 390) throw Error('Issue P.O.: The supplier or delivery address is too long for the document.');
     } else {
-      drawText(model.issuer, margin, 36, 11, { bold: true });
-      drawText('PO No.: ' + model.number, right, 36, 11, { bold: true, align: 'right' });
-      drawText(model.supplier, margin, 52, 9);
-      line(68, accent, 1.1);
+      if (nct) {
+        drawText(model.issuer, margin, 36, 11, { bold: true });
+        drawText('PO No.: ' + model.number, right, 36, 11, { bold: true, align: 'right' });
+        drawText(model.supplier, margin, 52, 9);
+        line(68, accent, 1.1);
+      } else {
+        drawText('PO No.: ' + model.number, margin, 36, 11, { bold: true });
+        drawText(model.issuer, right, 36, 11, { bold: true, align: 'right' });
+        drawText(model.supplier, margin, 52, 9);
+        line(65, accent, 1.1);
+        line(68, accent, 0.55);
+      }
       y = 81;
     }
     if (nct) rect(y, 30, accent);
