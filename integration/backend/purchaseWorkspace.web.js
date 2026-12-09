@@ -109,7 +109,7 @@ export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async comp
     all(wixData.query(ids.orders)), all(wixData.query(ids.tasks)), purchaseActivity(ids.activity),
     all(wixData.query('SharedSuppliers')), all(wixData.query('PurchaseOrders').eq('company',company))
   ]);
-  const workspace = projectPurchaseWorkspace({ company, orders, tasks, activity, suppliers, staff });
+  const workspace = projectPurchaseWorkspace({ company, orders, tasks, activity, suppliers, staff, confirmedState: undefined });
   let customerNamesError='';
   const [customerNames,margins]=await Promise.all([
     readCustomerShortNames(workspace.customers.map(row=>row.id)).catch(()=>{customerNamesError='客户 Short Name 暂时无法读取，请核对客户资料。';return [];}),
