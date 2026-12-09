@@ -12,6 +12,7 @@ import { createSharedSupplierOperations } from 'backend/sharedSupplierOperations
 import { operationId } from 'backend/purchaseOperationJournal.js';
 import { getPointbaseBrands } from 'backend/pointbaseBrandClient.js';
 import { capturePointbaseCosts } from 'backend/pointbaseCostClient.js';
+import { readSupplierSplitPaidPurchaseCosts } from 'backend/settledPurchaseReferenceWix.js';
 const options={suppressAuth:true,consistentRead:true};
 const store={
  async all(collection,criteria={}){let query=wixData.query(collection);for(const [key,value] of Object.entries(criteria))query=query.eq(key,value);let page=await query.limit(1000).find(options),items=[...page.items];while(page.hasNext()){page=await page.next();items.push(...page.items);}return items;},
@@ -33,9 +34,10 @@ const operate=async request=>{
     try{return await createPurchaseOperations({store:measured})(request);}
     finally{if(enabled)try{console.info('MASTER_SAVE_STEPS '+JSON.stringify({company:request.company,requestId:request.requestId,operation:request.operation,totalMs:Date.now()-started,steps}));}catch(_){/* Timing must not affect the save outcome. */}}
    },suppliers=createSharedSupplierOperations({store,brandOptions:getPointbaseBrands});
-const readPlannerWorkspace=async(company,staff)=>{
+const readPlannerWorkspace=async(company,staff,includeActivity=false)=>{
  const names=PURCHASE_COLLECTIONS[company];const [orders,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);
- return projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff});
+ const workspace=projectPurchaseWorkspace({company,orders,tasks,activity,suppliers,staff,confirmedState:undefined});
+ return includeActivity?{...workspace,activity}:workspace;
 };
 const addSource=createPurchaseSourceOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});
 const decideQuantityCase=createQuantityCaseOperations({store,names:PURCHASE_COLLECTIONS,readWorkspace:readPlannerWorkspace});
@@ -48,11 +50,11 @@ export const savePurchaseOperation=webMethod(Permissions.SiteMember,async(compan
  finally {try{const finishedAt=Date.now();console.info?.('MASTER_SAVE_TIMING',{company,requestId,operation,startedAt:new Date(saveStartedAt).toISOString(),staffMs:operationStarted?staffFinishedAt-saveStartedAt:finishedAt-saveStartedAt,operationMs:operationStarted?finishedAt-staffFinishedAt:null,totalMs:finishedAt-saveStartedAt,threw:saveThrew});}catch(_){/* Diagnostics must never change a save result. */}}
 });
 export const getSupplierProfile=webMethod(Permissions.SiteMember,async supplierId=>{
- await getPurchaseStaffContext();if(typeof supplierId!=='string'||supplierId.length>100)throw Error('Invalid supplier.');return suppliers.profile(supplierId);
+ await getPurchaseStaffContext(undefined,'VIEW');if(typeof supplierId!=='string'||supplierId.length>100)throw Error('Invalid supplier.');return suppliers.profile(supplierId);
 });
 // Reference-only: no retry journal, CMS updates, P.O. creation or supplier-price confirmation.
 export const getPurchaseReferenceCost=webMethod(Permissions.SiteMember,async(company,taskId)=>{
- const staff=await getPurchaseStaffContext(company);
+ const staff=await getPurchaseStaffContext(company,'VIEW');
  if(!PURCHASE_COLLECTIONS[company]||!/^[a-f0-9]{32}$/i.test(taskId||''))throw Error('Invalid reference task.');
  const workspace=await readPlannerWorkspace(company,staff),task=workspace.tasks.find(row=>row.id===taskId);
  if(!task||task.archived)throw Error('Accepted purchase task is unavailable.');
@@ -62,15 +64,27 @@ export const getPurchaseReferenceCost=webMethod(Permissions.SiteMember,async(com
  const prices=Object.fromEntries(['lpPc','lpCtn','disc1','disc2','disc3'].map(key=>[key,typeof cost[key]==='number'&&Number.isFinite(cost[key])?cost[key]:null]));
  return {company,taskId,barcode:task.barcode,capturedAt:cost.capturedAt,prices};
 });
-export const getSupplierBrandOptions=webMethod(Permissions.SiteMember,async()=>{await getPurchaseStaffContext();return getPointbaseBrands();});
-export const saveSupplierProfile=webMethod(Permissions.SiteMember,async(requestId,supplierId,expectedVersion,values)=>{
- const staff=await getPurchaseStaffContext(undefined,'EDIT');return suppliers.save({requestId,supplierId,expectedVersion,values,staff});
+// Staff-only reference. No price, stock, P.O., or settlement writes.
+export const getPurchasePaidHistory=webMethod(Permissions.SiteMember,async(company,taskId)=>{
+ const staff=await getPurchaseStaffContext(company,'VIEW');
+ if(!PURCHASE_COLLECTIONS[company]||typeof taskId!=='string'||!/^[a-f0-9]{32}$/i.test(taskId))throw Error('Invalid reference task.');
+ const workspace=await readPlannerWorkspace(company,staff,true),task=workspace.tasks.find(row=>row.id===taskId);
+ const entries=await readSupplierSplitPaidPurchaseCosts({company,staff,task,workspace});
+ return {company,taskId,entries};
 });
-export const getPurchaseSaveResult=webMethod(Permissions.SiteMember,async(company,requestId,supplierId)=>{
- const staff=await getPurchaseStaffContext(company);if(!/^[a-f0-9-]{36}$/i.test(requestId||'')||!PURCHASE_COLLECTIONS[company])throw Error('Invalid save identity.');
+export const getSupplierBrandOptions=webMethod(Permissions.SiteMember,async()=>{await getPurchaseStaffContext(undefined,'VIEW');return getPointbaseBrands();});
+export const saveSupplierProfile=webMethod(Permissions.SiteMember,async(requestId,supplierId,expectedVersion,values,saveMemberId)=>{
+ const staff=await getPurchaseStaffContext(undefined,'EDIT');
+ if(saveMemberId!==undefined&&staff.memberId!==saveMemberId)return {ok:false,pending:true,requestId,error:'Original supplier save requires the original signed-in employee.'};
+ return suppliers.save({requestId,supplierId,expectedVersion,values,staff});
+});
+export const getPurchaseSaveResult=webMethod(Permissions.SiteMember,async(company,requestId,supplierId,saveMemberId)=>{
+ const staff=await getPurchaseStaffContext(company,'VIEW');if(!/^[a-f0-9-]{36}$/i.test(requestId||'')||!PURCHASE_COLLECTIONS[company])throw Error('Invalid save identity.');
+ if(supplierId!==null&&saveMemberId!==undefined&&staff.memberId!==saveMemberId)return {ok:false,pending:true,company,requestId};
  const isSupplier=supplierId!==null,identity=isSupplier?(supplierId||'SUP-'+operationId(requestId,staff.memberId).slice(0,16).toUpperCase()):null;
  const scope=isSupplier?'SUPPLIER/'+identity:company+'/PURCHASE',collection=isSupplier?'SharedSupplierActivity':PURCHASE_COLLECTIONS[company].activity;
  const key=operationId(scope,requestId,staff.memberId),record=await store.read(collection,operationId(key,'RESULT'));
  if(record?.details?.recovered||record?.details?.outcome?.ok===true){const lock=await store.read(collection,operationId(scope,'LOCK'));if(lock?.details?.owner===key&&(record.details.recovered||(await store.read(collection,key))?.details?.plan?.event?.action==='PLANNER_ALLOCATION_SAVED'))return {ok:false,pending:true,company,requestId,error:'Original save recovery is pending. Retain this request.'};}
- return record?.details?.outcome || {ok:false,pending:true,company,requestId};
+ return record?.details?.outcome || {ok:false,pending:true,company,requestId,
+  ...(isSupplier&&typeof saveMemberId==='string'&&saveMemberId&&saveMemberId===staff.memberId?{sameEmployee:true}:{})};
 });

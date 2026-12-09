@@ -23,43 +23,51 @@
       .reduce((sum,row)=>sum+(Number(row.qty)||0),0);
     return Math.max(0,planned-(parent?.ord||0));
   }
+  function openingClaim(parent,workspace,batchId=''){
+    const entries=window.purchaseTaskGrid.stockCoverage(parent,workspace.tasks,workspace.allocations||[],batchId).entries;
+    return entries.reduce((sum,entry)=>sum+(workspace.tasks.some(row=>row.id===entry.sourceTaskId&&row.openingLot)?entry.quantity:0),0);
+  }
   function validate(state,workspace){
-    const parent=workspace.tasks.find(row=>row.id===state.rootId);if(!parent)return '原客户任务已不存在。';
+    const parent=workspace.tasks.find(row=>row.id===state.rootId);if(!parent)return 'This customer task is no longer available.';
     let total=0,chosen=0;
     for(const row of state.rows){
       if(row.status==='saved'){total+=Number(row.qty);continue;}
-      if(!row.supplierId){if(row.taskId)return '请选择每条已存在来源的供应商。';continue;}
+      if(!row.supplierId){if(row.taskId)return 'Select a supplier for each existing source.';continue;}
       chosen++;const qty=Number(row.qty),prices=values(row),calc=calculation(row),cost=calc.averageCostCtn;
-      if(row.qty===''||!Number.isSafeInteger(qty)||qty<1||qty>9999)return '请填写 1–9999 的整数箱数。';
-      if(!workspace.suppliers.some(s=>s.id===row.supplierId))return '所选供应商已不可用，请重新核对。';
-      if(!Number.isSafeInteger(calc.paidCtn)||calc.paidCtn<1||!Number.isSafeInteger(calc.freeCtn)||calc.freeCtn<0||calc.totalCtn!==qty)return '请核对付费及 FOC 整数箱数。';
-      if(row.moneySource==='TOTAL'&&(row.amount===''||!Number.isFinite(Number(row.amount))||Math.abs(Number(row.amount)*100-Math.round(Number(row.amount)*100))>.00001))return '请填写两位小数的本行实际总额。';
-      if(!Number.isFinite(cost)||cost<=0||priceKeys.some(key=>prices[key]<0)||prices.disc1>1||prices.disc2>1)return '请确认成本；未知价格不代表免费采购。';
+      if(row.qty===''||!Number.isSafeInteger(qty)||qty<1||qty>9999)return 'Enter a whole number from 1 to 9,999 CTN.';
+      if(!workspace.suppliers.some(s=>s.id===row.supplierId))return 'The selected supplier is unavailable. Check the supplier list.';
+      if(!Number.isSafeInteger(calc.paidCtn)||calc.paidCtn<1||!Number.isSafeInteger(calc.freeCtn)||calc.freeCtn<0||calc.totalCtn!==qty)return 'Check the paid and FOC carton quantities.';
+      if(row.moneySource==='TOTAL'&&(row.amount===''||!Number.isFinite(Number(row.amount))||Math.abs(Number(row.amount)*100-Math.round(Number(row.amount)*100))>.00001))return 'Enter the actual total for this row to two decimal places.';
+      if(!Number.isFinite(cost)||cost<=0||priceKeys.some(key=>prices[key]<0)||prices.disc1>1||prices.disc2>1)return 'Enter a confirmed cost.';
       const saved=workspace.tasks.find(item=>item.id===row.taskId);
-      if((!saved||changed(row,saved))&&!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode))return '请选择 Transport：Supplier Deliver 或 Self Collect。';
-      if(row.taskId&&!saved)return '采购来源已不存在，请核对最新资料。';
+      if((!saved||changed(row,saved))&&!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode))return 'Choose Supplier Deliver or Self Collect.';
+      if(row.taskId&&!saved)return 'This purchase source is no longer available. Refresh the task.';
       if(!row.taskId&&parent.supplyAllocation?.gap>0&&!['REPLACE_GAP','STOCK'].includes(row.supplyPurpose))return 'Select Replace gap or Additional stock for the new supplier source.';
       if(saved&&changed(row,saved)){
-        if(saved.archived||saved.salesInvoiceLocked||saved.salesInvoiceNumber)return '已开票或归档的来源不能修改。';
-        if(saved.editVersion!==row.version)return '采购来源已变化；草稿保留，请核对最新资料。';
-        if(qty!==saved.procurement?.totalCtn&&receiptQuantityLocked(saved))return 'P.O. quantity locked 收货后采购数量不可修改，请处理收货余量。';
-        if(qty<(saved.warehouse?.accepted??saved.inc??0))return '供应商数量不能低于实际已收货箱数。';
-        if(saved.po&&row.supplierId!==saved.supplierId)return '已有 P.O. 的供应商不能更换。';
+        if(saved.archived||saved.salesInvoiceLocked||saved.salesInvoiceNumber)return 'Invoiced or archived sources are read-only.';
+        if(saved.editVersion!==row.version)return 'The purchase source changed. Your draft is retained. Review the latest values.';
+        if(qty!==saved.procurement?.totalCtn&&receiptQuantityLocked(saved))return 'P.O. quantity is locked after receipt. Resolve the receiving remainder separately.';
+        if(qty<(saved.warehouse?.accepted??saved.inc??0))return 'Supplier quantity cannot be below the quantity already received.';
+        if(saved.po&&row.supplierId!==saved.supplierId)return 'The supplier cannot change after a P.O. is issued.';
       }
       total+=qty;
     }
+    const confirmedOpening=openingClaim(parent,workspace,state.batchId);
+    const forCustomer=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
+    if(!state.batchId&&confirmedOpening&&forCustomer>parent.ord-confirmedOpening)
+      return 'The supplier draft exceeds demand after allocating opening stock. Check the carton quantities.';
     if(total>parent.ord&&state.rows.some(row=>!row.taskId&&row.supplierId&&!row.supplyPurpose)){
-      if(state.batchId||parent.supplyAllocation?.gap>0)return '采购超过客户需求，请明确选择额外备货或替换缺口，再保存。';
+      if(state.batchId||parent.supplyAllocation?.gap>0)return 'Select Additional Stock or Replace Gap for the extra cartons before saving.';
       const extra=ordinarySurplus(state,parent);
-      if(extra&&!state.reason.trim())return 'Add a reason for the '+extra+' surplus CTN. 请备注超出的 '+extra+' 箱。';
+      if(extra&&!state.reason.trim())return 'Add a reason for the '+extra+' surplus CTN.';
     }
-    if(!chosen&&!state.rows.some(row=>row.status==='saved'))return '请至少安排一家供应商。';
+    if(!chosen&&!state.rows.some(row=>row.status==='saved'))return 'Add at least one supplier.';
 
-    if(state.reason.trim().length>2000)return '原因不能超过 2000 字。';
+    if(state.reason.trim().length>2000)return 'The reason must be 2,000 characters or fewer.';
     return '';
   }
   function create(api){
-    let state=null,referenceRequest=null,referenceSession={};
+    let state=null,referenceRequest=null,referenceSession={},confirmedSourceId=null,paidHistoryView=null;
     const caughtRows=new Set();
     const sourceLocked=row=>{const saved=workspace().tasks.find(item=>item.id===row.taskId);return Boolean(state?.batchId&&saved?.procurement?.totalCtn>0||saved?.archived||saved?.salesInvoiceLocked||saved?.salesInvoiceNumber||saved?.financeSubmitted||api.financeLocked?.(row.taskId));};
     const rowLocked=row=>sourceLocked(row)||Boolean(workspace().tasks.find(item=>item.id===row.taskId)?.po&&!row.amending);
@@ -72,9 +80,22 @@
     const draftKey=context=>context.rootId+(context.batchId?'|'+context.batchId:'');
     const batchTask=()=>rootTask()?.batchEntitlements?.find(row=>row.id===state?.batchId);
     const pendingBatch=()=>Math.max(0,(batchTask()?.quantity||0)-(batchTask()?.sources||[]).reduce((sum,row)=>sum+row.quantity,0));
+    function stockNotice(root){
+      const context=workspace().allocationContext,planner=window.customerAllocationPlan;
+      if(!context||!planner||root.archived)return '';
+      try{
+        const quote=planner.quoteCustomerAllocation(context,{taskId:root.id,batchId:state.batchId||'WHOLE'});
+        const quantity=quote.freeQuantity+(quote.availableLots||[]).reduce((sum,lot)=>sum+lot.quantity,0);
+        return quantity>0&&quote.demand>quote.assigned?'<div class="supplier-stock-notice"><strong>Unallocated stock · '+quantity+' CTN</strong>'+
+          '<button type="button" class="btn review-stock-btn" data-customer-allocate="'+esc(root.id)+'" data-allocation-batch="'+esc(state.batchId||'WHOLE')+'">Review Stock</button></div>':'';
+      }catch{return '';}
+    }
     function remainingRow(){
       const root=rootTask();if(!root||state.running)return;
-      const filled=state.rows.filter(row=>row.supplierId||row.taskId),sum=filled.filter(row=>row.supplyPurpose!=='STOCK').reduce((n,row)=>n+(Number(row.qty)||0),0),remaining=state.batchId?Math.max(0,pendingBatch()-filled.filter(row=>!row.taskId).reduce((n,row)=>n+(Number(row.qty)||0),0)-filled.filter(row=>row.taskId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.totalCtn).reduce((n,row)=>n+(Number(row.qty)||0),0)):Math.max(0,root.ord-sum);
+      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
+      const untouched=state.rows.find(row=>row.taskId===root.id&&!row.supplierId&&!root.procurement?.revision);
+      if(!state.batchId&&confirmedOpening&&untouched&&!state.dirty){untouched.qty=String(Math.max(0,root.ord-confirmedOpening));untouched.paid=untouched.qty;}
+      const filled=state.rows.filter(row=>row.supplierId||row.taskId),sum=filled.filter(row=>row.supplyPurpose!=='STOCK').reduce((n,row)=>n+(Number(row.qty)||0),0),remaining=state.batchId?Math.max(0,pendingBatch()-filled.filter(row=>!row.taskId).reduce((n,row)=>n+(Number(row.qty)||0),0)-filled.filter(row=>row.taskId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.totalCtn).reduce((n,row)=>n+(Number(row.qty)||0),0)):Math.max(0,root.ord-confirmedOpening-sum);
       const pendingReplacement=filled.reduce((n,row)=>{const saved=workspace().tasks.find(task=>task.id===row.taskId);return n+(saved?.supplyPurpose==='REPLACE_GAP'&&!saved.po?Math.min(saved.procurement.totalCtn,saved.replacementLimit):!saved&&row.supplyPurpose!=='STOCK'?Number(row.qty)||0:0);},0);
       const availableGap=Math.max(0,(root.supplyAllocation?.gap||0)-pendingReplacement),left=Math.max(remaining,availableGap);
       let empty=state.rows.find(row=>!row.taskId&&!row.supplierId&&row.auto);
@@ -84,31 +105,35 @@
     function open(id,batchId=''){
       const data=workspace(),source=data.tasks.find(row=>row.id===id),root=source?.procurementSource?data.tasks.find(row=>row.id===source.customerDemandTaskId):source;
       if(!root)return;
-      if(batchId&&!root.batchEntitlements?.some(row=>row.id===batchId)){api.status('Shipment batch changed 请刷新后重新核对批次。',true);return;}
+      if(batchId&&!root.batchEntitlements?.some(row=>row.id===batchId)){api.status('The shipment batch changed. Refresh and review the batch.',true);return;}
       const key=draftKey({rootId:root.id,batchId});
       if(state&&draftKey(state)!==key){
-        if(state.running||state.current||api.savePending()){api.status('保存结果尚未确认；可继续浏览，请先核对原保存再编辑其他分单。',true);return;}
-        if(state.dirty){parkedDrafts.set(draftKey(state),state);const task=data.tasks.find(item=>item.id===state.rootId);api.status((api.rowLabel?.(state.rootId)||state.rowLabel||'产品')+' · '+(task?.barcode||state.rootId)+' 有未完成草稿，已保留；可继续处理其他任务。');}
+        if(state.running||state.current||api.savePending()){api.status('The save is pending. You can browse while it is confirmed.',true);return;}
+        if(state.dirty){parkedDrafts.set(draftKey(state),state);const task=data.tasks.find(item=>item.id===state.rootId);api.status((api.rowLabel?.(state.rootId)||state.rowLabel||'Product')+' · '+(task?.barcode||state.rootId)+' has an unfinished draft. You can continue working on other tasks.');}
         state=parkedDrafts.get(key)||null;parkedDrafts.delete(key);
       }
       if(!state&&parkedDrafts.has(key)){state=parkedDrafts.get(key);parkedDrafts.delete(key);}
       if(!state||draftKey(state)!==key||!state.dirty&&!state.running){const sources=[root,...data.tasks.filter(row=>row.customerDemandTaskId===root.id)];state={company:data.company,rootId:root.id,batchId,batchVersion:root.batchAllocationVersion,counter:0,reason:'',rows:sources.map(row=>rowDraft(row,row.id)),dirty:false,running:false,current:null,issue:'',reopen:true};if(batchId){for(const row of state.rows){const saved=data.tasks.find(task=>task.id===row.taskId);if(saved?.procurement?.totalCtn>0)row.status='saved';else {row.qty=String(pendingBatch());row.paid=row.qty;}}}}
-      referenceSession={};caughtRows.clear();if(state.issue==='正在抓取成本，请稍候…'){state.issue='';state.issueTone='';}
+      referenceSession={};caughtRows.clear();if(state.issue==='Refreshing cost. Please wait.…'){state.issue='';state.issueTone='';}
       state.rowLabel=api.rowLabel?.(root.id)||state.rowLabel||'';state.reopen=true;remainingRow();render(true);api.cache();
     }
     function render(explicitOpen=false){
       if(!explicitOpen&&(!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog')))return;
       const root=rootTask();if(!root||!state)return;
+      const history=!explicitOpen&&paidHistoryView?.context===state?paidHistoryView:null;
+      paidHistoryView?.events.abort();
       const customer=workspace().customers.find(row=>row.id===root.customerId);
       const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLocked(row));
       const readOnly=lockedRows.length===state.rows.length;
       const sourcing=root.quantityCases?.find(item=>item.kind==='UNPLACED'&&item.status==='OPEN');
       const cover=root.supplyAllocation;
       const canStop=sourcing&&cover?.gap===0&&cover.unplaced>0&&cover.received+cover.waiting>0&&!state.batchId&&!state.running&&!state.dirty;
-      api.dialog('供应商分单',(customer?.shortName||customer?.name||root.customerId)+(state.batchId?' · '+batchTask().label+' · Pending 待采购 '+pendingBatch()+' CTN · Saved supplier totals 已存供应商总数只读':''),
-        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span></div><div>需求<strong>'+esc(root.ord)+' CTN</strong></div></div><div class="allocation-scroll"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>方式</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn" data-allocation-stop="'+esc(sourcing.id)+'">Stop sourcing '+cover.unplaced+' CTN</button></div>':'')+'<div id="allocationHistory" class="allocation-history"></div></section>',
-        '<div class="allocation-save-actions"><div id="allocationIssue" class="allocation-issue '+(state.running||state.current?'pending':state.issueTone||'')+'" role="status">'+esc(state.issue)+'</div><div class="allocation-save-buttons"><button class="btn" id="discardSupplierAllocation" '+(state.running?'disabled':'')+'>Cancel</button><button class="btn primary" id="applySupplierAllocation" '+(state.running?'disabled':'')+'>Save</button></div></div>','task');
-      api.modal().classList.add('supplier-allocation-dialog');renderRows();
+      api.dialog('Supplier Split',(customer?.shortName||customer?.name||root.customerId)+(state.batchId?' · '+batchTask().label+' · Pending '+pendingBatch()+' CTN · Saved supplier totals are read-only':''),
+        '<section class="supplier-allocation"><div class="allocation-product">'+(/^https:\/\/[^\s<>"']+$/i.test(root.productImageUrl||'')?'<img class="allocation-product-image" src="'+esc(root.productImageUrl)+'" alt="'+esc(root.name)+'" loading="lazy" referrerpolicy="no-referrer">':'')+'<div class="allocation-product-title"><span class="allocation-product-barcode">'+esc(root.barcode)+'</span><strong aria-description="'+esc(root.name)+'">'+esc(root.name)+'</strong><span class="allocation-product-packing">'+esc(root.packing)+'</span></div><div>Demand<strong>'+esc(root.ord)+' CTN</strong></div></div>'+stockNotice(root)+'<p class="allocation-scroll-hint">Swipe to see cost and P.O. details →</p><div class="allocation-scroll" tabindex="0" role="region" aria-label="Supplier costs and P.O. details"><table class="allocation-table"><colgroup><col style="width:3%"><col style="width:16%"><col style="width:6%"><col style="width:5%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:5%"><col style="width:7%"><col style="width:5%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th></th><th>Supplier</th><th>Method</th><th>CTN</th>'+[['LP/Pc','MYR'],['LP/Ctn','MYR'],['Disc.1','%'],['Disc.2','%'],['Disc.3','MYR'],['Net Cost','MYR/CTN'],['Action',''],['Amount','MYR']].map(([label,unit])=>'<th>'+label+'<small>'+unit+'</small></th>').join('')+'<th>Transport</th><th>PO</th></tr></thead><tbody id="allocationRows"></tbody></table></div><div class="allocation-confirmations" id="allocationConfirmations"></div><div id="allocationSummary" class="allocation-summary" aria-live="polite"></div>'+(canStop?'<div class="allocation-confirmations"><button type="button" class="btn stop-sourcing-action" data-allocation-stop="'+esc(sourcing.id)+'">Stop Sourcing '+cover.unplaced+' CTN</button></div>':'')+'<div id="allocationHistory" class="allocation-history"></div>'+paidHistoryMarkup()+'</section>',
+        '<div class="paid-history-toggle-wrap">Price History <span class="paid-history-translation">采购价历史</span><button class="paid-history-toggle" data-open-paid-history type="button" aria-controls="paidPurchaseHistory" aria-expanded="false" aria-label="Show purchase price history"><span class="paid-history-arrow" aria-hidden="true"></span></button></div><div class="allocation-save-actions"><div id="allocationIssue" class="allocation-issue '+(state.running||state.current?'pending':state.issueTone||'')+'" role="status">'+esc(state.issue)+'</div><div class="allocation-save-buttons"><button class="btn" id="discardSupplierAllocation" '+(state.running?'disabled':'')+'>Cancel</button><button class="btn primary" id="applySupplierAllocation" '+(state.running?'disabled':'')+'>Save</button></div></div>','task');
+      api.modal().classList.add('supplier-allocation-dialog');
+      mountPaidHistory(history);
+      renderRows();
       const thumbnail=api.modal().querySelector('.allocation-product-image');
       if(thumbnail){
         thumbnail.style.cursor='zoom-in';
@@ -129,49 +154,55 @@
         thumbnail.onpointerleave=()=>{preview?.remove();preview=null;};
       }
 
-      if(readOnly){document.querySelector('#applySupplierAllocation').hidden=true;document.querySelector('#discardSupplierAllocation').textContent='Close 关闭';}
+      if(readOnly){document.querySelector('#applySupplierAllocation').hidden=true;document.querySelector('#discardSupplierAllocation').textContent='Close';}
+    }
+    function savedPoLabel(saved){
+      if(!saved?.po)return '';
+      const time=(saved.history||[]).find(event=>event.action==='PURCHASE_PO_ASSIGNED'&&event.result==='SAVED')?.time;
+      return '<span class="allocation-saved-po">'+esc(saved.po)+'</span>'+
+        (time?'<small class="allocation-po-time">'+esc(api.shortTime?.(time)||time)+'</small>':'');
     }
     function rowMarkup(row,index){
       const saved=workspace().tasks.find(item=>item.id===row.taskId),locked=state.running&&(!state.allowDraftInput||row.key===state.current||row.status==='saved')||rowLocked(row);
       if(saved?.po&&(sourceLocked(row)||!row.amending)){
         const supplier=workspace().suppliers.find(item=>item.id===row.supplierId),calc=calculation(row);
         const fixed=sourceLocked(row),revisionCount=saved.procurement?.amendmentCount;
-        const action=fixed?'<span aria-label="Purchase order locked">🔒</span>':'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Amend PO 修改采购单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>';
-        const values=[supplier?.shortName||supplier?.name||row.supplierId,row.mode==='FOC'?'FOC':'普通',row.qty,...priceKeys.map(key=>row.raw[key]+(['disc1','disc2'].includes(key)?' %':'')),money(calc.averageCostCtn),'',money(calc.amountCents/100),row.transportMode==='SELF_COLLECT'?'Self Collect':row.transportMode==='SUPPLIER_DELIVER'?'Supplier Deliver':'—'];
-        return '<tr data-allocation-row="'+esc(row.key)+'" class="allocation-locked"><td><span class="allocation-person complete" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="5" r="3"/><path d="M4 18v-3a6 6 0 0 1 12 0v3z"/></svg><b>'+(index+1)+'</b></span></td>'+values.map((value,position)=>'<td>'+(position===9?action:'<span class="allocation-readonly">'+esc(value)+'</span>'+(position===2&&row.mode==='FOC'?'<small class="allocation-foc-caption">» '+esc(row.paid)+' FOC '+esc(row.free)+'</small>':''))+'</td>').join('')+'<td><button type="button" class="allocation-po complete" data-allocation-po="'+esc(row.key)+'">'+esc(saved.po)+'</button></td></tr>';
+        const action=fixed?'<span aria-label="Purchase order locked">🔒</span>':'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Amend P.O."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>';
+        const values=[supplier?.shortName||supplier?.name||row.supplierId,row.mode==='FOC'?'FOC':'Standard',row.qty,...priceKeys.map(key=>row.raw[key]+(['disc1','disc2'].includes(key)?' %':'')),money(calc.averageCostCtn),'',money(calc.amountCents/100),row.transportMode==='SELF_COLLECT'?'Self Collect':row.transportMode==='SUPPLIER_DELIVER'?'Supplier Deliver':'—'];
+        return '<tr data-allocation-row="'+esc(row.key)+'" class="allocation-locked"><td><span class="allocation-person complete" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="5" r="3"/><path d="M4 18v-3a6 6 0 0 1 12 0v3z"/></svg><b>'+(index+1)+'</b></span></td>'+values.map((value,position)=>'<td>'+(position===9?action:'<span class="allocation-readonly">'+esc(value)+'</span>'+(position===2&&row.mode==='FOC'?'<small class="allocation-foc-caption">» '+esc(row.paid)+' FOC '+esc(row.free)+'</small>':''))+'</td>').join('')+'<td class="allocation-po-cell">'+savedPoLabel(saved)+'</td></tr>';
       }
       const supplierLocked=locked||saved?.po||saved?.procurement?.revision&&!saved.procurement.draftPlan;
       const person='<span class="allocation-person '+(saved?.procurement?.revision&&row.supplierId===saved.supplierId?'complete':'pending')+'" '+(row.transportMode==='SELF_COLLECT'?'data-self-collect="true"':'')+' aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="5" r="3"/><path d="M4 18v-3a6 6 0 0 1 12 0v3z"/></svg><b>'+(index+1)+'</b></span>';
       const root=rootTask(),shortfall=root.customerShortfall;
       if(!state.batchId&&row.auto&&!row.taskId&&!row.supplierId&&shortfall?.stage==='SOURCING'&&shortfall.arranged===true&&!root.supplyAllocation?.gap){
         const quantity=shortfall.remainder?.quantity??row.qty;
-        return '<tr data-allocation-row="'+esc(row.key)+'" class="allocation-waiting" '+(row.hidden?'hidden':'')+'><td>'+person+'</td><td><span class="allocation-readonly">Sourcing stopped 已停止采购</span></td><td><span class="allocation-readonly">Unassigned</span></td><td><span class="allocation-readonly">'+esc(quantity)+'</span></td><td colspan="10"></td></tr>';
+        return '<tr data-allocation-row="'+esc(row.key)+'" class="allocation-waiting" '+(row.hidden?'hidden':'')+'><td></td><td><span class="allocation-readonly">Sourcing stopped</span></td><td><span class="allocation-readonly">Unassigned</span></td><td><span class="allocation-readonly">'+esc(quantity)+'</span></td><td colspan="10"></td></tr>';
       }
       const suppliers=workspace().suppliers.filter(s=>state.batchId||rootTask().supplyAllocation?.gap>0||s.id===row.supplierId||!state.rows.some(other=>other.key!==row.key&&other.supplierId===s.id));
       const supplierPrompt=suppliers.some(s=>s.id===row.supplierId)?'':'<option value="" selected disabled hidden>WAITING</option>';
       const supplier='<select data-allocation-field="supplierId" aria-label="Supplier '+(index+1)+'" '+(supplierLocked?'disabled':'')+'>'+supplierPrompt+suppliers.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===row.supplierId?'selected':'')+'>'+esc(s.shortName||s.name)+'</option>').join('')+'</select>';
       const quantityLocked=receiptQuantityLocked(saved);
-      const method=row.supplierId?'<select data-allocation-field="mode" '+(locked||quantityLocked?'disabled':'')+' aria-label="Supplier '+(index+1)+' costing mode"><option value="NORMAL" '+(row.mode!=='FOC'?'selected':'')+'>普通</option><option value="FOC" '+(row.mode==='FOC'?'selected':'')+'>FOC</option></select>':'<span class="allocation-waiting-label">WAITING</span>';
+      const method=row.supplierId?'<select data-allocation-field="mode" '+(locked||quantityLocked?'disabled':'')+' aria-label="Supplier '+(index+1)+' costing mode"><option value="NORMAL" '+(row.mode!=='FOC'?'selected':'')+'>Standard</option><option value="FOC" '+(row.mode==='FOC'?'selected':'')+'>FOC</option></select>':'<span class="allocation-waiting-label">WAITING</span>';
       const clean=saved&&!changed(row,saved),ready=['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode)&&Number.isFinite(calculation(row).averageCostCtn)&&calculation(row).averageCostCtn>0;
-      const poTime=(saved?.history||[]).find(event=>event.action==='PURCHASE_PO_ASSIGNED'&&event.result==='SAVED')?.time;
-      const save=row.supplierId?'<button type="button" class="allocation-save'+(!clean&&ready?' needs-save':'')+'" data-allocation-save="'+esc(row.key)+'" '+(locked||!ready||clean||row.status==='saved'?'disabled':'')+' '+(clean||row.status==='saved'?'hidden':'')+'>保存这项采购</button>':'';
-      const po=(saved?.procurement?.revision?'<button type="button" class="allocation-po '+(saved.po?'complete':'pending'+(clean?'':' awaiting-save'))+'" data-allocation-po="'+esc(row.key)+'" '+(state.running?'disabled':'')+' '+(!saved.po&&!clean?'hidden':'')+'>'+esc(saved.po||'P.O.')+'</button>'+(saved.po&&poTime?'<small class="allocation-po-time">'+esc(api.shortTime?.(poTime)||poTime)+'</small>':''):row.supplierId?'<button type="button" class="allocation-po pending awaiting-save" data-allocation-po="'+esc(row.key)+'" disabled hidden>P.O.</button>':'')+save;
+
+      const save=row.supplierId?'<button type="button" class="allocation-save'+(!clean&&ready?' needs-save':'')+'" data-allocation-save="'+esc(row.key)+'" '+(locked||!ready||clean||row.status==='saved'?'disabled':'')+' '+(clean||row.status==='saved'?'hidden':'')+'>Save Source</button>':'';
+
       const transportPrompt=['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode)?'':'<option value="" selected disabled hidden>Select Transport</option>';
       const transport=row.supplierId?'<select class="'+(!row.transportMode||!saved?.procurement?.revision?'allocation-required':'')+'" data-allocation-field="transportMode" aria-label="Supplier '+(index+1)+' Transport" required '+(locked?'disabled':'')+'>'+transportPrompt+'<option value="SUPPLIER_DELIVER" '+(row.transportMode==='SUPPLIER_DELIVER'?'selected':'')+'>Supplier Deliver</option><option value="SELF_COLLECT" '+(row.transportMode==='SELF_COLLECT'?'selected':'')+'>Self Collect</option></select>':'';
-      const purpose=!saved&&row.supplierId?'<select class="allocation-purpose '+(!row.supplyPurpose&&rootTask().supplyAllocation?.gap>0?'allocation-required':'')+'" data-allocation-field="supplyPurpose" aria-label="Supply purpose" '+(locked?'disabled':'')+'><option value="">'+(rootTask().supplyAllocation?.gap>0?'Supply purpose 采购用途':'Customer order 客户订单')+'</option><option value="REPLACE_GAP" '+(row.supplyPurpose==='REPLACE_GAP'?'selected':'')+'>Replace gap 替换缺口</option><option value="STOCK" '+(row.supplyPurpose==='STOCK'?'selected':'')+'>Additional stock 额外备货</option></select>':'';
+      const purpose=!saved&&row.supplierId?'<select class="allocation-purpose '+(!row.supplyPurpose&&rootTask().supplyAllocation?.gap>0?'allocation-required':'')+'" data-allocation-field="supplyPurpose" aria-label="Supply purpose" '+(locked?'disabled':'')+'><option value="">'+(rootTask().supplyAllocation?.gap>0?'Supply purpose':'Customer order')+'</option><option value="REPLACE_GAP" '+(row.supplyPurpose==='REPLACE_GAP'?'selected':'')+'>Replace gap</option><option value="STOCK" '+(row.supplyPurpose==='STOCK'?'selected':'')+'>Additional stock</option></select>':'';
       const quantity='<div class="allocation-number"><input type="text" inputmode="numeric" data-allocation-field="qty" value="'+esc(row.qty)+'" '+(locked?'disabled':'')+' '+(!row.supplierId||row.mode==='FOC'||receiptQuantityLocked(saved)?'readonly':'')+' aria-label="Supplier '+(index+1)+' quantity"></div>';
       const revisionCount=saved?.procurement?.amendmentCount;
-      const referenceAction=saved?.po?'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()||sourceLocked(row)||row.amending?'disabled':'')+' aria-label="Amend PO 修改采购单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(Number.isSafeInteger(revisionCount)&&revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>':'<button type="button" class="allocation-hand" data-allocation-catch="'+esc(row.key)+'" '+(locked?'disabled':'')+' aria-label="Catch Cost reference '+(index+1)+'" aria-description="获取参考价">'+api.handIcon()+'</button>';
+      const referenceAction=saved?.po?'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()||sourceLocked(row)||row.amending?'disabled':'')+' aria-label="Amend P.O."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(Number.isSafeInteger(revisionCount)&&revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>':'<button type="button" class="allocation-hand" data-allocation-catch="'+esc(row.key)+'" '+(locked?'disabled':'')+' aria-label="Catch Cost reference '+(index+1)+'" aria-description="Refresh reference cost">'+api.handIcon()+'</button>';
       const prices=row.supplierId||row.taskId===state.rootId?priceKeys.map(key=>'<td><div class="allocation-number"><input type="text" inputmode="decimal" data-allocation-field="'+key+'" value="'+esc(row.raw[key]||(['lpPc','lpCtn','disc3'].includes(key)?'0.00':''))+'" '+(locked||!row.supplierId?'disabled':'')+' aria-label="Supplier '+(index+1)+' '+key+'">'+(['disc1','disc2'].includes(key)?'<span>%</span>':'')+'</div></td>').join('')+'<td class="amount"><b data-allocation-net>—</b></td><td class="allocation-catch">'+referenceAction+'</td><td class="amount"><b data-allocation-amount>—</b></td>':'<td colspan="8" class="allocation-waiting-space"></td>';
       const input=(field,value,label)=>'<label>'+label+'<input type="text" inputmode="'+(field==='amount'?'decimal':'numeric')+'" data-allocation-field="'+field+'" value="'+esc(field==='amount'?(value||'0.00'):value)+'" '+(locked||quantityLocked&&['paid','free'].includes(field)?'disabled':'')+'></label>';
-      const detail=row.supplierId&&(row.mode==='FOC'||row.moneySource==='TOTAL')?'<tr data-allocation-row="'+esc(row.key)+'" class="allocation-detail"><td></td><td colspan="13"><div class="allocation-detail-fields">'+(row.mode==='FOC'?input('paid',row.paid,'付费 CTN')+'<span>＋</span>'+input('free',row.free,'赠送 CTN')+'<span data-allocation-total>= '+esc(row.qty)+' CTN</span>':'')+(row.moneySource==='TOTAL'?input('amount',row.amount,'实际总额 MYR'):'')+'</div></td></tr>':'';
+      const detail=row.supplierId&&(row.mode==='FOC'||row.moneySource==='TOTAL')?'<tr data-allocation-row="'+esc(row.key)+'" class="allocation-detail"><td></td><td colspan="13"><div class="allocation-detail-fields">'+(row.mode==='FOC'?input('paid',row.paid,'Paid CTN')+'<span>＋</span>'+input('free',row.free,'FOC CTN')+'<span data-allocation-total>= '+esc(row.qty)+' CTN</span>':'')+(row.moneySource==='TOTAL'?input('amount',row.amount,'Actual total MYR'):'')+'</div></td></tr>':'';
       const remove=removableDraft(row,saved)?'<button type="button" class="allocation-hand" data-allocation-remove-draft="'+esc(row.key)+'" '+(locked||state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Remove unsaved supplier '+(index+1)+'" title="Remove unsaved supplier">×</button>':'';
-      return '<tr data-allocation-row="'+esc(row.key)+'" class="'+(!row.supplierId?'allocation-waiting':'')+'" '+(row.hidden?'hidden':'')+'><td>'+person+'</td><td>'+supplier+'</td><td>'+method+'</td><td>'+quantity+'</td>'+prices+'<td class="allocation-transport">'+transport+purpose+'</td><td class="allocation-po-cell">'+po+remove+'</td></tr>'+detail;
+      return '<tr data-allocation-row="'+esc(row.key)+'" class="'+(!row.supplierId?'allocation-waiting':'')+'" '+(row.hidden?'hidden':'')+'><td>'+person+'</td><td>'+supplier+'</td><td>'+method+'</td><td>'+quantity+'</td>'+prices+'<td class="allocation-transport">'+transport+purpose+'</td><td class="allocation-po-cell">'+savedPoLabel(saved)+save+remove+'</td></tr>'+detail;
     }
     function renderRows(){
       document.querySelector('#allocationRows').innerHTML=state.rows.map(rowMarkup).join('');
       const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLocked(row));
-      document.querySelector('#allocationConfirmations').innerHTML=(lockedRows.length?'<p class="allocation-lock-notice" role="note"><span aria-hidden="true">🔒</span> <strong>Purchase order locked 采购单已锁定，不可编辑</strong><br>Applies to locked rows only 仅限已锁定来源</p>':'')+'<p id="allocationStockNote" hidden></p>';update();renderHistory();
+      document.querySelector('#allocationConfirmations').innerHTML=(lockedRows.length?'<p class="allocation-lock-notice" role="note"><span aria-hidden="true">🔒</span> <strong>Purchase order locked</strong><br>Applies to locked rows only</p>':'')+'<p id="allocationStockNote" hidden></p>';update();renderHistory();
     }
     function renderHistory(){
       const target=document.querySelector('#allocationHistory');if(!target)return;
@@ -207,7 +238,7 @@
         const quantity=Number(row.qty),calc=calculation(row),cost=calc.averageCostCtn;
         const netLabel=element.querySelector('[data-allocation-net]');if(netLabel)netLabel.textContent=money(cost);
         const amountLabel=element.querySelector('[data-allocation-amount]');if(amountLabel)amountLabel.textContent=money(Number.isFinite(cost)?calc.amountCents/100:null);
-        const saveControl=element.querySelector('[data-allocation-save]');if(saveControl){const saved=workspace().tasks.find(item=>item.id===row.taskId),clean=saved&&!changed(row,saved),ready=['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode)&&Number.isFinite(cost)&&cost>0;saveControl.hidden=Boolean(clean||row.status==='saved');saveControl.disabled=state.running||!ready||rowLocked(row)||saveControl.hidden;saveControl.className='allocation-save'+(!clean&&ready?' needs-save':'');const poControl=element.querySelector('[data-allocation-po]');if(poControl){poControl.className='allocation-po '+(saved?.po?'complete':'pending'+(clean?'':' awaiting-save'));poControl.hidden=!saved?.po&&!clean;}}
+        const saveControl=element.querySelector('[data-allocation-save]');if(saveControl){const saved=workspace().tasks.find(item=>item.id===row.taskId),clean=saved&&!changed(row,saved),ready=['SUPPLIER_DELIVER','SELF_COLLECT'].includes(row.transportMode)&&Number.isFinite(cost)&&cost>0;saveControl.hidden=Boolean(clean||row.status==='saved');saveControl.disabled=state.running||!ready||rowLocked(row)||saveControl.hidden;saveControl.className='allocation-save'+(!clean&&ready?' needs-save':'');}
         if(row.supplierId){assigned+=Number.isSafeInteger(quantity)?quantity:0;if(Number.isFinite(cost))amount+=calc.amountCents/100;else known=false;}
         const qtyField=element.querySelector('[data-allocation-field="qty"]');if(row.auto&&qtyField&&document.activeElement!==qtyField)qtyField.value=row.qty;
         element.hidden=Boolean(row.hidden);
@@ -216,13 +247,15 @@
       for(const row of state.rows){const extra=document.querySelector('[data-allocation-extra="'+row.key+'"]');if(extra)extra.hidden=assigned<=rootTask().ord;}
       const reasonRow=document.querySelector('.allocation-reason');if(reasonRow)reasonRow.hidden=!needsReason(state,workspace())&&!state.reason;
       const excess=ordinarySurplus(state,rootTask());
-      const reasonLabel=document.querySelector('#allocationReasonLabel');if(reasonLabel)reasonLabel.textContent=excess?'Surplus reason 超额备注 *':needsReason(state,workspace())?'原因 *':'原因（选填）';
+      const reasonLabel=document.querySelector('#allocationReasonLabel');if(reasonLabel)reasonLabel.textContent=excess?'Surplus reason *':needsReason(state,workspace())?'Reason *':'Reason (optional)';
       const reasonInput=document.querySelector('#allocationReason');if(reasonInput)reasonInput.className=needsReason(state,workspace())&&!state.reason.trim()?'allocation-required':'';
-      const stockNote=document.querySelector('#allocationStockNote');if(stockNote){stockNote.hidden=assigned<=rootTask().ord;stockNote.textContent=excess?'Customer order 客户订单 '+rootTask().ord+' CTN · Surplus 超额 '+excess+' CTN · 尚未形成库存':'草稿超出客户需求 '+Math.max(0,assigned-rootTask().ord)+' CTN · 请核对采购用途，尚未形成库存';}
+      const stockNote=document.querySelector('#allocationStockNote');if(stockNote){stockNote.hidden=assigned<=rootTask().ord;stockNote.textContent=excess?'Customer order '+rootTask().ord+' CTN · Surplus '+excess+' CTN · Available as stock after receipt':'Draft exceeds customer demand by '+Math.max(0,assigned-rootTask().ord)+' CTN · Check the supply purpose. Stock is available after receipt.';}
       const batch=batchTask(),batchAdded=state.batchId?state.rows.filter(row=>!row.taskId&&row.supplierId).reduce((sum,row)=>sum+(Number(row.qty)||0),0):0;
       const savedTotal=state.rows.reduce((sum,row)=>sum+(workspace().tasks.find(item=>item.id===row.taskId)?.procurement?.totalCtn||0),0);
       const customerAssigned=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
-      document.querySelector('#allocationSummary').innerHTML=(state.batchId?'<span>本批草稿 · 待采购 <b>'+pendingBatch()+' CTN</b> · 新增安排 <b>'+batchAdded+' CTN</b> · 尚待安排 <b>'+Math.max(0,pendingBatch()-batchAdded)+' CTN</b></span>':'<span>已保存 <b>'+savedTotal+' CTN</b> · 当前方案（含草稿） <b>'+assigned+' CTN</b> · 待安排 <b>'+Math.max(0,rootTask().ord-customerAssigned)+' CTN</b></span>')+'<span class="allocation-summary-amount">'+(state.batchId?'全部来源合计':'方案合计')+' MYR <strong>'+esc(known?money(amount):'—')+'</strong></span>';
+      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
+      document.querySelector('#allocationSummary').innerHTML=(state.batchId?'<span>Batch draft · To purchase <b>'+pendingBatch()+' CTN</b> · New coverage <b>'+batchAdded+' CTN</b> · To arrange <b>'+Math.max(0,pendingBatch()-batchAdded)+' CTN</b></span>':'<span>Saved <b>'+savedTotal+' CTN</b>'+(assigned!==savedTotal?' · Planned <b>'+assigned+' CTN</b>':'')+(confirmedOpening?' · From stock <b>'+confirmedOpening+' CTN</b>':'')+' · To arrange <b>'+Math.max(0,root.ord-confirmedOpening-customerAssigned)+' CTN</b></span>')+'<span class="allocation-summary-amount">'+(state.batchId?'All sources total':'Plan total')+' MYR <strong>'+esc(known?money(amount):'—')+'</strong></span>';
+      paintPaidHistoryChart();
     }
     function edit(event){
       if(!state||state.running&&!state.allowDraftInput||(state.current||api.savePending())&&!state.allowDraftInput||!api.modal().classList.contains('supplier-allocation-dialog'))return false;
@@ -238,7 +271,7 @@
       else if(name==='supplyPurpose')row.supplyPurpose=field.value;
       else if(name==='transportMode')row.transportMode=field.value;
       else if(name==='qty'){row.qty=field.value;row.auto=false;}
-      else if(name==='mode'){if(field.value==='NORMAL'&&row.mode==='FOC'&&!api.confirm('全部 '+row.qty+' CTN 改为付费采购？')){field.value=row.mode;return true;}row.mode=field.value;row.paid=row.qty;row.free='0';row.auto=false;}
+      else if(name==='mode'){if(field.value==='NORMAL'&&row.mode==='FOC'&&!api.confirm('Change all '+row.qty+' CTN to paid stock?')){field.value=row.mode;return true;}row.mode=field.value;row.paid=row.qty;row.free='0';row.auto=false;}
       else if(name==='moneySource'){row.moneySource=field.value;if(row.moneySource==='TOTAL'&&row.amount===''){const computed=calculation({...row,moneySource:'PRICES'});row.amount=Number.isFinite(computed.amountCents)?(computed.amountCents/100).toFixed(2):'';}}
       else if(name==='paid'||name==='free'){row[name]=field.value;row.qty=String(Number(row.paid)+Number(row.free));row.auto=false;}
       else if(name==='amount')row.amount=field.value;
@@ -262,21 +295,27 @@
       const candidates=vertical?fields.filter(input=>input.dataset.allocationField===name):fields,target=candidates[candidates.indexOf(field)+direction];
       event.preventDefault();if(target){target.focus();target.select();}
     }
+    function closeSavedSplit(taskId){
+      const modal=api.modal();
+      if(!modal.open||!modal.classList.contains('supplier-allocation-dialog'))return;
+      if(taskId)api.returnToSource?.(taskId);
+      modal.close();
+    }
     function next(){
       if(!state?.running||state.current||api.savePending())return;
-      if(state.rows.some(row=>(!state.saveKey||row.key===state.saveKey)&&row.supplierId&&row.status!=='saved'&&changed(row,workspace().tasks.find(task=>task.id===row.taskId))&&rowLocked(row))){pause('PO is read-only 请通过笔进入修订；财务锁定时不可修改。');return;}
+      if(state.rows.some(row=>(!state.saveKey||row.key===state.saveKey)&&row.supplierId&&row.status!=='saved'&&changed(row,workspace().tasks.find(task=>task.id===row.taskId))&&rowLocked(row))){pause('The P.O. is read-only. Use the pencil to amend it if Finance permits.');return;}
       const submitting=submissionState(state,workspace(),state.saveKey),problem=validate(submitting,workspace());if(problem){pause(problem);return;}
-      if(submitting.rows.some(row=>row.status!=='saved'&&row.taskId&&changed(row,workspace().tasks.find(item=>item.id===row.taskId))&&api.financeLocked?.(row.taskId))){pause('PO 已提交财务，请先撤回或申请退回。');return;}
+      if(submitting.rows.some(row=>row.status!=='saved'&&row.taskId&&changed(row,workspace().tasks.find(item=>item.id===row.taskId))&&api.financeLocked?.(row.taskId))){pause('This P.O. has been sent to Finance. Withdraw it or request a return.');return;}
       const candidates=state.rows.filter(row=>(!state.saveKey||row.key===state.saveKey)&&row.supplierId&&row.status!=='saved').filter(row=>!row.taskId||changed(row,workspace().tasks.find(item=>item.id===row.taskId)));
       // Decreases first make room for increases and new supplier sources without inventing extra stock.
       candidates.sort((a,b)=>{const rank=row=>!row.taskId?2:Number(row.qty)<(workspace().tasks.find(s=>s.id===row.taskId)?.procurement?.totalCtn||0)?0:1;return rank(a)-rank(b);});
-      const row=candidates[0];if(!row){const closeAfterSave=!state.saveKey;state.running=false;state.dirty=state.rows.some(item=>item.supplierId&&(!item.taskId||changed(item,workspace().tasks.find(saved=>saved.id===item.taskId))));state.issue=state.dirty?'此来源已保存 · 其他草稿保留':'已保存'+(rootTask().ord>state.rows.filter(row=>row.supplierId).reduce((sum,row)=>sum+Number(row.qty),0)?' · 部分安排':'');state.saveKey=null;state.issueTone='complete';state.reopen=false;api.cache();if(closeAfterSave&&api.modal().open)api.modal().close();else if(api.modal().classList.contains('supplier-allocation-dialog'))render();api.status(state.issue);return;}
+      const row=candidates[0];if(!row){const closeAfterSave=!state.saveKey;state.running=false;state.dirty=state.rows.some(item=>item.supplierId&&(!item.taskId||changed(item,workspace().tasks.find(saved=>saved.id===item.taskId))));state.issue=state.dirty?'Source saved · other drafts retained':'Saved'+(rootTask().ord>state.rows.filter(row=>row.supplierId).reduce((sum,row)=>sum+Number(row.qty),0)?' · partial coverage':'');state.saveKey=null;state.issueTone='complete';state.reopen=false;api.cache();if(closeAfterSave)closeSavedSplit(confirmedSourceId);else if(api.modal().classList.contains('supplier-allocation-dialog'))render();api.status(state.issue);return;}
       const root=rootTask(),rootDraft=state.rows.find(item=>item.taskId===state.rootId),initializeRoot=!row.taskId&&!root.procurement?.revision&&!root.procurement?.totalCtn&&!root.po&&!root.archived&&!root.salesInvoiceLocked&&!root.salesInvoiceNumber&&!root.warehouse&&!(root.inc>0)&&!api.financeLocked?.(root.id)&&!workspace().tasks.some(item=>item.customerDemandTaskId===root.id)&&rootDraft?.version===root.editVersion;
-      if(!row.taskId&&!root.procurement?.totalCtn&&!initializeRoot){pause('首个采购来源已有变化或保护记录；草稿保留，请核对后再保存。');return;}
+      if(!row.taskId&&!root.procurement?.totalCtn&&!initializeRoot){pause('The first source changed or is locked. Your draft is retained. Review before saving.');return;}
       const saved=workspace().tasks.find(item=>item.id===row.taskId)||(initializeRoot?root:null),taskId=row.taskId||(initializeRoot?root.id:null),input=taskId?{taskId,version:initializeRoot?root.editVersion:row.version,planRevision:saved.procurement?.revision||'',totalCtn:Number(row.qty),reason:state.reason||(saved?.po&&row.amending?'PO amendment':''),extraKind:row.extraKind,supplierId:row.supplierId,prices:values(row),draftPlan:!saved.po}:{parentTaskId:state.rootId,version:workspace().sourcesVersion,supplierId:row.supplierId,poNumber:'',draftPlan:true,quantity:Number(row.qty),prices:values(row),reason:state.reason};
       input.costing=calculation(row);input.transportMode=row.transportMode;if(!taskId&&row.supplyPurpose)input.supplyPurpose=row.supplyPurpose;
       if(state.batchId){input.shipmentBatchId=state.batchId;input.shipmentBatchVersion=state.batchVersion;}
-      state.allowDraftInput=Boolean(state.saveKey);state.current=row.key;state.issue='正在保存 '+(state.rows.indexOf(row)+1)+'…';api.cache();if(api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog'))render();api.mutate('PURCHASE_SAVE_REQUEST',{operation:taskId?'PLAN':'ADD_SOURCE',input,allocationRowKey:row.key,allocationRootId:state.rootId,...(initializeRoot?{allocationInitializeRoot:true}:{})});
+      state.allowDraftInput=Boolean(state.saveKey);state.current=row.key;state.issue='Saving '+(state.rows.indexOf(row)+1)+'…';api.cache();if(api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog'))render();api.mutate('PURCHASE_SAVE_REQUEST',{operation:taskId?'PLAN':'ADD_SOURCE',input,allocationRowKey:row.key,allocationRootId:state.rootId,...(initializeRoot?{allocationInitializeRoot:true}:{})});
     }
     function pause(message){state.issueTone='problem';state.running=false;state.current=null;state.issue=message;state.reopen=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))render();api.status(message,true);}
     function receipt(completed,result){
@@ -284,10 +323,11 @@
       const row=state.rows.find(item=>item.key===state.current);
       if(!row)return false;
       if(completed.allocationInitializeRoot){for(const other of state.rows.filter(item=>item!==row&&item.taskId===state.rootId)){other.taskId=null;other.version=null;}row.taskId=state.rootId;}
-      if(!row.taskId){if(!result?.sourceTaskId){state.running=false;state.issue='来源已收到成功回执，但缺少来源编号；请核对最新资料，不再重发。';api.cache();return true;}else row.taskId=result.sourceTaskId;}
+      if(!row.taskId){if(!result?.sourceTaskId){state.running=false;state.issue='The source was saved without a source number. Review the latest data before continuing.';api.cache();return true;}else row.taskId=result.sourceTaskId;}
+      confirmedSourceId=row.taskId;
       row.status='saved';row.amending=false;row.auto=false;state.current=null;state.dirty=true;
-      state.allowDraftInput=Boolean(state.saveKey);state.issueTone='complete';state.issue='此来源已保存 · 正在核对最新资料，可继续浏览及填写其他草稿。';
-      if(!api.atOrigin()){state.running=false;state.reopen=false;state.issue='当前来源已确认；其余草稿保留，返回后明确继续应用。';}
+      state.allowDraftInput=Boolean(state.saveKey);state.issueTone='complete';state.issue='Source saved · Checking the latest data. You can browse or edit other drafts.';
+      if(!api.atOrigin()){state.running=false;state.reopen=false;state.issue='This source is confirmed. Other drafts are retained for review when you return.';}
       if(api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog')){
         const issue=document.querySelector('#allocationIssue');if(issue){issue.textContent=state.issue;issue.className='allocation-issue complete';}
         const savedButton=document.querySelector('[data-allocation-row="'+row.key+'"] [data-allocation-save]');if(savedButton){savedButton.hidden=true;savedButton.disabled=true;}
@@ -298,9 +338,19 @@
     }
     function receivedWorkspace(){
       if(!state||state.company!==workspace()?.company)return;
-      for(const row of state.rows.filter(row=>row.status==='saved')){const saved=workspace().tasks.find(task=>task.id===row.taskId);if(!saved){pause('成功回执的采购来源未读回；停止后续提交，请核对。');return;}if(changed(row,saved)){pause('已确认来源的最新资料与本次提交不一致；停止后续提交，草稿保留。');return;}row.version=saved.editVersion;}
+      for(const row of state.rows.filter(row=>row.status==='saved')){const saved=workspace().tasks.find(task=>task.id===row.taskId);if(!saved){pause('The saved source could not be reloaded. Review before submitting anything else.');return;}if(changed(row,saved)){pause('The latest saved values differ from this submission. Your draft is retained for review.');return;}row.version=saved.editVersion;}
       if(state.batchId&&!state.current)state.batchVersion=rootTask().batchAllocationVersion;
-      if(state.saveKey&&!state.current&&state.rows.some(row=>row.key===state.saveKey&&row.status==='saved')){state.running=false;state.saveKey=null;state.dirty=state.rows.some(row=>row.supplierId&&(!row.taskId||changed(row,workspace().tasks.find(saved=>saved.id===row.taskId))));state.issue=state.dirty?'此来源已保存 · 其他草稿保留':'此来源已保存';state.issueTone='complete';remainingRow();api.cache();if(state.reopen&&api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog'))render();state.reopen=false;return;}
+      const savedSource=state.saveKey&&!state.current&&state.rows.find(row=>row.key===state.saveKey&&row.status==='saved');
+      if(savedSource){
+        const returnToRow=state.running&&state.reopen;
+        state.running=false;state.saveKey=null;
+        state.dirty=state.rows.some(row=>row.supplierId&&(!row.taskId||changed(row,workspace().tasks.find(saved=>saved.id===row.taskId))));
+        state.issue=state.dirty?'Source saved · other drafts retained':'Source saved';
+        state.issueTone='complete';remainingRow();api.cache();
+        if(returnToRow&&!state.dirty){closeSavedSplit(savedSource.taskId);api.status(state.issue);}
+        else if(state.reopen&&api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog'))render();
+        state.reopen=false;return;
+      }
       if(state.running){next();return;}
       if(state.reopen&&!api.savePending()){state.reopen=false;if(api.modal().classList.contains('supplier-allocation-dialog'))render();}
     }
@@ -310,25 +360,193 @@
       if(!state||!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog'))return;
       for(const row of state.rows){if(workspace().tasks.find(item=>item.id===row.taskId)?.po)continue;const button=document.querySelector('[data-allocation-catch="'+row.key+'"]');if(!button)continue;const done=caughtRows.has(row.key),loading=referenceRequest?.session===referenceSession&&referenceRequest.key===row.key;
         button.disabled=state.running||Boolean(state.current)||api.savePending()||rowLocked(row)||!row.supplierId||Boolean(referenceRequest)||done;
-        button.className='allocation-hand'+(loading?' loading':done?' complete':'');button.ariaDescription=loading?'正在抓取成本…':done?'成本已填入计算器':'抓取成本';button.setAttribute?.('aria-busy',loading?'true':'false');
+        button.className='allocation-hand'+(loading?' loading':done?' complete':'');button.ariaDescription=loading?'Refreshing cost…':done?'Cost updated in the calculator':'Catch Cost';button.setAttribute?.('aria-busy',loading?'true':'false');
         button.innerHTML=loading?'<span class="allocation-cost-spinner" aria-hidden="true"></span>':done?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H3V10zM7 10l5-7c1-1 3 0 3 2l-1 5h5a2 2 0 0 1 2 2l-2 7a3 3 0 0 1-3 2H7"/></svg>':api.handIcon();
       }
     }
     function reference(key){
       const row=state?.rows.find(item=>item.key===key);if(!row||state.running||state.current||api.savePending()||referenceRequest||caughtRows.has(key)||rowLocked(row)||workspace().tasks.find(item=>item.id===row.taskId)?.po||!row.supplierId||!api.modal().open)return;
-      const context=state,session=referenceSession,manual=referenceContext(row),before=calculation(row).averageCostCtn,request={key,session};referenceRequest=request;state.issueTone='pending';state.issue='正在抓取成本，请稍候…';
+      const context=state,session=referenceSession,manual=referenceContext(row),before=calculation(row).averageCostCtn,request={key,session};referenceRequest=request;state.issueTone='pending';state.issue='Refreshing cost. Please wait.…';
       const showIssue=()=>{const node=document.querySelector('#allocationIssue');if(node){node.className='allocation-issue '+state.issueTone;node.textContent=state.issue;}api.status(state.issue,state.issueTone==='problem');};
       showIssue();paintReferences();
       const active=()=>state===context&&referenceSession===session&&api.modal().open&&api.modal().classList.contains('supplier-allocation-dialog');
       Promise.resolve().then(()=>api.read('PURCHASE_REFERENCE_REQUEST',{taskId:context.rootId})).then(result=>{
         if(!active())return;
         const saved=workspace().tasks.find(item=>item.id===row.taskId);
-        if(result.company!==context.company||result.taskId!==context.rootId||referenceContext(row)!==manual||state.running||state.current||api.savePending()||rowLocked(row)||saved&&saved.editVersion!==row.version){state.issueTone='pending';state.issue='输入或采购状态已有变化，未套用成本；请重新抓取。';showIssue();return;}
-        if(!result.prices||priceKeys.some(name=>!Number.isFinite(result.prices[name])||result.prices[name]<0)||result.prices.disc1>1||result.prices.disc2>1||!(net(result.prices)>0))throw Error('参考价不完整或成本不大于零');
+        if(result.company!==context.company||result.taskId!==context.rootId||referenceContext(row)!==manual||state.running||state.current||api.savePending()||rowLocked(row)||saved&&saved.editVersion!==row.version){state.issueTone='pending';state.issue='The values or purchase status changed. Refresh the cost again.';showIssue();return;}
+        if(!result.prices||priceKeys.some(name=>!Number.isFinite(result.prices[name])||result.prices[name]<0)||result.prices.disc1>1||result.prices.disc2>1||!(net(result.prices)>0))throw Error('The reference cost is incomplete or zero');
         row.pendingReference={prices:result.prices,at:result.capturedAt,source:'POINTBASE',context:manual};
-        applyReference(row);caughtRows.add(key);state.issueTone='complete';state.issue='成本已填入计算器 · 原 Net Cost RM '+money(before)+' → 新 RM '+money(calculation(row).averageCostCtn);showIssue();paintReferences();api.cache();
-      }).catch(error=>{if(active()){state.issueTone='problem';state.issue='抓取失败：'+error.message+'；原输入保留，请重试。';showIssue();}}).finally(()=>{if(referenceRequest===request){referenceRequest=null;paintReferences();}});
+        applyReference(row);caughtRows.add(key);state.issueTone='complete';state.issue='Cost updated in the calculator · Before Net Cost RM '+money(before)+' → After RM '+money(calculation(row).averageCostCtn);showIssue();paintReferences();api.cache();
+      }).catch(error=>{if(active()){state.issueTone='problem';state.issue='Could not refresh cost: '+error.message+'. Your input is retained. Try again.';showIssue();}}).finally(()=>{if(referenceRequest===request){referenceRequest=null;paintReferences();}});
     }
+    const historyDate = new Intl.DateTimeFormat('en-MY', {
+      timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: '2-digit'
+    });
+    const dateOrDash = value => Number.isFinite(Date.parse(value)) ? historyDate.format(new Date(value)) : '—';
+    const amountOrDash = value => Number.isFinite(value) ? money(value) : '—';
+    const percentOrDash = value => Number.isFinite(value) ? money(value * 100) + '%' : '—';
+
+    function historyRow(entry) {
+      const customer = entry.customers?.map(row => '<div>'+esc(row.customerName)+'<small>'+[
+        row.soldCtn > 0 ? 'Sold 已售' : '', row.allocatedCtn > 0 ? 'Allocated 已分配' : ''
+      ].filter(Boolean).join(' · ')+'</small></div>').join('') || '<span class="history-muted">—</span>';
+      const quantity = Number.isSafeInteger(entry.boughtCtn) ? esc(entry.boughtCtn) : '—';
+      const foc = entry.freeCtn > 0 && Number.isSafeInteger(entry.paidCtn) && Number.isSafeInteger(entry.freeCtn)
+        ? '<small>'+entry.paidCtn+' paid + '+entry.freeCtn+' FOC</small>' : '';
+      const values = [esc(dateOrDash(entry.purchaseDate)), esc(entry.purchaseOrderNo), esc(entry.supplierName || entry.supplierId),
+        customer, quantity+foc, esc(amountOrDash(entry.listPriceCtn)), esc(percentOrDash(entry.disc1)),
+        esc(percentOrDash(entry.disc2)), esc(amountOrDash(entry.disc3)), esc(amountOrDash(entry.netCostCtn))];
+      const labels = ['P.O. date','Our P.O.','Supplier','Customer','Qty CTN','List Price','Disc 1','Disc 2','Disc 3','Net'];
+      return '<tr>'+values.map((value,index)=>'<td data-label="'+labels[index]+'"'+
+        (index >= 4 ? ' class="history-number'+(index===4?' history-qty':index===9?' history-net':'')+'"' : '')+'>'+value+'</td>').join('')+'</tr>';
+    }
+
+    const chartDate = new Intl.DateTimeFormat('en-GB', {
+      timeZone:'Asia/Kuala_Lumpur', day:'2-digit', month:'short'
+    });
+    const hasNetPrice=price=>Number.isFinite(price)&&price>0;
+    const paidHistoryMarkup=()=>`
+      <section id="paidPurchaseHistory" class="paid-history-panel" aria-labelledby="paidPurchaseHistoryTitle" hidden>
+        <div class="paid-history-chart">
+          <div class="paid-history-heading">
+            <div><h2 id="paidPurchaseHistoryTitle">Purchase Price History 采购价历史</h2><p>Net carton price · MYR/CTN</p></div>
+            <div class="paid-history-legend" aria-label="Price movement">
+              <span><i class="price-higher" aria-hidden="true"></i> Higher 上涨</span>
+              <span><i class="price-equal" aria-hidden="true"></i> Same 持平</span>
+              <span><i class="price-lower" aria-hidden="true"></i> Lower 下降</span>
+            </div>
+          </div>
+          <p role="status" data-paid-history-result>Loading paid purchase history…</p>
+          <div class="paid-history-groups" hidden>
+            <section class="paid-chart-series">
+              <h3>Paid history 已付款 <span data-history-count></span></h3><p>Compared with the previous purchase</p>
+              <div class="paid-chart-scroll" role="region" tabindex="0" aria-label="Historical net carton prices">
+                <ol class="paid-chart-bars" data-paid-chart></ol>
+              </div>
+            </section>
+            <section class="draft-chart-series">
+              <h3>Current draft 当前草稿</h3><p data-latest-paid></p>
+              <div class="paid-chart-scroll" role="region" tabindex="0" aria-label="Current draft net carton prices">
+                <ol class="paid-chart-bars" data-draft-chart></ol>
+              </div>
+              <p data-draft-empty>No draft price entered.</p>
+            </section>
+          </div>
+        </div>
+        <section class="paid-history-records" hidden>
+          <h3 id="paidHistoryRecords">Purchase Records 采购明细</h3><p>Latest 10 in the past 12 months · Finance confirmed</p>
+          <div class="paid-history-grid" role="region" tabindex="0" aria-labelledby="paidHistoryRecords">
+            <table class="paid-history-table"><thead><tr>${['P.O. Date','Our P.O.','Supplier','Customer','Qty CTN','List Price','Disc.1','Disc.2','Disc.3','Net MYR/CTN'].map(label=>'<th scope="col">'+label+'</th>').join('')}</tr></thead><tbody></tbody></table>
+          </div>
+        </section>
+      </section>`;
+
+    function drawHistoryBars(element, rows, max, draft=false) {
+      const labels={higher:'Higher',equal:'Same',lower:'Lower',initial:'No comparison price'};
+      element.style.setProperty('--bar-count', rows.length || 1);
+      element.innerHTML=rows.map(({price,label,title,baseline})=>{
+        const amount=money(price);
+        const tone=baseline===undefined?'initial':amount===money(baseline)?'equal':price>baseline?'higher':'lower';
+        const height=100*price/max;
+        const outside=height<20||amount.length>(draft?5:6);
+        return `<li class="paid-chart-slot" title="${esc(title+' · MYR '+amount+'/CTN · '+labels[tone])}">
+          <div class="paid-chart-track"><div class="paid-chart-bar price-${tone}${outside?' price-label-outside':''}" style="--bar-size:${height}%"><span>${esc(amount)}</span></div></div>
+          <span class="paid-chart-label">${esc(label)}</span></li>`;
+      }).join('');
+    }
+
+    function paintPaidHistoryChart(view=paidHistoryView) {
+      if(!view?.open||!view.entries||!view.panel?.isConnected||view.context!==state)return;
+      const latest=view.entries.find(row=>hasNetPrice(row.netCostCtn))?.netCostCtn;
+      const dated=view.entries.filter(row=>hasNetPrice(row.netCostCtn)&&Number.isFinite(Date.parse(row.purchaseDate))).reverse();
+      const historical=dated.map((row,index)=>({
+        price:row.netCostCtn, baseline:dated[index-1]?.netCostCtn,
+        label:chartDate.format(new Date(row.purchaseDate)), title:dateOrDash(row.purchaseDate)+' · '+row.purchaseOrderNo
+      }));
+      const drafts=[];
+      const suppliers=workspace().suppliers;
+      for(const row of state.rows){
+        if(!row.supplierId||row.hidden||rowLocked(row))continue;
+        const price=calculation(row).averageCostCtn;
+        if(!hasNetPrice(price))continue;
+        const supplier=suppliers.find(item=>item.id===row.supplierId);
+        drafts.push({price,baseline:latest,label:supplier?.shortName||supplier?.name||row.supplierId,title:supplier?.name||row.supplierId});
+      }
+      const max=Math.max(1,...historical.map(row=>row.price),...drafts.map(row=>row.price))*1.03;
+      const panel=view.panel;
+      const paidList=panel.querySelector('[data-paid-chart]'), draftList=panel.querySelector('[data-draft-chart]');
+      panel.querySelector('.paid-history-groups').hidden=!historical.length&&!drafts.length;
+      panel.querySelector('.paid-chart-series').hidden=!historical.length;
+      panel.querySelector('[data-history-count]').textContent=historical.length;
+      panel.querySelector('[data-latest-paid]').textContent=latest===undefined?'No paid price to compare':'Compared with last paid · MYR '+money(latest);
+      draftList.parentElement.hidden=!drafts.length;
+      panel.querySelector('[data-draft-empty]').hidden=Boolean(drafts.length);
+      drawHistoryBars(paidList,historical,max);
+      drawHistoryBars(draftList,drafts,max,true);
+    }
+
+    function mountPaidHistory(previous) {
+      const dialog=api.modal();
+      const toggle=dialog.querySelector('[data-open-paid-history]');
+      const panel=dialog.querySelector('#paidPurchaseHistory');
+      const view=previous||{context:state,open:false,entries:null,loading:false,error:false};
+      const events=new AbortController();
+      Object.assign(view,{panel,events});
+      paidHistoryView=view;
+
+      function show() {
+        const result=panel.querySelector('[data-paid-history-result]');
+        const records=panel.querySelector('.paid-history-records');
+        const entries=view.entries;
+        toggle.setAttribute('aria-expanded',String(view.open));
+        toggle.setAttribute('aria-label',view.open?'Hide purchase price history':'Show purchase price history');
+        toggle.title=toggle.getAttribute('aria-label');
+        panel.hidden=!view.open;
+        if(!view.open)return;
+        result.hidden=Boolean(entries?.length);
+        result.textContent=view.error?'History unavailable. Close and reopen to retry.':
+          entries?'No paid purchase history in the last 12 months.':'Loading paid purchase history…';
+        records.hidden=!entries?.length;
+        if(entries?.length) records.querySelector('tbody').innerHTML=entries.map(historyRow).join('');
+        paintPaidHistoryChart(view);
+      }
+
+      toggle.onclick=async()=>{
+        view.open=!view.open;
+        show();
+        if(!view.open)return;
+        panel.scrollIntoView({block:'nearest'});
+        if(view.entries||view.loading)return;
+        view.loading=true;view.error=false;show();
+        try{
+          const {company,rootId}=view.context;
+          const reply=await api.read('PURCHASE_PAID_HISTORY_REQUEST',{taskId:rootId});
+          if(reply.company!==company||reply.taskId!==rootId||!Array.isArray(reply.entries))throw Error();
+          const sortTime=entry=>Date.parse(entry.purchaseDate)||Date.parse(entry.lockedAt)||0;
+          view.entries=reply.entries.slice().sort((a,b)=>sortTime(b)-sortTime(a)).slice(0,10);
+        }catch{
+          view.error=true;
+        }finally{
+          view.loading=false;
+          if(paidHistoryView===view&&view.context===state&&dialog.open&&view.panel.isConnected){
+            view.render();
+            if(view.open&&document.activeElement===view.toggle)view.panel.scrollIntoView({block:'nearest'});
+          }
+        }
+      };
+      Object.assign(view,{toggle,render:show});
+      dialog.addEventListener('cancel',event=>{
+        if(!view.open)return;
+        event.preventDefault();view.open=false;show();toggle.focus({preventScroll:true});
+      },{signal:events.signal});
+      dialog.addEventListener('close',()=>{
+        if(dialog.open)return;
+        events.abort();
+        if(paidHistoryView===view)paidHistoryView=null;
+      },{signal:events.signal});
+      show();
+    }
+
     function applyReference(row){const ref=row.pendingReference;if(!ref||ref.context!==referenceContext(row)||rowLocked(row))return;for(const name of priceKeys){row.raw[name]=displayPrice(ref.prices[name],name);row.originalRaw[name]=row.raw[name];row.originalPrices[name]=ref.prices[name];}row.moneySource='PRICES';row.reference={at:ref.at,source:ref.source};row.pendingReference=null;row.manual=[];row.edited=[];row.status='draft';state.dirty=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))renderRows();}
     function click(control){
       if(control.dataset.allocationRemoveDraft){
@@ -349,26 +567,26 @@
         if(state&&!state.dirty&&!state.running&&!api.savePending())api.openSourcing?.(control.dataset.allocationStop);
         return true;
       }
-      if(control.dataset.allocationAmend){const row=state?.rows.find(item=>item.key===control.dataset.allocationAmend),saved=workspace().tasks.find(item=>item.id===row?.taskId);if(!row||!saved?.po||state.running||state.current||api.savePending()||sourceLocked(row)||row.amending)return true;if(saved.editVersion!==row.version){pause('采购来源已变化；草稿保留，请核对最新资料。');return true;}row.amending=true;state.issue='Amending PO 正在修订采购单';state.issueTone='pending';renderRows();api.cache();return true;}
-      if(control.dataset.allocationPo){const row=state?.rows.find(item=>item.key===control.dataset.allocationPo);if(!row||state.running||api.savePending())return true;if(!row.taskId||changed(row,workspace().tasks.find(saved=>saved.id===row.taskId))){state.issueTone='pending';document.querySelector('#allocationIssue').className='allocation-issue pending';state.issue='请先保存分单，再输入 PO；当前输入已保留。';document.querySelector('#allocationIssue').textContent=state.issue;return true;}api.openPo?.(row.taskId);return true;}
+      if(control.dataset.allocationAmend){const row=state?.rows.find(item=>item.key===control.dataset.allocationAmend),saved=workspace().tasks.find(item=>item.id===row?.taskId);if(!row||!saved?.po||state.running||state.current||api.savePending()||sourceLocked(row)||row.amending)return true;if(saved.editVersion!==row.version){pause('The purchase source changed. Your draft is retained. Review the latest values.');return true;}row.amending=true;state.issue='Amending P.O.';state.issueTone='pending';renderRows();api.cache();return true;}
+
       if(control.dataset.allocationCatch){reference(control.dataset.allocationCatch);return true;}
-      if(control.dataset.allocationSave){if(!state||state.running||state.current||api.savePending())return true;const row=state.rows.find(item=>item.key===control.dataset.allocationSave);if(!row?.supplierId)return true;const problem=validate(submissionState(state,workspace(),row.key),workspace());if(problem){state.issueTone='problem';state.issue=problem;document.querySelector('#allocationIssue').className='allocation-issue problem';document.querySelector('#allocationIssue').textContent=problem;return true;}state.saveKey=row.key;state.running=true;state.reopen=true;next();return true;}
-      if(control.id==='applySupplierAllocation'){if(!state||state.running||state.current||api.savePending())return true;state.saveKey=null;const problem=validate(state,workspace());if(problem){state.issueTone='problem';state.issue=problem;document.querySelector('#allocationIssue').className='allocation-issue problem';document.querySelector('#allocationIssue').textContent=problem;return true;}state.running=true;state.reopen=true;next();return true;}
-      if(control.id==='discardSupplierAllocation'){if(state&&!state.running&&!api.savePending()&&(!state.dirty||api.confirm('Cancel unsaved supplier allocation 取消未提交的供应商草稿？已确认的来源不会撤销。'))){state=null;api.cache();api.modal().close();}return true;}
+      if(control.dataset.allocationSave){if(!state||state.running||state.current||api.savePending())return true;const row=state.rows.find(item=>item.key===control.dataset.allocationSave);if(!row?.supplierId)return true;const problem=validate(submissionState(state,workspace(),row.key),workspace());if(problem){state.issueTone='problem';state.issue=problem;document.querySelector('#allocationIssue').className='allocation-issue problem';document.querySelector('#allocationIssue').textContent=problem;return true;}state.saveKey=row.key;confirmedSourceId=null;state.running=true;state.reopen=true;next();return true;}
+      if(control.id==='applySupplierAllocation'){if(!state||state.running||state.current||api.savePending())return true;state.saveKey=null;const problem=validate(state,workspace());if(problem){state.issueTone='problem';state.issue=problem;document.querySelector('#allocationIssue').className='allocation-issue problem';document.querySelector('#allocationIssue').textContent=problem;return true;}confirmedSourceId=null;state.running=true;state.reopen=true;next();return true;}
+      if(control.id==='discardSupplierAllocation'){if(state&&!state.running&&!api.savePending()&&(!state.dirty||api.confirm('Cancel unsaved supplier allocation? Confirmed sources are retained.'))){state=null;api.cache();api.modal().close();}return true;}
       return false;
     }
     function refreshReceiptLocks(){
       if(!state||!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog'))return;
       let locked=false;
       for(const row of state.rows){const saved=workspace().tasks.find(item=>item.id===row.taskId);if(!receiptQuantityLocked(saved))continue;locked=true;for(const name of ['qty','paid','free','mode'])document.querySelectorAll('[data-allocation-row="'+row.key+'"] [data-allocation-field="'+name+'"]').forEach(field=>{field.disabled=true;field.title='Saved PO: '+saved.procurement.totalCtn+' CTN · Quantity locked after receipt';});}
-      const holder=document.querySelector('#allocationConfirmations');if(locked&&holder&&!holder.querySelector('.receipt-quantity-lock')){const notice=document.createElement('p');notice.className='allocation-lock-notice receipt-quantity-lock';notice.textContent='🔒 Qty locked after receipt 收货后采购数量已锁定；未保存的数量修改不能提交。';holder.append(notice);}
+      const holder=document.querySelector('#allocationConfirmations');if(locked&&holder&&!holder.querySelector('.receipt-quantity-lock')){const notice=document.createElement('p');notice.className='allocation-lock-notice receipt-quantity-lock';notice.textContent='🔒 Quantity is locked after receipt.';holder.append(notice);}
     }
     function serialize(){const parked=[...parkedDrafts.values()].filter(item=>item.dirty||item.running).map(item=>copy(item));if(state?.dirty||state?.running)return {...copy(state),parkedDrafts:parked};return parked.length?{company:api.company(),parkedDrafts:parked}:null;}
     function restore(saved){
       if(!saved||saved.company!==api.company())return;
       saved=copy(saved);for(const context of [saved,...(saved.parkedDrafts||[])])for(const row of context.rows||[])row.amending=false;
       for(const item of saved.parkedDrafts||[]){if(item.company!==api.company()||!Array.isArray(item.rows)||!item.rootId)continue;const draft=copy(item);draft.running=false;draft.current=null;draft.reopen=true;parkedDrafts.set(draftKey(draft),draft);}
-      if(Array.isArray(saved.rows)){state=copy(saved);delete state.parkedDrafts;parkedDrafts.delete(draftKey(state));state.running=false;state.reopen=true;if(!api.savePending())state.current=null;state.issueTone='pending';state.issue='Draft restored 草稿已恢复；请核对后明确应用，不自动重发。';}
+      if(Array.isArray(saved.rows)){state=copy(saved);delete state.parkedDrafts;parkedDrafts.delete(draftKey(state));state.running=false;state.reopen=true;if(!api.savePending())state.current=null;state.issueTone='pending';state.issue='Draft restored. Review and apply it when ready.';}
     }
     return {open,click,edit,format,keyDown,receipt,rejected,receivedWorkspace,refreshReceiptLocks,serialize,restore,sourceDirty:id=>[state,...parkedDrafts.values()].some(context=>context?.dirty&&context.rows.some(row=>row.taskId===id&&changed(row,workspace().tasks.find(saved=>saved.id===id)))),dirty:()=>Boolean(state?.dirty||state?.running||[...parkedDrafts.values()].some(item=>item.dirty||item.running))};
   }
