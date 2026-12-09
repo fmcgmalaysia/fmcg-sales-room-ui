@@ -389,8 +389,10 @@ const stages=[
   const dialogPriceIds=['sourcePrice','planPrice'].flatMap(prefix=>['lpPc','lpCtn','disc3'].map(key=>prefix+'-'+key));
   const dialogPriceValue=field=>field.dataset.priceDisplay===field.value?field.dataset.priceOriginal:field.value.trim();
   function formatDialogPrice(field){if(!field||field.disabled||field.readOnly||field.dataset.priceDisplay===field.value)return;const raw=field.value.trim();if(raw&&!/^\d+(\.\d+)?$/.test(raw))return;field.dataset.priceOriginal=raw;field.value=raw?Number(raw).toFixed(2):'0.00';field.dataset.priceDisplay=field.value;}
-  let poPreviewUrl='';
+  let poPreviewUrl='',closeMobilePoPreview;
   function clearPoPreview(){
+    closeMobilePoPreview?.();
+    closeMobilePoPreview=null;
     if(poPreviewUrl)URL.revokeObjectURL(poPreviewUrl);
     poPreviewUrl='';
   }
@@ -772,6 +774,72 @@ const stages=[
       '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR</small></th><th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
       '<div class="issue-po-totals"><div><b>Prepared by: '+esc(model.preparedBy)+'</b><span>Purchasing contact: '+esc(model.email)+'</span><span>Quote this P.O. number on the delivery order and invoice.</span></div><div><span>Order total</span><strong>MYR '+esc(amount(model.total))+'</strong></div></div></article>';
   }
+  async function mobilePurchaseIssuePreview(host,bytes,model){
+    const status=host.querySelector('[role="status"]');
+    const canvas=host.querySelector('canvas');
+    const viewport=host.querySelector('.issue-po-mobile-viewport');
+    const [previous,next,zoom]=host.querySelectorAll('button');
+    let active=true,loadingTask,renderTask,pdf,pageNumber=1;
+    closeMobilePoPreview=()=>{
+      active=false;
+      renderTask?.cancel();
+      if(loadingTask)void loadingTask.destroy().catch(()=>{});
+    };
+    const isOpen=()=>active&&host.isConnected&&modal.open;
+    const updateControls=busy=>{
+      previous.disabled=busy||pageNumber===1;
+      next.disabled=busy||pageNumber===pdf.numPages;
+      zoom.disabled=busy;
+    };
+    function useTablePreview(){
+      if(!isOpen())return;
+      const fallback=document.createElement('div');
+      fallback.innerHTML='<p>A4 preview is unavailable here. Use Open paginated PDF preview to see the whole document.</p>'+purchaseIssueSheet(model);
+      host.replaceWith(fallback);
+      closeMobilePoPreview?.();
+      closeMobilePoPreview=null;
+    }
+    async function renderPage(){
+      updateControls(true);
+      const page=await pdf.getPage(pageNumber);
+      if(!isOpen())return;
+      const fullPage=page.getViewport({scale:1});
+      const pixelWidth=Math.min(1600,Math.max(900,viewport.clientWidth*3));
+      const view=page.getViewport({scale:pixelWidth/fullPage.width});
+      canvas.width=Math.ceil(view.width);
+      canvas.height=Math.ceil(view.height);
+      renderTask=page.render({canvas,viewport:view});
+      await renderTask.promise;
+      if(!isOpen())return;
+      const label='Page '+pageNumber+' of '+pdf.numPages;
+      canvas.hidden=false;
+      canvas.setAttribute('aria-label','A4 purchase order, '+label);
+      status.textContent=label;
+      viewport.scrollLeft=0;
+      updateControls(false);
+    }
+    try{
+      const {getDocument,GlobalWorkerOptions}=await import('./pdfjs-5.6.205/pdf.min.mjs');
+      if(!isOpen())return;
+      GlobalWorkerOptions.workerSrc=new URL('./pdfjs-5.6.205/pdf.worker.min.mjs',document.baseURI).href;
+      loadingTask=getDocument({data:bytes,isEvalSupported:false,useSystemFonts:true});
+      pdf=await loadingTask.promise;
+      if(!isOpen())return;
+      if(pdf.numPages===1){
+        previous.hidden=next.hidden=true;
+        host.classList.add('single-page');
+      }
+      previous.addEventListener('click',()=>{pageNumber--;void renderPage().catch(useTablePreview);});
+      next.addEventListener('click',()=>{pageNumber++;void renderPage().catch(useTablePreview);});
+      zoom.addEventListener('click',()=>{
+        const expanded=viewport.classList.toggle('zoomed');
+        zoom.textContent=expanded?'Fit page':'Zoom in';
+        zoom.setAttribute('aria-pressed',String(expanded));
+        if(!expanded)viewport.scrollLeft=0;
+      });
+      await renderPage();
+    }catch(_){useTablePreview();}
+  }
   async function reviewPo(id){
     const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
     const rows=data.tasks.filter(row=>row.po===first.po&&row.supplierId===first.supplierId),totals=window.purchaseTaskGrid.totals(rows),products=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,customers=new Set(rows.map(row=>row.customerId)).size;
@@ -789,7 +857,16 @@ const stages=[
       if(result.blocker){preview.textContent=result.blocker;return;}
       const bytes=Uint8Array.from(atob(result.base64),char=>char.charCodeAt(0));
       poPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-      preview.innerHTML=purchaseIssueSheet(result.model)+'<p class="issue-po-open"><a target="_blank" rel="noopener" href="'+esc(poPreviewUrl)+'">Open paginated PDF preview</a></p>';
+      const mobile=matchMedia('(max-width: 700px), (max-width: 960px) and (pointer: coarse)').matches;
+      const mobileSheet='<div class="issue-po-mobile"><div class="issue-po-mobile-toolbar">'+
+        '<button class="btn" type="button" aria-label="Previous PDF page" disabled>‹</button>'+
+        '<span role="status">Loading A4 preview…</span>'+
+        '<button class="btn" type="button" aria-label="Next PDF page" disabled>›</button>'+
+        '<button class="btn" type="button" aria-pressed="false" disabled>Zoom in</button></div>'+
+        '<div class="issue-po-mobile-viewport"><canvas role="img" hidden></canvas></div></div>';
+      preview.innerHTML=(mobile?mobileSheet:purchaseIssueSheet(result.model))+
+        '<p class="issue-po-open"><a target="_blank" rel="noopener" href="'+esc(poPreviewUrl)+'">Open paginated PDF preview</a></p>';
+      if(mobile)void mobilePurchaseIssuePreview(preview.querySelector('.issue-po-mobile'),bytes,result.model);
       if(result.canIssue){
         dialogContext={kind:'issue-po',poId:result.id,version:result.version,previewKey:result.previewKey};
         document.querySelector('.dialogfoot .actions').insertAdjacentHTML('beforeend','<button class="btn primary" id="issuePurchaseOrder">Issue P.O.</button>');
