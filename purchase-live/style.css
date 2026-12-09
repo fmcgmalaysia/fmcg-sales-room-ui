@@ -739,6 +739,7 @@ body #app>.active-order-heading{min-height:0;margin-bottom:12px}
 
 .po-review-changes{margin-top:14px;border-top:1px solid #d9e4ef;padding-top:10px}.po-review-changes summary{cursor:pointer;color:#2563eb;font-weight:600}.po-review-changes section{margin-top:12px;overflow:auto}.po-review-changes small{display:block;font-size:11px;color:#62788d}
 .po-doc-badge.pending{background:#F58A00;border-color:#F58A00;color:#fff}
+.po-doc-badge.pending[data-po-doc-type="DO"]{background:#B8C4D0;border-color:#B8C4D0;color:#fff}
 
 /* Purchase PO presentation only; original request and document handlers remain intact. */
 #app .po-submission-workspace .po-ledger :is(th,td):nth-child(4){text-align:right;padding-right:36px}

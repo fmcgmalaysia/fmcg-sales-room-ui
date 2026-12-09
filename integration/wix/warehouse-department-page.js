@@ -125,5 +125,5 @@ $w.onReady(()=>{
       room.postMessage(response);
     }
   });
-  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261207-warehouse-incoming-cbm-v1';
+  room.src='https://fmcgmalaysia.github.io/fmcg-sales-room-ui/warehouse-room/?v=20261209-receipt-correction-v1';
 });

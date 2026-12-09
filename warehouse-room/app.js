@@ -248,7 +248,7 @@ const receiptEditable=index=>!entryReadOnly&&!selected.lines[index].receivingSto
 const canCorrectReceipt=line=>!entryReadOnly&&!line.receivingStoppedWaiting&&selected.correctionAllowed!==false&&hasSavedReceipt(line);
 function receiptRowActions(line,index){
  if(entryReadOnly||correcting||line.receivingStoppedWaiting||receiptEditable(index))return '';
- const pencil=canCorrectReceipt(line)?'<button type="button" class="receipt-pencil" data-receipt-action="correct" aria-label="Correct saved quantity 更正已收数量" title="Correct saved quantity 更正已收数量">'+icon('entry')+'</button>':'';
+ const pencil=canCorrectReceipt(line)?'<button type="button" class="receipt-pencil" data-receipt-action="correct" aria-label="Correct saved quantity 更正已收数量" title="Correct saved quantity 更正已收数量">'+icon('entry')+(fieldReceiptEnabled()?'<span>Correct received qty 更正实收</span>':'')+'</button>':'';
  const balance=line.remaining>0?'<button type="button" data-receipt-action="receive">Receive Balance 继续收货</button>':'';
  return pencil||balance?'<div class="receipt-row-actions">'+pencil+balance+'</div>':'';
 }
@@ -283,11 +283,6 @@ function markFieldReceiptItem(){
   const active=Number(section.dataset.line)===fieldReceiptItem;
   section.classList.toggle('field-receipt-current',active);
   if(fieldReceiptEnabled())section.querySelector('[data-warehouse-receipt-toggle]')?.setAttribute('aria-expanded',String(active));
-  if(active&&fieldReceiptEnabled()){
-   const thumbnail=section.querySelector('.receipt-product > .receipt-thumb');
-   thumbnail?.before(fieldReceiptPreviousButton);
-   thumbnail?.after(fieldReceiptNextButton);
-  }
  });
 }
 function setFieldReceiptScreen(screen){
@@ -308,7 +303,7 @@ function hasFieldReceiptDraft(section){
  const line=selected.lines[index];
  const qty=section.querySelector('[data-field="accepted"]'),rejected=section.querySelector('[data-field="rejected"]');
  if(qty.validity.badInput||rejected.validity.badInput)return true;
- if(correcting)return qty.value!==String(line.accepted)||rejected.value!==String(line.rejected);
+ if(correcting)return qty.value!==String(line.accepted)||rejected.value!==String(line.rejected)||Boolean(section.querySelector('[data-field="reason"]').value.trim());
  return qty.value!==''||Number(rejected.value)>0||receiptPhotos.has(line.taskId);
 }
 function leaveFieldReceiptItem(){
@@ -376,7 +371,7 @@ function selectFieldReceiptItem(index,openBalance=true){
  setFieldReceiptScreen('item');
  markFieldReceiptItem();
  $('fieldReceiptPosition').textContent='Item '+(index+1)+' of '+selected.lines.length;
- if(openBalance)$('entryLines').querySelector('.field-receipt-current [data-receipt-action="receive"]')?.click();
+ if(openBalance&&!canCorrectReceipt(selected.lines[index]))fieldReceiptItemSection()?.querySelector('[data-receipt-action="receive"]')?.click();
  updateFieldReceiptActions();
 }
 function prepareFieldReceipt(){
@@ -410,7 +405,7 @@ function receiptSummary(line,index) {
  if(entryReadOnly)return '<div class="warehouse-item-summary">'+name+values+'</div>';
  return '<button class="warehouse-item-summary" type="button" data-warehouse-receipt-toggle="'+index+'" aria-expanded="'+String(index===expandedReceiptLine)+'">'+name+values+'<span class="warehouse-item-draft" hidden></span><span class="warehouse-item-chevron" aria-hidden="true">›</span></button>';
 }
-function receiptRowMarkup(line,index){const editable=receiptEditable(index);const saved=!editable&&!correcting&&fieldReceiptEnabled()?savedFieldReceipt(line):null;return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)} ${incomingCbmBadge(line)}</span><strong class="product-name">${esc(line.name)}${line.packing?` <span class="field-receipt-inline-packing">${esc(line.packing)}</span>`:''}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<div class="field-receipt-editor"><label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label><button type="button" data-field-receipt-save disabled>Save</button></div><p data-field-receipt-preview hidden></p>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}${saved?`<div class="field-receipt-editor field-saved-quantity"><div class="incoming-receipt-input"><span class="receipt-qty-label">Last Receipt 上次收货</span><span class="field-saved-count">${saved.accepted-saved.beforeAccepted} CTN</span></div><button type="button" class="field-receipt-saved" disabled>Saved</button></div>`:''}</div>${(editable&&!correcting)||saved?receiptPhotoField(line,saved):''}${editable?`<div class="receipt-reason"><label data-reason-label>Pending reason 待收原因</label><select data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option><option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
+function receiptRowMarkup(line,index){const editable=receiptEditable(index);const saved=!editable&&!correcting&&fieldReceiptEnabled()?savedFieldReceipt(line):null;return `<section class="receive-line" data-line="${index}">${receiptSummary(line,index)}<span class="receipt-line-number">${String(index+1).padStart(2,'0')}</span><div class="receipt-product">${receiptThumbnail(line)}<div><span class="product-code">${esc(line.barcode)} ${incomingCbmBadge(line)}</span><strong class="product-name">${esc(line.name)}${line.packing?` <span class="field-receipt-inline-packing">${esc(line.packing)}</span>`:''}</strong><span class="product-packing">${esc(line.packing)}</span>${editable&&!correcting&&line.accepted?'<small class="receipt-prior">Previously received 已收：'+line.accepted+'</small>':''}${receiptRowActions(line,index)}</div></div><div class="receipt-quantities"><div class="readonly"><span class="receipt-qty-label">Expected 应收</span><b>${line.planned}</b></div>${editable?`<div class="field-receipt-editor"><label class="incoming-receipt-input"><span class="receipt-qty-label">${correcting?'Correct Total 更正累计':'This Receipt 本次收货'}</span><input data-field="accepted" aria-label="Accepted ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="${correcting?line.planned:line.remaining}" step="1" value="${correcting?line.accepted:''}"><span class="incoming-input-unit" aria-hidden="true">CTN</span></label><button type="button" data-field-receipt-save disabled>Save</button></div><p data-field-receipt-preview hidden></p>`:`<div class="readonly incoming-received"><span class="receipt-qty-label receipt-qty-saved">Received 已收</span><b>${line.accepted}</b></div>`}<div class="readonly incoming-pending"><span class="receipt-qty-label">Pending 待收</span><b data-waiting>${line.remaining}</b></div>${editable?`<div class="readonly incoming-received incoming-received-mobile"><span class="receipt-qty-label">Received 已收</span><b>${line.accepted}</b></div>`:''}${editable&&correcting?`<label data-rejected-label hidden>Rejected 拒收<input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="0" max="9999" step="1" value="${line.rejected}"></label>`:''}${saved?`<div class="field-receipt-editor field-saved-quantity"><div class="incoming-receipt-input"><span class="receipt-qty-label">Last Receipt 上次收货</span><span class="field-saved-count">${saved.accepted-saved.beforeAccepted} CTN</span></div><button type="button" class="field-receipt-saved" disabled>Saved</button></div>`:''}</div>${(editable&&!correcting)||saved?receiptPhotoField(line,saved):''}${editable?`<div class="receipt-reason"><label data-reason-label for="receipt-${correcting?'reason':'kind'}-${index}">${correcting?'Correction reason 更正原因':'Pending reason 待收原因'}</label><select id="receipt-kind-${index}" data-field="kind" aria-label="Pending reason ${esc(line.barcode)}" ${correcting?'disabled':''}><option value="DELIVERY">Select reason 选择原因</option>${fieldReceiptEnabled()?'<option value="PARTIAL">Partial delivery 分批到货</option>':''}<option value="SHORT">Short delivery 供应商少发货</option><option value="DAMAGED">Damaged goods rejected 货物损坏，拒收</option><option value="WRONG">Wrong goods supplied 供应商发错货</option></select>${!correcting?`<label class="receipt-reject-entry" data-rejected-label hidden><span>Rejected quantity 拒收数量</span><input data-field="rejected" aria-label="Rejected ${esc(line.barcode)}" type="number" inputmode="numeric" min="1" max="${line.remaining}" step="1"><small>CTN</small></label>`:''}<input id="receipt-reason-${index}" data-field="reason" maxlength="1000" aria-label="Reason ${esc(line.barcode)}" hidden><span data-receipt-normal hidden></span></div>${line.issue?'<label class="resolve" hidden><input type="checkbox" data-field="resolveIssue">Resolve Issue 解决原收货异常</label>':''}`:''}${line.receivingStoppedWaiting&&!entryReadOnly?'<p class="receipt-stopped-note">Purchase has confirmed: do not wait for the remaining goods.<br>采购员已明确指示：无需等待剩余未到的货。</p>':''}</section>`;}
 function renderReceiptRows(){
  $('entryLines').innerHTML=selected.lines.map(receiptRowMarkup).join('');
  if(fieldReceiptEnabled())markFieldReceiptItem();
@@ -642,7 +637,7 @@ function receiptHints(){
   const mobileDraft=fieldReceiptEnabled();
   section.querySelector('[data-waiting]').textContent=mobileDraft?line.remaining:previewWaiting;
   const rejectedLabel=section.querySelector('[data-rejected-label]'),rejectedInput=field('rejected');
-  const select=field('kind'),reason=field('reason'),blank=input.value.trim()==='',over=!blank&&accepted>(correcting?line.planned:line.remaining);const needsReason=!blank&&!over&&waiting>0;input.toggleAttribute('data-empty-quantity',blank&&!input.validity.badInput);section.querySelector('.receipt-reason').hidden=!correcting&&!needsReason;select.hidden=correcting||!needsReason;select.required=!select.hidden;input.setAttribute('aria-invalid',String(over));receiptPhotoLocks(section);section.querySelector('[data-reason-label]').hidden=select.hidden;
+  const select=field('kind'),reason=field('reason'),blank=input.value.trim()==='',over=!blank&&accepted>(correcting?line.planned:line.remaining);const needsReason=!blank&&!over&&waiting>0;input.toggleAttribute('data-empty-quantity',blank&&!input.validity.badInput);section.querySelector('.receipt-reason').hidden=!correcting&&!needsReason;select.hidden=correcting||!needsReason;select.required=!select.hidden;input.setAttribute('aria-invalid',String(over));receiptPhotoLocks(section);section.querySelector('[data-reason-label]').hidden=!correcting&&select.hidden;
   const preview=section.querySelector('[data-field-receipt-preview]');
   const showPreview=mobileDraft&&!blank&&!over&&Number.isSafeInteger(accepted)&&accepted>=0&&(!correcting||accepted!==line.accepted);
   preview.hidden=!showPreview;
@@ -652,6 +647,11 @@ function receiptHints(){
   else delete section.dataset.receiptWarning;
   if(correcting){rejectedLabel.hidden=false;reason.hidden=false;return;}
   reason.hidden=true;
+  const partial=select.querySelector('option[value="PARTIAL"]');
+  if(partial){
+   partial.disabled=!(accepted>0);
+   if(partial.disabled&&select.value==='PARTIAL')select.value='DELIVERY';
+  }
   const showRejection=needsReason&&rejectionReason(select.value);
   rejectedLabel.hidden=!showRejection;
   rejectedInput.required=showRejection;
