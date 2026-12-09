@@ -76,7 +76,9 @@ function MPC_snapshot_(barcode, raw, display, columns, source, at) {
   ['ea', 'lpPc', 'lpCtn', 'disc1', 'disc2', 'disc3', 'netCostCtn', 'cbmPerCtn'].forEach(function (key) {
     var value = raw[columns[key]], shown = MPC_text_(display[columns[key]]);
     var number = null;
-    if (value !== null && value !== undefined && value !== '' && shown !== '') {
+    if (typeof value === 'number' && ['disc1', 'disc2', 'disc3'].indexOf(key) !== -1) {
+      number = value;
+    } else if (value !== null && value !== undefined && value !== '' && shown !== '') {
       number = typeof value === 'number' ? value : Number(shown.replace(/,/g, ''));
       if ((key === 'disc1' || key === 'disc2') && typeof value !== 'number' && /%$/.test(shown)) {
         number = Number(shown.replace(/,/g, '').slice(0, -1)) / 100;

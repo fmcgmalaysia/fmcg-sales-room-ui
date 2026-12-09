@@ -288,7 +288,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
   const bubble = (value, risk = false) => value ? `<b class="${risk ? 'task-total pd-danger-count' : 'task-total'}">${value}</b>` : '<span class="zero-risk">—</span>';
   const button = (label, attrs = '') => `<button class="btn" ${attrs}>${label}</button>`;
   const supplierName = id => data.suppliers.find(row => row.id === id)?.shortName || data.suppliers.find(row => row.id === id)?.name || id || '—';
-  function showStatus(message, error = false) { status.classList.remove('complete');status.classList.toggle('error', error); status.textContent = message; }
+  function showStatus(message, error = false, complete = false) { status.classList.toggle('complete', complete);status.classList.toggle('error', error); status.textContent = message; }
   function editingTask(){return savePending||costRetry||drafts.size||sequenceDraft||allocationUi()?.dirty()||modal.open||document.activeElement?.matches?.('input,select,textarea');}
   function request(quiet=false,confirmedSave=false,receiptsOnly=false,completedSave=null,receiptReview=null) {
     if(quiet&&!confirmedSave&&!receiptReview&&pending?.company===company)return;
@@ -299,6 +299,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     setTimeout(() => { if (pending?.requestId !== requestId) return; pending = null;
       if(receiptReview){if(modal.open&&dialogContext===receiptReview)requireReceiptReview('Could not refresh. Please try again. 读取失败，请重试。');return;}
       document.getElementById('refresh').hidden = false;
+      if(allocationUi()?.awaitingReadback()){showStatus('Saved · List update timed out. Refresh to see the saved sources.',true);return;}
       showStatus('Could not load Purchase. 采购资料读取超时。', true); }, 30000);
   }
   window.addEventListener('message', event => {
@@ -311,7 +312,10 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     const preserveEditing=quiet&&Boolean(drafts.size||sequenceDraft||modal.open||document.activeElement?.matches?.('input,select,textarea'));
     if(quiet&&!message.ok){
       if(reviewingReceipt)requireReceiptReview('Could not refresh. Please try again. 读取失败，请重试。');
-      else if(!receiptReview)showStatus(message.error||'后台更新失败，当前资料已保留。',true);
+      else if(!receiptReview&&allocationUi()?.awaitingReadback()){
+        document.getElementById('refresh').hidden=false;
+        showStatus('Saved · List update failed. Refresh to see the saved sources.',true);
+      }else if(!receiptReview)showStatus(message.error||'后台更新失败，当前资料已保留。',true);
       return;
     }
     if (!message.ok) { document.getElementById('refresh').hidden = Boolean(message.canLogin || /access denied|not authorized|no access/i.test(message.error||'')); showStatus(message.error || 'Master data could not be loaded.', true); app.innerHTML = '<div class="live-empty">资料未载入。请核对员工登录及 Purchase Access。'+
@@ -348,7 +352,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     if(costRetry){const outcome=data.tasks.find(row=>row.id===costRetry.taskId)?.history.find(event=>event.action==='COST_RETRY_RESULT'&&event.requestId===costRetry.requestId)?.retryOutcome;
       if(outcome){costRetry=null;document.querySelector('#companySelect').disabled=false;modal.close();}
     }
-    showStatus(result.customerNamesError||(isSourcingHandoff(completedSave)?'Support Department has been notified.':'')); document.querySelector('nav .demo').textContent='Master CMS · '+time(result.fetchedAt); if(!preserveEditing||(isSourcingHandoff(completedSave)&&document.querySelector('#sourcingFeedback:not([hidden])')))render();window.DeskDelivery?.setPurchase(data);allocationUi()?.receivedWorkspace();if(completedSave)recordSaveTiming(completedSave,'READBACK');if(reopenSourcesTaskId){const id=reopenSourcesTaskId;reopenSourcesTaskId=null;if(data.tasks.some(row=>row.id===id))sourceEditor(id);}if(reopenShortfallAllocation){const id=reopenShortfallAllocation;reopenShortfallAllocation=null;const task=data.tasks.find(row=>row.id===id);if(!modal.open&&task?.customerShortfall?.toArrange>0)allocationUi()?.open(id,'WHOLE',false,true);}if(quiet&&!bundledOrders&&(window.masterTaskSignals||['po','pohistory','payments'].includes(view)))loadPurchaseOrders();if(reviewAfterRefresh){reviewAfterRefresh=false;reviewDraft();}
+    showStatus(result.customerNamesError||(isSourcingHandoff(completedSave)?'Support Department has been notified.':'')); document.querySelector('nav .demo').textContent='Master CMS · '+time(result.fetchedAt); if(!preserveEditing||(isSourcingHandoff(completedSave)&&document.querySelector('#sourcingFeedback:not([hidden])')))render();window.DeskDelivery?.setPurchase(data);allocationUi()?.receivedWorkspace();if(allocationUi()?.awaitingReadback())document.getElementById('refresh').hidden=false;if(!preserveEditing)focusSavedSource();if(completedSave)recordSaveTiming(completedSave,'READBACK');if(reopenSourcesTaskId){const id=reopenSourcesTaskId;reopenSourcesTaskId=null;if(data.tasks.some(row=>row.id===id))sourceEditor(id);}if(reopenShortfallAllocation){const id=reopenShortfallAllocation;reopenShortfallAllocation=null;const task=data.tasks.find(row=>row.id===id);if(!modal.open&&task?.customerShortfall?.toArrange>0)allocationUi()?.open(id,'WHOLE',false,true);}if(quiet&&!bundledOrders&&(window.masterTaskSignals||['po','pohistory','payments'].includes(view)))loadPurchaseOrders();if(reviewAfterRefresh){reviewAfterRefresh=false;reviewDraft();}
   });
   window.addEventListener('message', event => { if(event.source !== window.parent || event.data?.type !== 'PURCHASE_LOGIN_RESULT') return;
     if(event.data.ok) request(); else showStatus(event.data.error || 'Login was not completed.', true); });
@@ -1456,13 +1460,8 @@ const stages=[
     formDialog('Task Path',row.id,detail,'');
   });
   // A separate close listener avoids treating a modal close as a task operation.
-  modal.addEventListener('close',()=>{
-    if(modal.open)return;
-    modal.classList.remove('po-dialog');
-    if(!data||savePending||!modal.classList.contains('supplier-allocation-dialog'))return;
-    const taskId=returnSourceId;
-    returnSourceId='';
-    render();
+  function focusSavedSource(){
+    const taskId=returnSourceId;returnSourceId='';
     if(!taskId||view!=='active')return;
     const link=[...app.querySelectorAll('[data-source-po-task],[data-po-task]')].find(button=>
       (button.dataset.sourcePoTask||button.dataset.poTask)===taskId);
@@ -1470,6 +1469,12 @@ const stages=[
       (item.dataset.sourceId||item.dataset.id)===taskId);
     (link||row)?.scrollIntoView({block:'center',inline:link?'nearest':'start'});
     link?.focus({preventScroll:true});
+  }
+  modal.addEventListener('close',()=>{
+    if(modal.open)return;
+    modal.classList.remove('po-dialog');
+    if(!data||savePending||!modal.classList.contains('supplier-allocation-dialog'))return;
+    render();focusSavedSource();
   });
   document.addEventListener('click',event=>{if(event.target.closest('#closeModal')){modal.close();modal.classList.toggle('supplier-dialog',false);modal.classList.toggle('special-dialog',false);}});
   function previewAverageCost(){const cost=document.querySelector('#averageLineCost'),ctn=document.querySelector('#averageCartons'),result=document.querySelector('#averageResult');if(result)result.textContent=dialogMoneyValue(cost)&&ctn.value.trim()&&Number.isFinite(Number(cost.value))&&Number(cost.value)>=0&&Number.isSafeInteger(Number(ctn.value))&&Number(ctn.value)>0?'MYR '+num(Number(cost.value)/Number(ctn.value)):'—';}

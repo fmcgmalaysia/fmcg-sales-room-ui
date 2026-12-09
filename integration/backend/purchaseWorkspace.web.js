@@ -83,6 +83,24 @@ function applyInitialPurchaseOrder(workspace, activity) {
   return { ...workspace, tasks, purchaseDisplayOrder };
 }
 
+function sortPurchaseCustomerTasks(tasks, storedTasks) {
+  const sortIds = new Map(storedTasks.map(task => [task.title,
+    String(task.originalCostSnapshot?.sortNo || task.latestCostReference?.sortNo || '').trim()]));
+  const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const sorted = tasks.slice();
+  const byCustomer = new Map();
+  for (const [index, task] of tasks.entries()) {
+    if (task.archived || task.procurementSource || task.specialPurchase || !sortIds.get(task.id)) continue;
+    if (!byCustomer.has(task.customerId)) byCustomer.set(task.customerId, []);
+    byCustomer.get(task.customerId).push({ index, task, sortId: sortIds.get(task.id) });
+  }
+  for (const group of byCustomer.values()) {
+    const ordered = group.slice().sort((left, right) => collator.compare(left.sortId, right.sortId));
+    group.forEach(({ index }, position) => { sorted[index] = ordered[position].task; });
+  }
+  return sorted;
+}
+
 export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async company => {
   if (!PURCHASE_COLLECTIONS[company]) throw Error('Select NCT or GHR.');
   const staff = await getPurchaseStaffContext(company,'VIEW');
@@ -107,5 +125,5 @@ export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async comp
   let dates;
   try { dates = purchaseDeskDates(display, activity); }
   catch (error) { console.warn('Purchase Desk dates unavailable',error.message); }
-  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: display.tasks.map(row => ({ ...row, purchaseDeskDates: dates ? (dates.has(row.id) ? dates.get(row.id) : []) : null, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
+  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: sortPurchaseCustomerTasks(display.tasks, tasks).map(row => ({ ...row, purchaseDeskDates: dates ? (dates.has(row.id) ? dates.get(row.id) : []) : null, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
 });
