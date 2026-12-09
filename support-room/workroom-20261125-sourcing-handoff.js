@@ -1,17 +1,19 @@
 (() => {
   'use strict';
-  document.documentElement.dataset.supportBuild='20261119-master-workroom-domain-v1';
+  document.documentElement.dataset.supportBuild='20261204-support-dashboard-v2';
   const $=id=>document.getElementById(id),esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=(value,places=0)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('en-GB',{minimumFractionDigits:places,maximumFractionDigits:places}):'—';
   const supportDayFormat=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'});
   const day=value=>{if(!value||!/^\d{4}-\d{2}-\d{2}/.test(value))return '—';return supportDayFormat.format(new Date(value.slice(0,10)+'T00:00:00Z'));};
   const expiryDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(2,4):'—', planningToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const guides=[['SO','Sales Order','销售订单'],['BL','Bill of Lading','海运提单'],['BC','Booking Confirmation','订舱确认'],['SI','Sales Invoice','销售发票'],['DO','Delivery Order','送货单'],['CN','Credit Note','贷项通知单'],['DN','Debit Note','借项通知单'],['PL','Packing List','装箱单'],['INS','Insurance','保险'],['CF','Customs Form','报关单'],['$','Payment Slip','客户付款凭证']];
-  let company=new URLSearchParams(location.search).get('company')==='GHR'?'GHR':'NCT',view='customers',tab='invoices',data=null,selectedCustomer='',selectedOrder='',busy=false,readSequence=0,readCache=null,deskReceiptEpoch=0;
-  let activeDesk=0,deskBusy=false;const deskAttempts=new Map();
+  let company=new URLSearchParams(location.search).get('company')==='GHR'?'GHR':'NCT',view='dashboard',tab='invoices',data=null,selectedCustomer='',selectedOrder='',busy=false,readSequence=0,readCache=null,deskReceiptEpoch=0;
+  let activeDesk=0,deskBusy=false,deskAssignmentQueue=null;const deskAttempts=new Map();
+  const deskBulkSelection=new Set();
+  let deskBulkResult='';
   const deliveryAttempts=new Map();let delivering=false;
   const detailsDrafts=new Map();let detailsContext=null,detailOpener=null;
-  const pending=new Map(),activeReadSets=new Map(),bookingAttempts=new Map(),invoiceAttempts=new Map(),selectedLines=new Set(),documentAttempts=new Map();let parentOrigin='',bookingOrder='',bookingBusy=false,invoiceBusy=false,reviewOrder='',documentContext=null,documentBusy=false,dragContext=null;const rowPreferences=new Map();
+  const pending=new Map(),activeReadSets=new Map(),bookingAttempts=new Map(),invoiceAttempts=new Map(),selectedLines=new Set(),documentAttempts=new Map();let parentOrigin='',bookingOrder='',bookingBusy=false,invoiceBusy=false,reviewOrder='',documentContext=null,documentBusy=false;
   try{const ref=new URL(location.ancestorOrigins?.[0]||document.referrer);if((['fmcg999.wixstudio.com','fmcg999-master.editor.wix.com'].includes(ref.hostname)||['https://www.ltpos.ai','https://ltpos.ai'].includes(ref.origin)))parentOrigin=ref.origin;}catch(_){}
   $('guide-items').innerHTML=guides.map(([code,label,zh])=>'<div class="guide-item"><strong>'+code+'</strong><span>'+label+'<small>'+zh+'</small></span></div>').join('');
   function send(type,input,identity){
@@ -26,35 +28,49 @@
     if(message.type==='FULFILMENT_LOGIN_RESULT'&&message.ok){load();return;}
     if(!request||message.company!==request.company||message.type!==request.resultType)return;
     clearTimeout(request.timer);pending.delete(message.requestId);
-    if(message.ok!==true||message.result?.ok===false){const error=Error(message.error||message.result?.error||'Could not load current orders.');error.retryable=message.result?.retryable;if(message.type==='FULFILMENT_READ_RESULT')error.readStatus=message.readStatus;request.reject(error);}
+    if(message.ok!==true||message.result?.ok===false){const error=Error(message.error||message.result?.error||'Could not load current orders.');error.retryable=message.result?.retryable;error.failedTaskId=message.result?.failedTaskId;if(message.type==='FULFILMENT_READ_RESULT')error.readStatus=message.readStatus;request.reject(error);}
     else request.resolve(message.result);
   });
-  let productCbm=null,productOrder=null,holdProductOrder=false;
+  let productCbm=null;
+  const productOrders=new Map();
+  const productSortLimit=300;
   function productOrderKey(){return JSON.stringify([company,selectedCustomer,activeDesk,activeDesk?deskBatch():null]);}
-  function productDeskLines(rows,invoiced){
-    if(invoiced||productOrder?.key!==productOrderKey())return rows;
-    const rank=new Map(productOrder.ids.map((id,index)=>[id,index]));
-    return [...rows].sort((a,b)=>(rank.get(a.taskId)??rank.size)-(rank.get(b.taskId)??rank.size));
+  function productSortKey(){return JSON.stringify([company,selectedCustomer]);}
+  function productDeskOrder(rows,frozen){
+    if(frozen||rows.length<2)return null;
+    const customerIds=[...new Set(customerOrders(selectedCustomer).flatMap(order=>order.lines)
+      .filter(line=>line.invoicedQty<(line.orderQty??0)).map(line=>line.taskId))];
+    const useDeskScope=customerIds.length>productSortLimit;
+    const key=useDeskScope?productOrderKey():productSortKey();
+    const ids=useDeskScope?[...new Set(rows.map(line=>line.taskId))]:customerIds;
+    if(ids.length>productSortLimit)return {unavailable:true};
+    const signature=JSON.stringify([...ids].sort()),saved=productOrders.get(key);
+    if(saved?.signature===signature)return saved;
+    const state={key,signature,rank:null,error:''};
+    if(productOrders.size>=64)productOrders.delete(productOrders.keys().next().value);
+    productOrders.set(key,state);
+    void readProductDeskOrder(key,ids,state);
+    return state;
   }
-  async function sortProductDesk(button){
-    const key=productOrderKey();
-    if(productOrder?.key===key){productOrder=null;render();return;}
-    const order=activeOrder();
-    if(!order||deskLock()||button.disabled)return;
-    const ids=viewLines(order).map(line=>line.taskId);
-    button.disabled=true;
+  async function readProductDeskOrder(key,ids,state){
     try{
       const result=await send('SUPPORT_PRODUCT_REQUEST',{action:'SORT',taskIds:ids});
-      if(key!==productOrderKey()||deskLock())return;
+      const requested=new Set(ids);
       if(!Array.isArray(result.taskIds)||result.taskIds.length!==ids.length||new Set(result.taskIds).size!==ids.length||
-         result.taskIds.some(id=>!ids.includes(id)))throw Error('Product order could not be confirmed.');
-      const current=activeOrder();
-      if(!current||viewLines(current).map(line=>line.taskId).join('|')!==ids.join('|'))throw Error('The Desk changed. Sort it again.');
+         result.taskIds.some(id=>!requested.has(id)))throw Error('Product order could not be confirmed.');
       if(!result.matched)throw Error('Pointbase product order was unavailable for these rows.');
-      productOrder={key,ids:result.taskIds};
+      state.rank=new Map(result.taskIds.map((id,index)=>[id,index]));
+    }catch(error){state.error=error.message||'Sort ID unavailable.';}
+    if(view==='orders'&&(key===productSortKey()||key===productOrderKey())&&productOrders.get(key)===state&&!deskLock()
+      &&!resumeWouldInterruptWork()&&!document.activeElement?.closest('tr[data-task]')){
       render();
-    }catch(error){if(key===productOrderKey())$('notice').textContent=error.message;}
-    finally{button.disabled=false;}
+    }
+  }
+  function productOrderStatus(state){
+    if(!state||state.rank)return '';
+    if(state.unavailable)return '<span>Sort ID unavailable for more than 300 tasks in this view</span>';
+    if(state.error)return '<button type="button" class="link" data-product-sort="'+esc(state.key)+'" title="'+esc(state.error)+'">Retry Sort ID</button>';
+    return '<span role="status">Sorting by Sort ID…</span>';
   }
   function openProductCbm(taskId){
     const row=activeOrder()?.lines.find(line=>line.taskId===taskId);
@@ -184,41 +200,20 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     finally{bookingBusy=false;$('booking-save').disabled=false;}
   };
   function preferenceKey(order){return 'support-row-order|'+company+'|'+order.id;}
-  function viewLines(order){const key=preferenceKey(order);let saved=activeDesk?(deskLock()?.snapshot?.rowOrder??deskState().rowOrders?.find(row=>row.desk===activeDesk&&row.batchId===deskBatch())?.taskIds??[]):rowPreferences.get(key);if(!saved){try{saved=JSON.parse(localStorage.getItem(key)||'[]');}catch(_){saved=[];}if(!Array.isArray(saved))saved=[];}const ids=Array.from(new Set(saved.filter(id=>order.lines.some(line=>line.taskId===id))));const newIds=order.lines.map(line=>line.taskId).filter(id=>!ids.includes(id));if(activeDesk)newIds.sort((a,b)=>a<b?-1:a>b?1:0);ids.push(...newIds);return ids.map(id=>order.lines.find(line=>line.taskId===id));}
-  function reorderDeskRow(order,taskId,targetIndex){
-    const ids=viewLines(order).map(line=>line.taskId),from=ids.indexOf(taskId);
-    if(from<0||targetIndex<0||targetIndex>=ids.length||from===targetIndex)return;
-    ids.splice(targetIndex,0,ids.splice(from,1)[0]);
+  function viewLines(order){
+    let saved=[];
     if(activeDesk){
-      if(deskBusy||deskPending()||invoiceBusy||deskLock())return;
-      void saveDeskChange({action:'DESK_ORDER',customerId:selectedCustomer,desk:activeDesk,revision:deskState().revision,batchId:deskBatch(),taskIds:ids});
-      return;
+      saved=deskLock()?.snapshot?.rowOrder??deskState().rowOrders?.find(row=>row.desk===activeDesk&&row.batchId===deskBatch())?.taskIds??[];
+    }else{
+      try{saved=JSON.parse(localStorage.getItem(preferenceKey(order))||'[]');}catch(_){saved=[];}
     }
-    const key=preferenceKey(order);rowPreferences.set(key,ids);
-    try{localStorage.setItem(key,JSON.stringify(ids));}catch(_){}render();
+    if(!Array.isArray(saved))saved=[];
+    const ids=Array.from(new Set(saved.filter(id=>order.lines.some(line=>line.taskId===id))));
+    const newIds=order.lines.map(line=>line.taskId).filter(id=>!ids.includes(id));
+    if(activeDesk)newIds.sort((a,b)=>a<b?-1:a>b?1:0);
+    ids.push(...newIds);
+    return ids.map(id=>order.lines.find(line=>line.taskId===id));
   }
-  document.addEventListener('dragstart',event=>{
-    const handle=event.target.closest('[data-drag-task]');
-    if(!handle||handle.disabled)return;
-    dragContext={company,orderId:activeOrder()?.id,taskId:handle.dataset.dragTask,desk:activeDesk};
-    event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',handle.dataset.dragTask);
-  });
-  document.addEventListener('dragover',event=>{
-    if(dragContext&&event.target.closest('tr[data-task]')){event.preventDefault();event.dataTransfer.dropEffect='move';}
-  });
-  document.addEventListener('drop',event=>{
-    const row=event.target.closest('tr[data-task]'),order=activeOrder(),drag=dragContext;dragContext=null;
-    if(!row||!order||!drag||drag.company!==company||drag.orderId!==order.id||drag.desk!==activeDesk)return;
-    event.preventDefault();reorderDeskRow(order,drag.taskId,viewLines(order).findIndex(line=>line.taskId===row.dataset.task));
-  });
-  document.addEventListener('dragend',()=>dragContext=null);
-  document.addEventListener('keydown',event=>{
-    const handle=event.target.closest('[data-drag-task]'),order=activeOrder();
-    if(!handle||handle.disabled||!order||!event.altKey||!['ArrowUp','ArrowDown'].includes(event.key))return;
-    event.preventDefault();
-    const index=viewLines(order).findIndex(line=>line.taskId===handle.dataset.dragTask);
-    if(index>=0)reorderDeskRow(order,handle.dataset.dragTask,index+(event.key==='ArrowUp'?-1:1));
-  });
   function selectedReview(order){return order?viewLines(order).filter(line=>line.invoiceReadyQty>0).map(line=>({...line,quantity:line.invoiceReadyQty})):[];}
   function reviewTotal(){const attempt=invoiceAttempts.get(company+'|'+reviewOrder),order=activeOrder(),lines=attempt?.review||selectedReview(order);let total=0;for(const line of lines){const value=Number(document.querySelector('[data-invoice-qty="'+line.taskId+'"]')?.value);total+=Math.round(value*line.priceCtn*100);} $('invoice-total').textContent=(lines[0]?.currency||order?.currency||'')+' '+number(total/100,2);}
   function openInvoiceReview(id){
@@ -229,7 +224,35 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     $('invoice-number').value=attempt?.input.number||'';$('invoice-fields').disabled=Boolean(attempt);$('invoice-status').textContent=attempt?'The earlier save is not confirmed. Retry the same save or withdraw the unissued request. 上次保存尚未确认，请重试或撤回未开出的请求。':order.lines.some(line=>line.invoiceReadyQty<(line.orderQty??0)-line.invoicedQty)?'Resolve the remaining Desk quantities before confirming this invoice.':'';
     $('invoice-withdraw').hidden=!attempt;$('invoice-withdraw').disabled=invoiceBusy;$('invoice-confirm').disabled=invoiceBusy||!lines.length||(!attempt&&order.lines.some(line=>line.invoiceReadyQty<(line.orderQty??0)-line.invoicedQty));$('invoice-confirm').textContent=attempt?'Retry Confirmation':'Confirm';reviewTotal();$('invoice-review').showModal();
   }
-  document.addEventListener('change',event=>{const input=event.target;if(!input.dataset.deskTask)return;const order=activeOrder(),line=order?.lines.find(row=>row.taskId===input.dataset.deskTask);if(!line||!data.deskAvailable||deskBusy)return;if(input.value==='SPLIT'){input.value=String(taskDesk(line.taskId));openDeskSplit(line.taskId);return;}const desk=Number(input.value);if(![0,1,2,3].includes(desk)||desk===taskDesk(line.taskId))return;saveDeskChange({action:'DESK_ASSIGN',customerId:selectedCustomer,taskId:line.taskId,desk,revision:deskState().revision});});
+  document.addEventListener('change',event=>{
+    const input=event.target,taskId=input.dataset.deskTask;
+    if(!taskId||!data?.deskAvailable||(!deskAssignmentQueue&&(deskBusy||deskPending())))return;
+    const line=activeOrder()?.lines.find(row=>row.taskId===taskId);
+    if(!line)return;
+    if(input.value==='SPLIT'){
+      input.value=String(displayedDesk(taskId));
+      if(!deskAssignmentQueue)openDeskSplit(taskId);
+      return;
+    }
+    const desk=Number(input.value);
+    if(![0,1,2,3].includes(desk)||desk===displayedDesk(taskId))return;
+    if(deskAssignmentQueue?.bulk){input.value=String(displayedDesk(taskId));return;}
+    deskBulkSelection.delete(taskId);
+    input.classList.toggle('unassigned',desk===0);
+    enqueueDeskAssignments([{taskId,desk,name:line.name||taskId}],false);
+  });
+  function enqueueDeskAssignments(changes,bulk){
+    const first=!deskAssignmentQueue;
+    if(first)deskAssignmentQueue={changes:new Map(),current:null,inFlight:null,running:false,error:'',refreshNeeded:false,saved:false,affectedDesks:new Set(),bulk:bulk?{total:changes.length,saved:0,skipped:0}:null};
+    for(const change of changes)deskAssignmentQueue.changes.set(change.taskId,change);
+    if(first){
+      deskBusy=true;
+      render();
+      if(!bulk)document.querySelector('[data-desk-task="'+CSS.escape(changes[0].taskId)+'"]')?.focus({preventScroll:true});
+    }
+    updateDeskAssignmentStatus();
+    void saveQueuedDeskAssignments();
+  }
   document.addEventListener('input',event=>{if(event.target.hasAttribute('data-invoice-qty'))reviewTotal();});
   function confirmedInvoiceAttempt(attempt,model,customerId){
     if(!attempt||!model)return null;const hold=model.deskLocks.find(row=>row.customerId===customerId&&row.desk===attempt.input.desk.number&&row.status==='ISSUED'&&row.requestId===attempt.requestId),invoice=hold&&model.invoices.find(row=>row.id===hold.invoiceId);
@@ -334,7 +357,6 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   };
   function showInvoice(id){const invoice=data.invoices.find(row=>row.id===id);if(!invoice)return;const customer=data.customers.find(row=>row.id===invoice.customerId),body='<div class="invoice-heading"><b>'+(company==='NCT'?'North Cape Trading Sdn. Bhd.':'GHR')+'</b><h2>Sales Invoice</h2></div><p><b>'+esc(invoice.number)+'</b><br>'+esc(customer?.name||invoice.customerId)+'<br>'+day(invoice.date)+' · '+esc(invoice.currency)+'</p>'+table([['Description'],['Qty',true],['Price/Ctn',true],['Amount',true]],invoice.lines.map(line=>'<tr><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="num">'+number(line.quantity)+'</td><td class="num">'+number(line.sellingPriceCtn,2)+'</td><td class="num">'+number(Math.round(line.quantity*line.sellingPriceCtn*100)/100,2)+'</td></tr>'))+'<p class="invoice-total">'+esc(invoice.currency)+' '+number(invoice.amountCents/100,2)+'</p>';info('Sales Invoice',body);$('print-saved-invoice').hidden=false;$('print-saved-invoice').onclick=()=>{$('print-invoice').innerHTML=body;$('print-invoice').hidden=false;document.body.classList.add('printing-invoice');window.print();};}
   window.addEventListener('afterprint',()=>{document.body.classList.remove('printing-invoice');$('print-invoice').hidden=true;});
-  const entryIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>';
   function customerOrders(id){return data.orders.filter(order=>order.customerId===id&&order.lines.some(line=>line.invoicedQty<(line.orderQty??0)));}
   function activeOrder(){
@@ -346,7 +368,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   }
   function invoiceCurrency(order){const currencies=[...new Set(selectedReview(order).map(line=>line.currency))];return currencies.length===1?currencies[0]:'';}
   function canSelect(line,order){const selectedCurrency=invoiceCurrency(order);return line.invoiceReadyQty>0&&(!selectedCurrency||line.currency===selectedCurrency);}
-  function chooseCustomer(id){if(id!==selectedCustomer&&['Saved','Warehouse task recalled.','Desk authorized to Warehouse.'].includes($('notice').textContent))$('notice').textContent='';activeDesk=0;selectedCustomer=id;$('customer-filter').value=id;selectedOrder='';selectedLines.clear();}
+  function chooseCustomer(id){if(id!==selectedCustomer&&['Saved','Warehouse task recalled.','Desk authorized to Warehouse.'].includes($('notice').textContent))$('notice').textContent='';activeDesk=0;selectedCustomer=id;$('customer-filter').value=id;selectedOrder='';selectedLines.clear();deskBulkSelection.clear();deskBulkResult='';}
   function deskState(){return data?.desks?.find(row=>row.customerId===selectedCustomer)||{company,customerId:selectedCustomer,revision:'',assignments:[],shipments:[]};}
   function deskBatch(desk=activeDesk,customerId=selectedCustomer){return data.desks?.find(row=>row.customerId===customerId)?.batches?.find(row=>row.desk===desk)?.id||'';}
   function initialDeskBatch(desk,customerId=selectedCustomer){return data.desks?.find(row=>row.customerId===customerId)?.batches?.find(row=>row.desk===desk)?.initialId||'';}
@@ -363,6 +385,152 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   }
   function taskDesk(taskId){return deskState().assignments.find(row=>row.taskId===taskId)?.desk||0;}
   function deskPending(){return deskAttempts.get(company+'|'+selectedCustomer);}
+  function displayedDesk(taskId){return deskAssignmentQueue?.changes.get(taskId)?.desk??taskDesk(taskId);}
+  function pendingDeskRows(order){
+    if(view!=='orders'||activeDesk||!order||!data.deskAvailable||data.deskMetadataVersion<2||data.delivery?.deskDeliveryVersion!==2)return [];
+    const assignments=new Map(deskState().assignments.map(row=>[row.taskId,row]));
+    const locked=new Set((data.deskLocks||[]).filter(hold=>hold.customerId===selectedCustomer&&(hold.status!=='ISSUED'||hold.archiveRequired===true)).flatMap(hold=>hold.taskIds||[]));
+    return order.lines.filter(line=>{
+      const current=assignments.get(line.taskId);
+      return !current?.desk&&!current?.parts&&!line.deskPortions?.length&&!line.customerShortfall?.splitRequired&&line.loadedQty===0&&!locked.has(line.taskId);
+    });
+  }
+  function updateDeskBulkSelection(){
+    const toggle=$('desk-bulk-all');
+    if(!toggle)return;
+    const rows=[...document.querySelectorAll('[data-desk-bulk-row]:enabled')];
+    for(const row of rows)row.checked=deskBulkSelection.has(row.dataset.deskBulkRow);
+    const count=rows.filter(row=>row.checked).length;
+    toggle.checked=rows.length>0&&count===rows.length;
+    toggle.indeterminate=count>0&&count<rows.length;
+    $('desk-bulk-selected').textContent=number(count)+' selected';
+    $('desk-bulk-selected').hidden=count===0;
+    $('desk-bulk-assign').hidden=count===0;
+    updateDeskAssignmentStatus();
+  }
+  function openDeskBulkAssignment(){
+    if(view!=='orders'||activeDesk||deskAssignmentQueue||deskBusy||deskPending()||invoiceBusy)return;
+    const available=[1,2,3].filter(desk=>!deskLock(desk));
+    const order=activeOrder();
+    const selected=pendingDeskRows(order).filter(line=>deskBulkSelection.has(line.taskId));
+    if(!available.length||!selected.length)return;
+    const context={company,customerId:selectedCustomer,revision:deskState().revision};
+    info('Assign to Desk','<form id="desk-bulk-form" class="desk-bulk-form"><p>'+esc(order.customerName)+' · '+number(selected.length)+' selected</p><label for="desk-bulk-target">Desk</label><select id="desk-bulk-target" required><option value="" selected disabled>Select a Desk</option>'+available.map(desk=>'<option value="'+desk+'">Desk '+desk+'</option>').join('')+'</select><p id="desk-bulk-status" role="status"></p><div class="desk-bulk-footer"><button type="button" data-close="information">Cancel</button><button type="submit" class="primary" disabled>Confirm</button></div></form>');
+    const form=$('desk-bulk-form'),target=$('desk-bulk-target'),confirm=form.querySelector('[type="submit"]');
+    target.onchange=()=>{
+      confirm.disabled=!target.value;
+      confirm.textContent=target.value?'Assign '+number(selected.length)+(selected.length===1?' item':' items')+' to Desk '+target.value:'Confirm';
+    };
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const desk=Number(target.value);
+      if(!available.includes(desk))return;
+      const eligible=new Set(pendingDeskRows(activeOrder()).map(line=>line.taskId));
+      if(activeDesk||company!==context.company||selectedCustomer!==context.customerId||deskState().revision!==context.revision||deskAssignmentQueue||deskBusy||deskPending()||invoiceBusy||deskLock(desk)||selected.some(line=>!eligible.has(line.taskId))){
+        $('desk-bulk-status').textContent='Desk assignments changed. Close and check the selected items again.';
+        confirm.disabled=true;
+        return;
+      }
+      $('information').close();
+      deskBulkSelection.clear();
+      deskBulkResult='';
+      enqueueDeskAssignments(selected.map(line=>({taskId:line.taskId,desk,name:line.name||line.taskId,pendingOnly:true})),true);
+    };
+  }
+  function updateDeskAssignmentStatus(){
+    const status=$('desk-assignment-status');
+    if(!status)return;
+    const queue=deskAssignmentQueue, error=queue?.error;
+    const bulk=queue?.bulk;
+    const progress=bulk?number(bulk.saved)+' of '+number(bulk.total)+' saved · ':'';
+    status.textContent=error
+      ? progress+'Desk assignment for '+(queue.current?.name||'this customer')+' needs attention. '+error
+      : queue?.changes.size ? progress+'Saving Desk assignments… '+queue.changes.size+' pending'
+      : queue?.saved ? 'Saved · Refreshing Desk' : queue ? 'Refreshing Desk tasks…' : deskBulkResult;
+    $('desk-assignment-controls').hidden=!queue&&!deskBulkResult;
+    $('desk-assignment-retry').hidden=!error;
+    $('desk-assignment-skip').hidden=!error||!queue?.current||Boolean(deskPending());
+  }
+  async function saveQueuedDeskAssignments(retry=false,skip=false){
+    const queue=deskAssignmentQueue;
+    if(!queue||queue.running||queue.error&&!retry)return;
+    queue.running=true;
+    if(retry){
+      queue.error='';
+      updateDeskAssignmentStatus();
+      if(!deskPending()){
+        if(skip&&queue.current&&queue.changes.get(queue.current.taskId)===queue.current){
+          queue.changes.delete(queue.current.taskId);
+          if(queue.current.pendingOnly)queue.bulk.skipped++;
+        }
+        queue.current=null;
+        queue.inFlight=null;
+        if(!await load([1,2],true,false,true)){
+          queue.error='Could not refresh the current tasks. Retry when connected.';
+          queue.running=false;
+          updateDeskAssignmentStatus();
+          return;
+        }
+        render();
+      }
+    }
+    while(queue.changes.size&&!queue.error){
+      const original=deskPending()?.input;
+      if(!original){
+        const limit=readCache?.results[2]?.value?.deskAssignmentBatchLimit;
+        const pendingIds=queue.bulk?new Set(pendingDeskRows(activeOrder()).map(line=>line.taskId)):null;
+        queue.inFlight=[];
+        for(const change of queue.changes.values()){
+          const sourceDesk=taskDesk(change.taskId);
+          if(sourceDesk===change.desk||change.pendingOnly&&!pendingIds.has(change.taskId)){
+            queue.changes.delete(change.taskId);
+            if(change.pendingOnly)queue.bulk.skipped++;
+          }
+          else queue.inFlight.push({change,sourceDesk});
+          if(queue.inFlight.length>=(Number.isSafeInteger(limit)&&limit>1?Math.min(limit,24):1))break;
+        }
+        if(!queue.inFlight.length)break;
+      }
+      const pending=queue.inFlight;
+      queue.current=pending[0].change;
+      queue.failedTaskId='';
+      const membership={customerId:selectedCustomer,revision:deskState().revision};
+      const input=original||(pending.length>1
+        ? {action:'DESK_ASSIGN_BATCH',...membership,changes:pending.map(({change:{taskId,desk}})=>({taskId,desk}))}
+        : {action:'DESK_ASSIGN',...membership,taskId:queue.current.taskId,desk:queue.current.desk});
+      queue.refreshNeeded=true;
+      if(!await saveDeskChange(input,'desk-assignment-status',true)){
+        if(input.action==='DESK_ASSIGN_BATCH'&&!deskPending())
+          queue.current=pending.find(({change})=>change.taskId===queue.failedTaskId)?.change??null;
+        queue.error=$('desk-assignment-status')?.textContent||'Save could not be confirmed.';
+        break;
+      }
+      queue.saved=true;
+      for(const {change,sourceDesk} of pending){
+        if(change.pendingOnly)queue.bulk.saved++;
+        queue.affectedDesks.add(sourceDesk);
+        queue.affectedDesks.add(change.desk);
+        if(queue.changes.get(change.taskId)===change)queue.changes.delete(change.taskId);
+      }
+      queue.current=null;
+      queue.inFlight=null;
+      updateDeskAssignmentStatus();
+    }
+    for(const desk of queue.affectedDesks)window.DeskDelivery?.invalidate(company,selectedCustomer,desk);
+    queue.affectedDesks.clear();
+    if(!queue.error&&queue.refreshNeeded){
+      queue.refreshNeeded=false;
+      if(!await load([1,2],true,false,true))queue.error='Desk saves confirmed. Retry to refresh before opening a Warehouse task.';
+    }
+    queue.running=false;
+    if(queue.error){if(queue.bulk)render();else updateDeskAssignmentStatus();return;}
+    if(queue.changes.size){void saveQueuedDeskAssignments();return;}
+    deskAssignmentQueue=null;
+    deskBusy=false;
+    if(queue.bulk)deskBulkResult=number(queue.bulk.saved)+' saved'+(queue.bulk.skipped?' · '+number(queue.bulk.skipped)+' skipped':'')+'.';
+    if(queue.saved)$('notice').textContent='Desk assignments saved.';
+    render();
+  }
   let deskSplitDialog;
   function openDeskSplit(taskId){
     const line=data.orders.flatMap(order=>order.lines).find(line=>line.taskId===taskId);if(!line||deskBusy||deskPending())return;
@@ -424,8 +592,9 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     };preview();deskSplitDialog.showModal();
   }
   function openPurchaseSplit(line){
-    const {received,demand,revision,stage,splitQuantity=received}=line.customerShortfall;
+    const {received,demand,revision,stage,splitQuantity=received,purchaseSourcingReason}=line.customerShortfall;
     const sourcing=stage==='SOURCING';
+    const reason=sourcing&&purchaseSourcingReason?'<p><strong>Purchase reason</strong><br>'+esc(purchaseSourcingReason)+'</p>':'';
     const remaining=demand-splitQuantity;
     const details=sourcing?'Purchase stopped sourcing. '+number(splitQuantity)+' CTN have confirmed coverage, including '+number(received)+' CTN physically received. The remaining '+number(remaining)+' CTN will stay unassigned. Shipment still requires physical stock.':
       'Purchase stopped waiting for the supplier. '+number(received)+' CTN can be arranged for this shipment. The remaining '+number(remaining)+' CTN will be unassigned in All Desks.<br><small>Purchase 通知不再等货。已收到 '+number(received)+' 箱，可安排本批出货。余下 '+number(remaining)+' 箱本批无法出货，拆单后进入 All Desk 的未分配列表。</small>';
@@ -434,7 +603,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     if(!desk||deskLock(desk)){$('notice').textContent='No Desk is available for this split 当前没有可拆分的 Desk。';return;}
     if(!deskSplitDialog){deskSplitDialog=document.createElement('dialog');deskSplitDialog.className='desk-split-dialog';document.body.append(deskSplitDialog);}
     deskSplitDialog.setAttribute('aria-labelledby','desk-split-title');
-    deskSplitDialog.innerHTML='<form><header class="dialog-header"><h2 id="desk-split-title">Split shipment 分批出货</h2></header><div class="split-body"><b>'+esc(line.name)+'</b><p>'+details+'</p><div class="split-pending"><span>Desk '+desk+' 本批</span><strong>'+number(splitQuantity)+' CTN</strong></div><div class="split-pending"><span>Unassigned 未分配</span><strong>'+number(remaining)+' CTN</strong></div><p id="split-status" role="status"></p></div><footer><button type="button" data-close>Cancel 取消</button><button type="submit" class="primary">Confirm split 确认拆单</button></footer></form>';
+    deskSplitDialog.innerHTML='<form><header class="dialog-header"><h2 id="desk-split-title">Split shipment 分批出货</h2></header><div class="split-body"><b>'+esc(line.name)+'</b>'+reason+'<p>'+details+'</p><div class="split-pending"><span>Desk '+desk+' 本批</span><strong>'+number(splitQuantity)+' CTN</strong></div><div class="split-pending"><span>Unassigned 未分配</span><strong>'+number(remaining)+' CTN</strong></div><p id="split-status" role="status"></p></div><footer><button type="button" data-close>Cancel 取消</button><button type="submit" class="primary">Confirm split 确认拆单</button></footer></form>';
     const form=deskSplitDialog.querySelector('form'),button=form.querySelector('[type=submit]');
     const canClose=()=>!deskBusy&&!deskPending();
     form.querySelector('[data-close]').onclick=()=>{if(canClose())deskSplitDialog.close();};
@@ -451,9 +620,11 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     };
     deskSplitDialog.showModal();
   }
-  async function saveDeskChange(input,statusId='notice'){
-    if(deskBusy)return false;const saveCompany=company,customerId=input.customerId,key=company+'|'+customerId;let attempt=deskAttempts.get(key);
-    if(!attempt){attempt={requestId:crypto.randomUUID(),input};deskAttempts.set(key,attempt);}deskBusy=true;render();const status=$(statusId);if(status)status.textContent='Saving Desk details…';
+  async function saveDeskChange(input,statusId='notice',backgroundAssignment=false){
+    if(deskBusy&&!backgroundAssignment)return false;const saveCompany=company,customerId=input.customerId,key=company+'|'+customerId;let attempt=deskAttempts.get(key);
+    if(!attempt){attempt={requestId:crypto.randomUUID(),input};deskAttempts.set(key,attempt);}deskBusy=true;
+    if(!backgroundAssignment)render();
+    const status=$(statusId);if(status&&!backgroundAssignment)status.textContent='Saving Desk details…';
     try{
       const result=await send('SUPPORT_BOOKING_SAVE_REQUEST',attempt.input,attempt.requestId),archive=attempt.input.action==='DESK_ARCHIVE';
       if(result.noChange===true&&!archive&&attempt.input.action==='DESK_SHIPMENT'
@@ -476,13 +647,15 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
           if(readCache?.company===company&&readCache.results[2].status==='fulfilled')readCache.results[2].value.desks=data.desks;
         }
         detailsDrafts.delete(saveCompany+'|'+customerId+'|'+attempt.input.desk);
-        window.DeskDelivery?.invalidate(saveCompany,customerId,attempt.input.desk);
-        if(selectedCustomer===customerId)$('notice').textContent='Saved';
-        if(attempt.input.action==='DESK_ORDER'||attempt.input.action==='DESK_ASSIGN')queueMicrotask(()=>load([1,2]));
+        if(!backgroundAssignment){
+          window.DeskDelivery?.invalidate(saveCompany,customerId,attempt.input.desk);
+          if(selectedCustomer===customerId)$('notice').textContent='Saved';
+        }
       }
       return true;
     }
     catch(error){
+      if(backgroundAssignment&&deskAssignmentQueue)deskAssignmentQueue.failedTaskId=error.failedTaskId;
       const rejected=/Desk details changed|Select an active customer task|Enter valid shipment|Enter valid Desk|New shipment dates|Select Last Gate In|Desk deposit currency|Select a customer|Desk is locked|valid SO|whole customer demand|split form|existing delivery remainder|Issued Desk batch changed|authorized to Warehouse|locked by its Sales Invoice|Confirmed, loaded or invoiced|authorization is still processing|Complete receiving for every line/.test(error.message)||error.retryable===false;
       if(rejected)deskAttempts.delete(key);
       else if(company===saveCompany){
@@ -494,17 +667,26 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
           try{receipt=await send('SUPPORT_DESK_STATUS_REQUEST',{saveRequestId:attempt.requestId,customerId,revision:attempt.input.revision,action:attempt.input.action});}catch(_){}
           if(company!==saveCompany)break;
           if(receipt?.ok===true&&receipt.company===saveCompany&&receipt.requestId===attempt.requestId&&receipt.customerId===customerId){
-            deskAttempts.delete(key);
+            if(!backgroundAssignment){
+              deskAttempts.delete(key);
+              window.DeskDelivery?.invalidate(saveCompany,customerId,attempt.input.desk);
+            }
             detailsDrafts.delete(saveCompany+'|'+customerId+'|'+attempt.input.desk);
-            window.DeskDelivery?.invalidate(saveCompany,customerId,attempt.input.desk);
-            await load(attempt.input.action==='DESK_ARCHIVE'?[0,1,2,3]:[1,2],true);
-            if(company===saveCompany&&selectedCustomer===customerId)$('notice').textContent='Saved';
+            const refreshed=await load(attempt.input.action==='DESK_ARCHIVE'?[0,1,2,3]:[1,2],true,false,backgroundAssignment);
+            if(backgroundAssignment){
+              if(!refreshed||deskState().revision===attempt.input.revision){
+                if($(statusId))$(statusId).textContent='Original save confirmed. Refresh is needed before saving another row.';
+                return false;
+              }
+              deskAttempts.delete(key);
+            }
+            if(!backgroundAssignment&&company===saveCompany&&selectedCustomer===customerId)$('notice').textContent='Saved';
             return true;
           }
         }
       }
-      if(status&&$(statusId)===status)status.textContent=error.message;return false;}
-    finally{deskBusy=false;render();if(referenceEdit?.waiting){referenceEdit.waiting=false;queueMicrotask(()=>saveReferenceDraft());}}
+      if($(statusId)&&(backgroundAssignment||$(statusId)===status))$(statusId).textContent=error.message;return false;}
+    finally{if(!backgroundAssignment){deskBusy=false;render();if(referenceEdit?.waiting){referenceEdit.waiting=false;queueMicrotask(()=>saveReferenceDraft());}}}
   }
   function openDeskBooking(){
     const order=activeOrder();if(!order||activeDesk===0||!data.deskAvailable||deskLock())return;
@@ -572,7 +754,23 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       &&deskInvoiceDraft()===(deskReferences(activeOrder()).invoiceNoDraft||''));
   }
   $('desk-invoice-input').addEventListener('input',updateDeskInvoiceSave);
-  $('desk-invoice-form').onsubmit=event=>{event.preventDefault();if(deskBusy||!detailsContext)return;const order=activeOrder();if(!deskReceiptsComplete(order)){$('desk-invoice-status').textContent='Complete receiving for every line on this Desk before editing the Invoice No.';return;}const values=detailsValues(order);const draft=deskInvoiceDraft();if(!deskPending()&&draft===values.invoiceNoDraft)return;values.invoiceNoDraft=draft;detailsDrafts.set(detailsContext.key,values);const input=deskPending()?.input||inputFromDetails(values,order);$('desk-invoice-number').close();saveDeskChange(input);};
+  $('desk-invoice-form').onsubmit=async event=>{
+    event.preventDefault();
+    if(deskBusy||!detailsContext)return;
+    const order=activeOrder();
+    if(!deskReceiptsComplete(order)){$('desk-invoice-status').textContent='Complete receiving for every line on this Desk before editing the Invoice No.';return;}
+    const values=detailsValues(order),draft=deskInvoiceDraft();
+    if(!deskPending()&&draft===values.invoiceNoDraft)return;
+    values.invoiceNoDraft=draft;
+    const {key}=detailsContext,saveCompany=company;
+    detailsDrafts.set(key,values);
+    const input=deskPending()?.input||inputFromDetails(values,order);
+    $('desk-invoice-number').close();
+    if(await saveDeskChange(input)){
+      if(detailsDrafts.get(key)===values)detailsDrafts.delete(key);
+      if(company===saveCompany&&!document.querySelector('dialog[open]'))void load([1,2],true);
+    }
+  };
   $('desk-invoice-review').onclick=()=>{const order=activeOrder();if(!order||deskPending()||deskBusy)return;if(!deskReceiptsComplete(order)){$('desk-invoice-status').textContent='Complete receiving for every line on this Desk before editing the Invoice No.';return;}const number=$('desk-invoice-input').value.trim();$('desk-invoice-number').close();openInvoiceReview(order.id);if($('invoice-review').open)$('invoice-number').value=number===company+'-INV-'?'':number;};
   window.addEventListener('beforeunload',event=>{if(detailsDrafts.size){event.preventDefault();event.returnValue='';}});
 
@@ -640,7 +838,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   $('desk-reference-form').onsubmit=event=>{event.preventDefault();saveReferenceDraft(true,true);};
   $('desk-references').addEventListener('close',()=>{clearTimeout(referenceTimer);if(referenceDirty()&&!referenceEdit.failed)saveReferenceDraft();});
   window.addEventListener('change',event=>{if(event.target===$('company')&&referenceDirty()){event.stopImmediatePropagation();event.target.value=company;$('notice').textContent='Confirm the pending reference save before changing company.';}},true);
-  window.addEventListener('beforeunload',event=>{if(referenceDirty()||deskAttempts.size){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(referenceDirty()||deskAttempts.size||deskAssignmentQueue){event.preventDefault();event.returnValue='';}});
   function headerDocuments(order){return '<section class="shipment-documents" aria-label="Documents"><div class="shipment-doc-grid">'+documentGuides.filter(([code])=>code!=='DN').map(([code,label])=>{const count=deskDocuments(code,currentDeskInvoice()?.id).length;return '<div><button type="button" class="'+(count?'available':'')+'" data-desk-doc="'+code+'" '+(!data.documentVersion||data.deskMetadataVersion<2||!order.lines.length?'disabled':'')+' aria-label="'+label+'">'+documentLabel(code)+'</button><span>'+label+'</span></div>';}).join('')+'</div></section>';}
   function dialogCustomer(id,name,detail){
     const context=$(id), customer=document.createElement('strong'), subtitle=document.createElement('small');
@@ -708,10 +906,10 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       };
     });
   }
-  function headerTotals(planned,loaded,currency,invoice){
+  function headerTotals(requested,planned,loaded,currency,invoice){
     const cells=(totals)=>[[totals.qty,0,'CTN'],[totals.cbm,4,'m³'],[totals.amount,2,currency]].map(([value,places,unit])=>'<td>'+(value===null?'<span class="shipment-metric-incomplete">Incomplete</span>':'<strong>'+number(value,places)+'</strong>'+(unit?' <small>'+esc(unit)+'</small>':''))+'</td>').join('');
     const row=(label,totals)=>'<tr><th scope="row">'+label+'</th>'+cells(totals)+'</tr>';
-    return '<section class="shipment-totals"><div class="shipment-metrics"><table aria-label="Shipment totals"><thead><tr><td></td><th scope="col">Qty</th><th scope="col">CBM</th><th scope="col">Amount</th></tr></thead><tbody>'+(invoice?row('Invoiced',{...loaded,amount:invoice.amountCents/100}):row('Planned',planned)+row('Loaded',loaded))+'</tbody></table></div></section>';
+    return '<section class="shipment-totals"><div class="shipment-metrics"><table aria-label="Shipment totals"><thead><tr><td></td><th scope="col">Qty</th><th scope="col">CBM</th><th scope="col">Amount</th></tr></thead><tbody>'+(invoice?row('Invoiced',{...loaded,amount:invoice.amountCents/100}):row('Requested',requested)+row('Planned',planned)+row('Loaded',loaded))+'</tbody></table></div></section>';
   }
   // Display projections only: allocation plans and confirmed loading keep separate quantities.
   function quantityTotals(lines,key){
@@ -723,27 +921,45 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       cbm:quantitiesKnown&&lines.every(line=>line[key]===0||valid(line.cbm)&&line.cbm>0)?lines.reduce((sum,line)=>sum+(line[key]===0?0:line[key]*line.cbm),0):null,
       amount:quantitiesKnown&&currencyKnown&&lines.every(line=>line[key]===0||valid(line.priceCtn))?lines.reduce((sum,line)=>sum+(line[key]===0?0:Math.round(line[key]*line.priceCtn*100)),0)/100:null};
   }
-  function quantityPair(planned,loaded,places,unit='',invoiced=false,missingCbm=false,cbmTaskId=''){
-    const value=item=>item===null?'Incomplete':number(item,places);
-    const basis=(item,missing)=>missing&&cbmTaskId?'<button type="button" class="cbm-issue-pill" data-cbm="'+esc(cbmTaskId)+'" aria-label="Missing CBM" title="CBM unavailable">'+number(0,3)+'</button>':value(item);
-    const part=(label,item,missing=false)=>'<span class="quantity-basis"><small>'+label+'</small><b>'+basis(item,missing)+(unit?' <small>'+unit+'</small>':'')+'</b></span>';
-    return '<span class="quantity-comparison">'+(invoiced?'':part('Planned',planned,missingCbm))+part(invoiced?'Invoiced':'Loaded',loaded,missingCbm&&invoiced)+'</span>';
+  function forecastQuantity(line,forecast){
+    if(!line||!forecast||![forecast.allocated,forecast.incoming].every(value=>Number.isSafeInteger(value)&&value>=0))return null;
+    if(!line.deskPortions.length){
+      return taskDesk(line.taskId)>0?Math.max(0,Math.min(line.orderQty,forecast.allocated+forecast.incoming)-line.invoicedQty):0;
+    }
+    let remaining=forecast.incoming,total=0;
+    for(const part of line.deskPortions){
+      const incoming=Math.min(remaining,Math.max(0,(part.planned??part.allocated)-part.allocated));
+      remaining-=incoming;
+      if(part.desk>0&&(!activeDesk||part.desk===activeDesk))total+=Math.max(0,part.allocated+incoming-(part.invoiced||0));
+    }
+    return total;
   }
-  function deskHeader(order,lines){
-    const hold=deskLock(),invoice=currentDeskInvoice(),shipment=hold?.snapshot?.shipment||(activeDesk?deskState().shipments.find(row=>row.desk===activeDesk):null),references=deskReferences(order),currencies=[...new Set(lines.map(line=>line.currency).filter(Boolean))],currency=currencies.length===1?currencies[0]:order.currency,planned=quantityTotals(lines,'allocQty'),loaded=quantityTotals(lines,'loadedQty');
+  function shipmentForecastTotals(order,lines){
+    const sources=new Map(order.orders.flatMap(row=>row.lines).map(line=>[line.taskId,line]));
+    const forecasts=new Map((data.delivery?.tasks||[]).map(task=>[task.taskId,task.forecast]));
+    const projected=lines.map(line=>({...line,forecastQty:forecastQuantity(sources.get(line.taskId),forecasts.get(line.taskId))}));
+    return quantityTotals(projected,'forecastQty');
+  }
+  function loadedMetric(value,places,cbmTaskId=''){
+    if(cbmTaskId)return '<button type="button" class="cbm-issue-pill" data-cbm="'+esc(cbmTaskId)+'" aria-label="Missing CBM" title="CBM unavailable">Missing CBM</button>';
+    return value===null?'Incomplete':number(value,places);
+  }
+  function deskHeader(order,lines,sortState,bulkSelectionAvailable){
+    const hold=deskLock(),invoice=currentDeskInvoice(),shipment=hold?.snapshot?.shipment||(activeDesk?deskState().shipments.find(row=>row.desk===activeDesk):null),references=deskReferences(order),currencies=[...new Set(lines.map(line=>line.currency).filter(Boolean))],currency=currencies.length===1?currencies[0]:order.currency,planned=invoice?null:shipmentForecastTotals(order,lines),loaded=quantityTotals(lines,'loadedQty');
     const pendingDesk=deskPending(),attempt=invoiceAttempts.has(company+'|'+order.id),canReview=activeDesk>0&&data.deskMetadataVersion>=2&&!deskBusy&&!pendingDesk&&(!hold||invoice||attempt),canEdit=activeDesk>0&&data.deskMetadataVersion>=2&&data.delivery?.deskDeliveryVersion===2&&!hold&&!deskBusy;
     // Header deposit is a manual Desk declaration, separate from posted payment documents.
     const read=(label,value,style='')=>'<div class="shipment-kv '+style+'"><span>'+label+'</span><strong>'+esc(value||'—')+'</strong></div>';
     const section=(title,key)=>'<div class="shipment-section-title"><h3>'+title+'</h3><button type="button" class="shipment-section-pencil" data-edit-details="'+key+'" aria-label="Edit '+title+'" '+(canEdit?'':'disabled')+'><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M8 16h4L21 7a2.8 2.8 0 0 0-4-4l-9 9zM15 5l4 4"/></svg></button></div>';
     const depositAmount=references.depositAmountCents===null||references.depositAmountCents===undefined?'—':references.depositCurrency+' '+number(references.depositAmountCents/100,2),invoiceLabel=invoice?.number||hold?.number||references.invoiceNoDraft||company+'-INV-';
-    const copyAction=activeDesk&&!hold&&!pendingDesk&&!attempt&&lines.length?'<div class="autocount-toolbar"><button type="button" class="autocount-launch" disabled>Create CIPL</button><button type="button" class="autocount-launch" data-autocount>Copy to AutoCount</button></div>':'';
+    const copyAction=activeDesk&&!hold&&!pendingDesk&&!deskAssignmentQueue&&!attempt&&lines.length?'<div class="autocount-toolbar"><button type="button" class="autocount-launch" disabled>Create CIPL</button><button type="button" class="autocount-launch" data-autocount>Copy to AutoCount</button></div>':'';
+    const bulkAction=bulkSelectionAvailable?'<div class="desk-bulk-toolbar"><span id="desk-bulk-selected" role="status" hidden></span><button id="desk-bulk-assign" type="button" class="primary" hidden>Assign to Desk</button></div>':'';
     return '<article class="desk-header shipment-header shipment-compact">'+
       '<div class="desk-heading"><div class="shipment-customer-desk"><h2>'+esc(order.customerName)+'</h2><span class="desk-currency" aria-label="Invoice currency">'+esc(currencies.length===1?currency:currencies.length>1?'Mixed currencies':currency||'—')+'</span><div class="desk-switcher"><button type="button" data-desk-step="-1" aria-label="Previous Desk" '+(activeDesk===0?'disabled':'')+'>‹</button><b>'+(activeDesk?'Desk '+activeDesk:'All')+'</b><button type="button" data-desk-step="1" aria-label="Next Desk" '+(activeDesk===3?'disabled':'')+'>›</button></div></div><div class="shipment-delivery-actions"></div></div>'+
 
       '<div class="shipment-columns '+(activeDesk?'':'shipment-overview')+'"><section class="shipment-details"><h3>Customer Details</h3>'+read('Country',countryLabel(order.country))+read('Port Name',order.port)+(activeDesk?'<div class="shipment-invoice"><span>Sales Invoice No.</span><button type="button" class="invoice-number-link '+(!invoice&&!hold?.number&&!references.invoiceNoDraft?'invoice-prefix':'invoice-assigned')+'" '+(invoice?'data-invoice="'+esc(invoice.id)+'"':'data-edit-invoice-number')+' '+(invoice||canEdit&&deskReceiptsComplete(order)?'':'disabled')+(!invoice&&activeDesk&&!deskReceiptsComplete(order)?' aria-describedby="desk-invoice-wait"':'')+'>'+esc(invoiceLabel)+'</button>'+(!invoice&&activeDesk&&!deskReceiptsComplete(order)?'<small id="desk-invoice-wait">Awaiting complete receipt 待收齐</small>':'')+'</div>':'')+'</section>'+
       (activeDesk?'<section class="shipment-order">'+section('Order Details','order')+read('PO',activeDesk?references.poNo:'Per Desk')+read('SO',activeDesk?references.soNo:'Per Desk')+read('Deposit Amount',activeDesk?depositAmount:'Per Desk')+read('Deposit Date',activeDesk?day(references.depositDate):'Per Desk')+read('ETD',activeDesk?day(shipment?.date):'Per Desk')+'</section>'+
-      '<section class="shipment-shipping">'+section('Shipment Details','shipment')+read('Logistic',activeDesk?transportLabel(shipment?.transport):'Per Desk')+read('Booked By',activeDesk?shipment?.bookedBy:'Per Desk')+read('Last Gate In',activeDesk&&shipment?.lastGateIn?day(shipment.lastGateIn)+' · '+shipment.lastGateIn.slice(11,16):activeDesk?'—':'Per Desk')+read('Departure Date',activeDesk?day(shipment?.departureDate):'Per Desk')+read('ETA',activeDesk?day(shipment?.arrival):'Per Desk')+'</section>':'')+headerTotals(planned,loaded,currency,invoice)+'</div>'+(activeDesk?headerDocuments(order):'')+(hold?.status==='ISSUED'&&hold.archiveRequired===true?'<div class="shipment-save-retry"><button type="button" class="primary" data-archive-desk>Archive &amp; Free Desk</button></div>':'')+
-      '<div class="shipment-authorization-status" role="status"></div>'+(pendingDesk?'<div class="shipment-save-retry"><button type="button" class="link" data-retry-desk '+(deskBusy?'disabled':'')+'>Retry Desk Save</button></div>':'')+'</article><div class="shipment-task-count"><span>'+lines.length+(lines.length===1?' task':' tasks')+'</span>'+(hold?'<span>Desk locked · Documents and payments remain available</span>':'')+(!hold&&lines.length>1?'<button type="button" class="link" data-product-sort>'+(productOrder?.key===productOrderKey()?'Restore Desk Order':'Sort by Product Order')+'</button>':'')+copyAction+'</div>';
+      '<section class="shipment-shipping">'+section('Shipment Details','shipment')+read('Logistic',activeDesk?transportLabel(shipment?.transport):'Per Desk')+read('Booked By',activeDesk?shipment?.bookedBy:'Per Desk')+read('Last Gate In',activeDesk&&shipment?.lastGateIn?day(shipment.lastGateIn)+' · '+shipment.lastGateIn.slice(11,16):activeDesk?'—':'Per Desk')+read('Departure Date',activeDesk?day(shipment?.departureDate):'Per Desk')+read('ETA',activeDesk?day(shipment?.arrival):'Per Desk')+'</section>':'')+headerTotals(invoice?null:quantityTotals(lines,'orderQty'),planned,loaded,currency,invoice)+'</div>'+(activeDesk?headerDocuments(order):'')+(hold?.status==='ISSUED'&&hold.archiveRequired===true?'<div class="shipment-save-retry"><button type="button" class="primary" data-archive-desk>Archive &amp; Free Desk</button></div>':'')+
+      '<div class="shipment-authorization-status" role="status"></div><div id="desk-assignment-controls" class="shipment-save-retry" hidden><span id="desk-assignment-status" role="status"></span> <button id="desk-assignment-retry" type="button" class="link" hidden>Retry Desk Assignment</button> <button id="desk-assignment-skip" type="button" class="link" hidden>Discard Rejected Assignment</button></div>'+(pendingDesk&&!deskAssignmentQueue?'<div class="shipment-save-retry"><button type="button" class="link" data-retry-desk '+(deskBusy?'disabled':'')+'>Retry Desk Save</button></div>':'')+'</article><div class="shipment-task-count"><span>'+lines.length+(lines.length===1?' task':' tasks')+'</span>'+(hold?'<span>Desk locked · Documents and payments remain available</span>':'')+productOrderStatus(sortState)+bulkAction+copyAction+'</div>';
   }
 
   function deskAssignmentLabel(desk){return desk?'Desk '+desk:'Pending';}
@@ -758,16 +974,42 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       deskAssignmentLabel(part.desk)+(activeDesk?'':' · '+number(part.quantity)+' CTN')+'</span>').join('')||'—';
   }
 
+  function deskAssignees(line,hasSplit,names){
+    const desks=hasSplit
+      ? activeDesk?[activeDesk]:(line.deskPortions||[]).filter(part=>part.desk&&part.quantity>(part.invoiced||0)).map(part=>part.desk)
+      : [displayedDesk(line.taskId)];
+    if(!desks.some(Boolean))return '';
+    const entries=desks.filter(Boolean).map(desk=>({desk,name:names.get(JSON.stringify([line.taskId,desk]))}));
+    const people=[...new Set(entries.map(entry=>entry.name).filter(Boolean))];
+    const detail=entries.map(entry=>'Desk '+entry.desk+' · '+(entry.name||'Assignment not recorded')).join(' · ');
+    return '<small class="desk-assignee" title="'+esc(detail)+'">'+esc(people.join(' · ')||'—')+'</small>';
+  }
+
+  function sourcingMessage(line){
+    const reason=line.customerShortfall?.purchaseSourcingReason;
+    return reason?'<span class="purchase-sourcing-message"><strong>Purchase stopped sourcing</strong><br><small>'+esc(reason)+'</small></span>':'';
+  }
   function shortfallRemainderLine(line,pending){
     const origin=deskState().assignments.find(row=>row.taskId===line.taskId)?.shortfallSplitOrigin;
     const at=origin?.at&&Number.isFinite(Date.parse(origin.at))?shortfallStamp.format(new Date(origin.at)):'';
     const source=at?'<small>Split from Desk '+number(origin.desk)+' · '+esc(at)+'</small>':'';
-    return '<tr data-shortfall-remainder="'+esc(line.taskId)+'"><td></td><td class="desk-cell"><button type="button" class="desk-portions" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>Unassigned 未分配</button></td><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong>'+source+'</td><td></td><td class="num">'+number(pending.quantity)+'</td><td class="num">'+number(pending.allocated)+'</td><td class="num">0</td><td></td><td></td><td></td><td></td></tr>';
+    return '<tr data-shortfall-remainder="'+esc(line.taskId)+'"><td class="desk-cell"><div class="desk-grid"><span class="desk-control"><button type="button" class="desk-portions" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>Unassigned 未分配</button></span></div></td><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong>'+source+'</td><td></td><td class="num">'+number(pending.quantity)+'</td><td class="num">'+number(pending.allocated)+'</td><td class="num">0</td><td></td><td></td><td></td><td>'+sourcingMessage(line)+'</td></tr>';
   }
   const shortfallStamp=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function orderContent(order){
-    const invoiced=Boolean(currentDeskInvoice()),sorted=productOrder?.key===productOrderKey(),lines=productDeskLines(viewLines(order),invoiced);holdProductOrder=sorted&&!invoiced;$('count').textContent=lines.length+' tasks';
-    return deskHeader(order,lines)+'<div class="desk-task-table">'+table([[''],['Desk'],['Descriptions'],['Price',true],['Order Qty',true],['Alloc Qty',true],['Loaded Qty',true],['Line CBM',true],['Line Amount',true],['Expiry'],['Message']],lines.map(entry=>{
+    const invoiced=Boolean(currentDeskInvoice()),frozen=invoiced||Boolean(deskLock());
+    const rows=viewLines(order),sortState=productDeskOrder(rows,frozen),rank=sortState?.rank;
+    const lines=rank?[...rows].sort((a,b)=>(rank.get(a.taskId)??rank.size)-(rank.get(b.taskId)??rank.size)):rows;
+    const bulkSelectionAvailable=!activeDesk&&!deskAssignmentQueue&&!deskBusy&&!deskPending()&&!invoiceBusy&&[1,2,3].some(desk=>!deskLock(desk));
+    const pendingIds=new Set(bulkSelectionAvailable?pendingDeskRows(order).map(line=>line.taskId):[]);
+    if(bulkSelectionAvailable)for(const taskId of deskBulkSelection)if(!pendingIds.has(taskId))deskBulkSelection.delete(taskId);
+    const showBulkColumn=pendingIds.size>0||Boolean(!activeDesk&&deskAssignmentQueue?.bulk);
+    const names=new Map((readCache?.results[2]?.value?.deskAssignedBy?.find(row=>row.customerId===selectedCustomer)?.assignments||[])
+      .map(({taskId,desk,name})=>[JSON.stringify([taskId,desk]),name]));
+    const selectAll=pendingIds.size?'<label class="desk-all-check"><span>All</span><input id="desk-bulk-all" type="checkbox" aria-label="Select all Pending"></label>':'';
+    const deskHeading='<div class="desk-grid">'+selectAll+'<span class="desk-control">Desk</span></div>';
+    $('count').textContent=lines.length+' tasks';
+    return deskHeader(order,lines,sortState,pendingIds.size>0)+'<div class="desk-task-table'+(showBulkColumn?' has-bulk-desk':'')+'">'+table([[deskHeading],['Descriptions'],['Price',true],['Order',true],['Alloc',true],['Loaded',true],['Line CBM',true],['Line Amount',true],['Expiry'],['Message']],lines.map(entry=>{
       const pending=!activeDesk&&!invoiced&&entry.customerShortfall?.arranged?entry.deskPortions?.find(part=>part.desk===0):null;
       const pendingRow=pending?shortfallRemainderLine(entry,pending):'';
       const assigned=pending?entry.deskPortions.filter(part=>part.desk>0&&part.quantity>(part.invoiced||0)):[];
@@ -776,37 +1018,105 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
         orderQty:assigned.reduce((n,part)=>n+part.quantity-(part.invoiced||0),0),
         allocQty:assigned.reduce((n,part)=>n+Math.max(0,(part.planned??part.allocated)-(part.invoiced||0)),0),
         deskAllocDisplay:assigned.reduce((n,part)=>n+Math.max(0,part.allocated-(part.invoiced||0)),0)}:entry;
-      const planned=quantityTotals([line],'allocQty'),loaded=quantityTotals([line],'loadedQty'),locked=(data.deskLocks||[]).some(hold=>hold.customerId===selectedCustomer&&hold.desk===(line.portionDesk??taskDesk(line.taskId))&&(hold.status!=='ISSUED'||hold.archiveRequired===true)),hasSplit=Boolean(data.desks?.some(state=>state.customerId===selectedCustomer&&state.assignments.some(row=>row.taskId===line.taskId&&row.parts))||line.deskPortions?.length>1);return '<tr data-task="'+esc(line.taskId)+'"><td class="desk-drag-cell"><button type="button" class="row-drag" data-drag-task="'+esc(line.taskId)+'" draggable="'+(!holdProductOrder&&!invoiced&&(!activeDesk||!deskBusy&&!deskPending()&&!deskLock()))+'" '+(holdProductOrder||invoiced||activeDesk&&(deskBusy||deskPending()||deskLock())?'disabled':'')+' aria-label="Move row" title="Drag, or press Alt + Up or Down">⠿</button></td><td class="desk-cell">'+(hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(taskDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||deskBusy||deskPending()||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(taskDesk(line.taskId)===0?'selected':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(taskDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT">Split… 分批</option></select>')+'</td><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="num price-cell"><span>'+number(line.pricePc,2)+'</span><span>'+number(line.priceCtn,2)+'</span></td><td class="num">'+number(line.orderQty)+'</td><td class="num">'+(invoiced?number(line.allocQty):allocationCell(line,locked))+'</td><td class="num">'+number(line.loadedQty)+'</td><td class="num">'+quantityPair(planned.cbm,loaded.cbm,4,'',invoiced,line.orderQty>0&&!(line.cbm>0),invoiced||locked?'':line.taskId)+'</td><td class="num">'+quantityPair(planned.amount,loaded.amount,2,'',invoiced)+'</td><td>'+esc((line.expiryDates||[]).map(expiryDay).join(' · ')||'—')+'</td><td>'+(line.customerShortfall?.splitRequired?'<span>Purchase stopped waiting. Please split the shipment.<br><small>Purchase 通知不再等货，请进行拆单。</small></span>':(window.departmentMessages?.sourceCell([line.taskId])||''))+'</td></tr>'+pendingRow; }),'detail order-tasks')+'</div>';
+      const inBulkQueue=deskAssignmentQueue?.bulk&&deskAssignmentQueue.changes.has(line.taskId);
+      const checkbox=pendingIds.has(line.taskId)||inBulkQueue?'<label class="desk-bulk-check"><input type="checkbox" data-desk-bulk-row="'+esc(line.taskId)+'" aria-label="Select '+esc(line.name||line.taskId)+'" '+(inBulkQueue?'checked disabled':deskBulkSelection.has(line.taskId)?'checked':'')+'></label>':'';
+      const loaded=quantityTotals([line],'loadedQty'),locked=(data.deskLocks||[]).some(hold=>hold.customerId===selectedCustomer&&hold.desk===(line.portionDesk??taskDesk(line.taskId))&&(hold.status!=='ISSUED'||hold.archiveRequired===true)),hasSplit=Boolean(data.desks?.some(state=>state.customerId===selectedCustomer&&state.assignments.some(row=>row.taskId===line.taskId&&row.parts))||line.deskPortions?.length>1);return '<tr data-task="'+esc(line.taskId)+'"><td class="desk-cell"><div class="desk-grid">'+checkbox+'<div class="desk-control">'+(hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(displayedDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||(!deskAssignmentQueue&&(deskBusy||deskPending()))||deskAssignmentQueue?.bulk||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(displayedDesk(line.taskId)===0?'selected':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(displayedDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT" '+(deskAssignmentQueue?'disabled':'')+'>Split… 分批</option></select>')+deskAssignees(line,hasSplit,names)+'</div></div></td><td class="description"><small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></td><td class="num price-cell"><span>'+number(line.pricePc,2)+'</span><span>'+number(line.priceCtn,2)+'</span></td><td class="num">'+number(line.orderQty)+'</td><td class="num">'+(invoiced?number(line.allocQty):allocationCell(line,locked))+'</td><td class="num">'+number(line.loadedQty)+'</td><td class="num">'+loadedMetric(loaded.cbm,4,!invoiced&&!locked&&line.orderQty>0&&!(line.cbm>0)?line.taskId:'')+'</td><td class="num">'+loadedMetric(loaded.amount,2)+'</td><td>'+esc((line.expiryDates||[]).map(expiryDay).join(' · ')||'—')+'</td><td>'+(line.customerShortfall?.splitRequired?(sourcingMessage(line)||'<span>Purchase stopped waiting. Please split the shipment.<br><small>Purchase 通知不再等货，请进行拆单。</small></span>'):((pending?'':sourcingMessage(line))+(window.departmentMessages?.sourceCell([line.taskId])||'')))+'</td></tr>'+pendingRow; }),'detail order-tasks')+'</div>';
   }
 
+  function boardCard(title,tone,count,rows,empty){
+    const wrapper='<article class="support-board-card" data-tone="'+tone+'"><div class="support-board-card-heading"><h3>'+esc(title)+'</h3><span class="support-board-count">'+esc(count)+'</span></div>';
+    const more=rows.length>5?'<details><summary>Show '+(rows.length-5)+' more</summary>'+rows.slice(5).join('')+'</details>':'';
+    return wrapper+(rows.length?rows.slice(0,5).join('')+more:'<p>'+esc(empty)+'</p>')+'</article>';
+  }
+  function boardRow(title,description,attributes){
+    return '<button type="button" '+attributes+'><span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span><span class="support-board-arrow" aria-hidden="true">›</span></button>';
+  }
+  function renderDashboard(){
+    const active=data.customers.filter(customer=>customer.openTaskCount>0);
+    const needsReview=[];
+    const needsDesk=[];
+    const archives=[];
+    const invoices=[];
+    const ordersByCustomer=new Map(active.map(customer=>[customer.id,customerOrders(customer.id)]));
+    const stateByCustomer=new Map(data.desks.map(state=>[state.customerId,state]));
+    for(const order of data.orders){
+      for(const line of order.lines){
+        if(!(line.orderQty>line.invoicedQty)||!line.customerShortfall?.splitRequired)continue;
+        const reason=line.customerShortfall.purchaseSourcingReason;
+        needsReview.push(boardRow(order.customerName,line.name+(reason?' · '+reason:''),'data-customer-orders="'+esc(order.customerId)+'" data-dashboard-task="'+esc(line.taskId)+'"'));
+      }
+    }
+    const pendingArchives=new Map();
+    for(const customer of data.customers){
+      const attempt=deskAttempts.get(company+'|'+customer.id)?.input;
+      if(attempt?.action!=='DESK_ARCHIVE')continue;
+      pendingArchives.set(customer.id,attempt.desk);
+      archives.push(boardRow(customer.name,'Desk '+attempt.desk+' · Archive confirmation pending',
+        'data-customer-orders="'+esc(customer.id)+'" data-dashboard-desk="'+attempt.desk+'"'));
+    }
+    for(const state of data.desks){
+      for(const desk of [1,2,3]){
+        const customer=data.customers.find(row=>row.id===state.customerId);
+        if(!customer)continue;
+        const action='data-customer-orders="'+esc(customer.id)+'" data-dashboard-desk="'+desk+'"';
+        const lock=data.deskLocks.find(row=>row.customerId===state.customerId&&row.desk===desk);
+        if(lock?.status==='ISSUED'&&lock.archiveRequired&&pendingArchives.get(customer.id)!==desk){
+          archives.push(boardRow(customer.name,'Desk '+desk+' · Archive invoice',action));
+        }
+        if(lock||pendingArchives.get(customer.id)===desk||!data.invoiceVersion||!data.delivery)continue;
+        const portions=customerOrders(customer.id).flatMap(order=>order.lines.flatMap(line=>(line.deskPortions||[])
+          .filter(part=>part.desk===desk&&part.quantity>(part.invoiced||0))));
+        if(portions.length&&portions.every(part=>part.invoiceReadyQty>=part.quantity-(part.invoiced||0))){
+          invoices.push(boardRow(customer.name,'Desk '+desk+' · Loaded and ready for review',action));
+        }
+      }
+    }
+    const invoiceDataReady=Boolean(data.deskAvailable&&data.invoiceVersion&&data.delivery);
+    const progress=active.map(customer=>{
+      const orders=ordersByCustomer.get(customer.id);
+      const lines=orders.flatMap(order=>order.lines.filter(line=>line.orderQty>line.invoicedQty));
+      const state=stateByCustomer.get(customer.id);
+      const assignments=new Map((state?.assignments||[]).map(row=>[row.taskId,row]));
+      const unassigned=data.deskAvailable?lines.filter(line=>!line.customerShortfall?.splitRequired&&(
+        line.deskPortions.length?line.deskPortions.some(part=>part.desk===0&&part.quantity>(part.invoiced||0)):
+        !(assignments.get(line.taskId)?.desk>0))).length:null;
+      const link='data-customer-orders="'+esc(customer.id)+'"';
+      if(unassigned>0)needsDesk.push(boardRow(customer.name,number(unassigned)+(unassigned===1?' line needs a Desk':' lines need a Desk'),link));
+      const nextShipment=(state?.shipments||[]).filter(row=>row.date&&lines.some(line=>
+        line.deskPortions.some(part=>part.desk===row.desk&&part.quantity>(part.invoiced||0))||
+        assignments.get(line.taskId)?.desk===row.desk)).map(row=>row.date).sort()[0];
+      const outstanding=lines.reduce((sum,line)=>sum+line.orderQty-line.invoicedQty,0);
+      const loaded=data.delivery&&lines.every(line=>Number.isFinite(line.loadedQty))
+        ?lines.reduce((sum,line)=>sum+Math.max(0,line.loadedQty-line.invoicedQty),0):null;
+      return '<tr><th scope="row">'+esc(customer.name)+'</th><td data-label="Orders">'+number(orders.length)+'</td><td data-label="Open lines">'+number(lines.length)
+        +'</td><td data-label="Pending invoice · CTN">'+number(outstanding)+'</td><td data-label="Loaded · CTN">'+number(loaded)+'</td><td data-label="Next ETD">'+day(nextShipment)
+        +'</td><td><button type="button" '+link+' aria-label="Open orders for '+esc(customer.name)+'">Open orders <span aria-hidden="true">→</span></button></td></tr>';
+    });
+    $('content').innerHTML='<div class="support-dashboard"><section class="support-board" aria-label="Action queue"><h2>Action queue</h2><div class="support-board-grid">'
+      +boardCard('Resolve purchase exceptions',needsReview.length?'urgent':'normal',data.delivery?needsReview.length:'—',needsReview,data.delivery?'No open exceptions':'Shipment status unavailable')
+      +boardCard('Assign to Desk',needsDesk.length?'waiting':'normal',data.deskAvailable?needsDesk.length:'—',needsDesk,data.deskAvailable?'All open lines have a Desk':'Desk status unavailable')
+      +boardCard('Review sales invoices',invoices.length?'waiting':'normal',invoiceDataReady?invoices.length:'—',invoices,invoiceDataReady?'No Desks ready for invoicing':'Invoice readiness unavailable')
+      +boardCard('Archive issued invoices',archives.length?'waiting':'normal',data.deskAvailable?archives.length:'—',archives,data.deskAvailable?'No invoices awaiting archive':'Archive status unavailable')
+      +'</div></section><section class="support-order-progress"><h2>Order progress</h2>'
+      +(progress.length?'<div class="support-progress-table" role="region" aria-label="Customer order progress" tabindex="0"><table><thead><tr><th scope="col">Customer</th><th scope="col">Orders</th><th scope="col">Open lines</th><th scope="col">Pending invoice · CTN</th><th scope="col">Loaded · CTN</th><th scope="col">Next ETD</th><th scope="col"><span class="support-sr-only">Action</span></th></tr></thead><tbody>'
+        +progress.join('')+'</tbody></table></div>':'<p>No open customer orders.</p>')+'</section></div>';
+    $('count').textContent='';
+  }
   function render(){
-    document.body.classList.toggle('support-orders-view',view==='orders');document.body.classList.toggle('support-customers-view',view==='customers');document.body.classList.toggle('support-invoices-view',view==='transactions');$('back').hidden=true;$('guide').hidden=true;$('summary').hidden=true;$('subnav').hidden=true;$('customer-filter').hidden=view!=='transactions';$('order-filter').hidden=true;$('invoice-period').hidden=view!=='invoiceRegister';
+    document.body.classList.toggle('support-dashboard-view',view==='dashboard');document.body.classList.toggle('support-orders-view',view==='orders');document.body.classList.toggle('support-customers-view',view==='customers');document.body.classList.toggle('support-invoices-view',view==='transactions');$('back').hidden=true;$('guide').hidden=true;$('summary').hidden=true;$('subnav').hidden=true;$('customer-filter').hidden=view!=='transactions';$('order-filter').hidden=true;$('invoice-period').hidden=view!=='invoiceRegister';
     document.querySelectorAll('nav [data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view===view));
-    $('company-name').textContent=company==='NCT'?'North Cape Trading Sdn. Bhd.':'Global HR';$('title').textContent={customers:'Customers',orders:'Orders',transactions:'Invoices & Payments',invoiceRegister:'Invoice Register'}[view]||'Customers';
+    $('company-name').textContent=company==='NCT'?'North Cape Trading Sdn. Bhd.':'Global HR';$('title').textContent={dashboard:'Dashboard',customers:'Customers',orders:'Orders',transactions:'Invoices & Payments',invoiceRegister:'Invoice Register'}[view]||'Customers';
     if(!data){$('content').innerHTML='<div class="loading">'+(busy?'Loading customer orders…':'Customer orders have not loaded.')+'</div>';$('count').textContent='';return;}
+    if(view==='dashboard'){renderDashboard();return;}
     if(view==='customers'){
-      const query=matchMedia('(max-width:1023px)').matches?$('search').value.trim().toLowerCase():'';
+      const query=$('search').value.trim().toLowerCase();
       const rows=query?data.customers.filter(row=>[row.name,row.country,row.port].some(value=>String(value||'').toLowerCase().includes(query))):data.customers;
       const ordered = [...rows].sort((a, b) => compareCustomerText(a.name, b.name) || compareCustomerText(a.id, b.id));
       $('count').textContent=rows.length+' customers';
-      const summary=new Map();
-      for(const order of data.orders)for(const line of order.lines){
-        if(!(line.orderQty>line.invoicedQty))continue;
-        if(!summary.has(order.customerId))summary.set(order.customerId,[0,0,0,0]);
-        const counts=summary.get(order.customerId);
-        const portions=line.deskPortions?.length?line.deskPortions:[{desk:data.desks?.find(desk=>desk.customerId===order.customerId)?.assignments.find(row=>row.taskId===line.taskId)?.desk||0,quantity:line.orderQty,invoiced:line.invoicedQty}];
-        for(const part of portions)counts[part.desk]+=Math.max(0,part.quantity-(part.invoiced||0));
-      }
-      $('content').innerHTML=table([['No.'],['Profile'],['Customer'],['Country'],['Port Name'],['Currency'],['Payment Term'],['Desk Details'],['']],ordered.map((row,index)=>{
-        const counts=summary.get(row.id)||[];
-        const desks=!data.deskAvailable||!data.delivery?'—':[1,2,3,0].filter(desk=>counts[desk]>0).map(desk=>'<span class="overview-desk'+(desk?'':' pending')+'">'+(desk?'Desk '+desk:'Pending')+' · '+number(counts[desk])+' CTN</span>').join('')||'—';
-        const pendingArchive=(data.deskLocks||[]).some(lock=>lock.customerId===row.id&&lock.status==='ISSUED'&&lock.archiveRequired===true);
-        const recovery=deskAttempts.get(company+'|'+row.id)?.input;
-        const retryArchive=recovery?.action==='DESK_ARCHIVE';
-        const actionable=counts.some(quantity=>quantity>0)||pendingArchive||retryArchive;
-        const deskDisplay=desks+(retryArchive?' <span class="overview-desk pending">Archive confirmation pending</span>':pendingArchive?' <span class="overview-desk pending">Awaiting archive</span>':'');
-        return '<tr'+(actionable?' data-customer-row':'')+'><td class="overview-number">'+String(index+1).padStart(3,'0')+'</td><td class="overview-profile-cell">'+ (row.profile?'<button type="button" class="icon-link overview-profile" data-profile="'+esc(row.id)+'" aria-label="Edit profile for '+esc(row.name)+'">'+profileIcon+'</button>':'') +'</td><td><strong>'+esc(row.name)+'</strong></td><td>'+esc(row.country||'—')+'</td><td>'+esc(row.port||'—')+'</td><td>'+esc(row.currency||'—')+'</td><td>'+customerPaymentTerm(row)+'</td><td><div class="overview-desks">'+deskDisplay+'</div></td><td class="overview-entry-cell">'+(actionable?'<button type="button" class="customer-order-entry" data-customer-orders="'+esc(row.id)+'" aria-label="Open orders for '+esc(row.name)+'">'+entryIcon+'</button>':'')+'</td></tr>';
-      }));
+      $('content').innerHTML=table([['Customer'],['Country'],['Port Name'],['Currency'],['Payment Term'],['Profile']],ordered.map(row=>{
+        const edit=row.profile?'<button type="button" class="icon-link overview-profile" data-profile="'+esc(row.id)+'" aria-label="Edit profile for '+esc(row.name)+'">'+profileIcon+'</button>':'—';
+        return '<tr><td><strong>'+esc(row.name)+'</strong></td><td>'+esc(row.country||'—')+'</td><td>'+esc(row.port||'—')+'</td><td>'+esc(row.currency||'—')+'</td><td>'+esc(row.profile?.paymentTerm||'—')+'</td><td class="overview-profile-cell">'+edit+'</td></tr>';
+      }),'support-directory');
       return;
     }
     if(view==='invoiceRegister'){renderInvoiceRegister();return;}
@@ -824,14 +1134,11 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     if(!order){$('content').innerHTML='<div class="empty">No outstanding order tasks.</div>';$('count').textContent='0 tasks';return;}
     $('order-filter').hidden=true;
     $('content').innerHTML=orderContent(order);
+    updateDeskAssignmentStatus();
+    updateDeskBulkSelection();
     const deliveryCompany=company,deliveryCustomer=selectedCustomer;
     window.DeskDelivery?.mountSupport({company,model:data,root:$('content'),customerId:selectedCustomer,desk:activeDesk,lines:viewLines(order),showOpenedTime:true,canSend:activeDesk>0&&!busy&&!deskBusy&&!deskPending()&&!invoiceBusy&&!deskLock(),send,
       applyReceipt(result){if(company!==deliveryCompany||!data)return;deskReceiptEpoch++;if(result.deskState){data.desks=data.desks.filter(row=>row.customerId!==result.deskState.customerId).concat(result.deskState);if(readCache?.company===company&&readCache.results[2].status==='fulfilled')readCache.results[2].value.desks=data.desks;}data.delivery.pendingAuthorizations=(data.delivery.pendingAuthorizations||[]).filter(row=>row.requestId!==result.requestId);data.delivery.lists=data.delivery.lists.filter(row=>row.id!==result.list.id).concat(result.list);if(readCache?.company===company&&readCache.results[1].status==='fulfilled')readCache.results[1].value=data.delivery;if(selectedCustomer===deliveryCustomer)$('notice').textContent=result.status==='CANCELLED'?'Warehouse task recalled.':'Desk authorized to Warehouse.';render();},invalidate(){if(company===deliveryCompany)load([0,1,2,3]);}});
-  }
-  function customerPaymentTerm(row){
-    if(!row.profile)return '—';
-    if(row.profile.paymentTerm)return esc(row.profile.paymentTerm);
-    return '<button type="button" class="payment-term-needed" data-profile="'+esc(row.id)+'" data-profile-focus="paymentTerm">Set payment term</button>';
   }
   const profileFields=[['preferredCurrency','Currency',['','USD','MYR','SGD','RMB','JPY']],['paymentTerm','Payment Term',["","COD","30%+70%","7 Days","14 Days","21 Days","30 Days","45 Days","60 Days"]],['destinationPortName','Port Name'],['picTitle','Contact Title',['','MR','MRS','MS','DR']],['picName','Contact Name'],['mobileNo','Mobile No.'],['whatsapp','WhatsApp',['','YES','NO']],['primaryEmail','Email'],['companyWebsite','Website'],['address1','Address Line 1'],['address2','Address Line 2'],['address3','Address Line 3'],['natureOfBusiness','Business Type',['','WHOLESALE','RETAIL','E-COMMERCE','SOURCING AGENT','OTHERS']]];
   let profileCustomer='',profileBusy=false,profileSnapshot=null;const profileAttempts=new Map();
@@ -917,7 +1224,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   // Resume reads share the normal request sequence and never submit a write.
   let resumeNeeded=false,hiddenAt=null,lastResumeAt=-Infinity;
   function resumeWouldInterruptWork(){
-    return deskBusy||bookingBusy||invoiceBusy||documentBusy||profileBusy||delivering||dragContext
+    return deskBusy||bookingBusy||invoiceBusy||documentBusy||profileBusy||delivering
       ||deskAttempts.size||bookingAttempts.size||invoiceAttempts.size||documentAttempts.size
       ||profileAttempts.size||deliveryAttempts.size||window.DeskDelivery?.supportPending()
       ||referenceDirty()||detailsDrafts.size||document.querySelector('dialog[open]')
@@ -931,7 +1238,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     load(undefined,true,true);
     return true;
   }
-  async function load(parts,quiet=false,fromResume=false){
+  async function load(parts,quiet=false,fromResume=false,forceProjection=false,fromDashboard=false){
     resumeNeeded=false;
     const sequence=++readSequence,epoch=deskReceiptEpoch,cache=readCache?.company===company&&data?readCache:null;busy=true;$('refresh').disabled=true;
     if(!quiet){$('login').hidden=true;$('notice').textContent='Loading customer orders…';render();}
@@ -950,16 +1257,22 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       });
     }));
     activeReadSets.delete(sequence);if(sequence!==readSequence)return;
+    if(fromDashboard&&(view!=='dashboard'||document.hidden||resumeWouldInterruptWork()
+      ||[0,1,2,3].some(index=>results[index].status==='rejected'))){
+      busy=false;$('refresh').disabled=false;
+      return false;
+    }
     if(fromResume&&resumeWouldInterruptWork()){
       resumeNeeded=true;
       busy=false;$('refresh').disabled=false;
       return;
     }
     if(epoch!==deskReceiptEpoch&&readCache?.company===company){results[2]=readCache.results[2];results[1]=readCache.results[1];}
+    const currentDeskRead=results[1].status==='fulfilled'&&results[2].status==='fulfilled';
     if(quiet&&cache){
       for(const index of [1,2])if(results[index].status==='rejected')results[index]=cache.results[index];
       const businessPayload=result=>{const {readAt,...payload}=result?.value||{};return JSON.stringify(payload);};
-      if(results.every((result,index)=>result===cache.results[index]||businessPayload(result)===businessPayload(cache.results[index]))){busy=false;$('refresh').disabled=false;return;}
+      if(!forceProjection&&results.every((result,index)=>result===cache.results[index]||businessPayload(result)===businessPayload(cache.results[index]))){busy=false;$('refresh').disabled=false;return;}
     }
     readCache={company,results};
     busy=false;$('refresh').disabled=false;$('refresh').hidden=true;
@@ -986,21 +1299,29 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       for(const [key,attempt]of documentAttempts){if(JSON.parse(key)[0]===company&&window.SupportWorkroom.confirmedDocumentAttempt(attempt,data)){documentAttempts.delete(key);if(documentContext&&documentKey(documentContext)===key)$('documents').close();}}
       const filter=$('customer-filter').value;$('customer-filter').innerHTML='<option value="">Select Customer</option>'+[...data.customers].sort((a, b) => compareCustomerText(a.name, b.name) || compareCustomerText(a.id, b.id)).map(row=>'<option value="'+esc(row.id)+'">'+esc(row.name)+'</option>').join('');$('customer-filter').value=data.customers.some(row=>row.id===filter)?filter:'';
     }catch(error){data=null;$('refresh').hidden=false;$('notice').textContent=error.message;}render();
+    return currentDeskRead&&Boolean(data?.deskAvailable);
   }
   let lastWarehouseRefresh=0;
   function refreshWarehouseWhenIdle(){
     if(view!=='orders'||!selectedCustomer||document.hidden||!data||busy||deskBusy||invoiceBusy||documentBusy
-      ||dragContext||deskAttempts.size||invoiceAttempts.size||document.querySelector('dialog[open]')
+      ||deskAttempts.size||invoiceAttempts.size||document.querySelector('dialog[open]')
       ||document.activeElement?.matches('input,select,textarea')||Date.now()-lastWarehouseRefresh<30000)return;
     lastWarehouseRefresh=Date.now();
     load([1,2],true);
   }
-  setInterval(refreshWarehouseWhenIdle,30000);
+  let lastDashboardRefresh=0;
+  function refreshDashboardWhenIdle(){
+    if(view!=='dashboard'||document.hidden||navigator.onLine===false||!data||busy
+      ||resumeWouldInterruptWork()||Date.now()-lastDashboardRefresh<30000)return;
+    lastDashboardRefresh=Date.now();
+    void load([0,1,2,3],true,false,false,true);
+  }
+  setInterval(()=>{refreshWarehouseWhenIdle();refreshDashboardWhenIdle();},30000);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){hiddenAt=Date.now();return;}
     if(data&&!busy&&hiddenAt!==null&&Date.now()-hiddenAt>=60000)resumeNeeded=true;
     hiddenAt=null;
-    if(!resumeSupportRead()&&!resumeNeeded)refreshWarehouseWhenIdle();
+    if(!resumeSupportRead()&&!resumeNeeded){refreshWarehouseWhenIdle();refreshDashboardWhenIdle();}
   });
   window.addEventListener('offline',()=>{if(data)resumeNeeded=true;});
   window.addEventListener('online',resumeSupportRead);
@@ -1011,16 +1332,32 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   });
   document.addEventListener('click',event=>{const target=event.target;
     const control=target.closest('button,a,input,select,textarea,label');
-    const button=control?control.closest('button'):target.closest('[data-customer-row]')?.querySelector('.customer-order-entry');
-    if(!button)return;if(button.hasAttribute('data-archive-desk')){openDeskArchive();return;}if(button.dataset.deskSplit){openDeskSplit(button.dataset.deskSplit);return;}
+    const button=control?.closest('button');
+    if(!button)return;
+    if(button.id==='desk-assignment-retry'||button.id==='desk-assignment-skip'){void saveQueuedDeskAssignments(true,button.id==='desk-assignment-skip');return;}
+    if(button.id==='desk-bulk-assign'){openDeskBulkAssignment();return;}
+    if(deskAssignmentQueue&&(button.dataset.view||button.dataset.customerOrders||button.dataset.customerTransactions)){
+      $('notice').textContent='Confirm pending Desk assignments before leaving this customer.';
+      return;
+    }
+    if(button.hasAttribute('data-archive-desk')){openDeskArchive();return;}if(button.dataset.deskSplit){openDeskSplit(button.dataset.deskSplit);return;}
     if(button.dataset.close){$(button.dataset.close).close();return;}
-    if(button.dataset.view){view=button.dataset.view;if(view==='customers')selectedCustomer='';$('search').value='';$('customer-filter').value=view==='customers'?'':selectedCustomer;render();}
-    if(button.dataset.customerOrders||button.dataset.customerTransactions){chooseCustomer(button.dataset.customerOrders||button.dataset.customerTransactions);view=button.dataset.customerOrders?'orders':'transactions';const recovery=deskPending()?.input;if(view==='orders'&&recovery?.action==='DESK_ARCHIVE')activeDesk=recovery.desk;$('search').value='';render();}
+    if(button.dataset.view){deskBulkSelection.clear();deskBulkResult='';view=button.dataset.view;if(view==='customers'||view==='dashboard')selectedCustomer='';$('search').value='';$('customer-filter').value=view==='customers'||view==='dashboard'?'':selectedCustomer;render();}
+    if(button.dataset.customerOrders||button.dataset.customerTransactions){
+      chooseCustomer(button.dataset.customerOrders||button.dataset.customerTransactions);
+      view=button.dataset.customerOrders?'orders':'transactions';
+      const recovery=deskPending()?.input;
+      if(view==='orders'&&recovery?.action==='DESK_ARCHIVE')activeDesk=recovery.desk;
+      else if(view==='orders'&&button.dataset.dashboardDesk)activeDesk=Number(button.dataset.dashboardDesk);
+      $('search').value='';
+      render();
+      if(button.dataset.dashboardTask)document.querySelector('[data-task="'+CSS.escape(button.dataset.dashboardTask)+'"]')?.scrollIntoView({block:'center'});
+    }
     if(button.dataset.profile)openProfile(button.dataset.profile,button.dataset.profileFocus);
     if(button.dataset.order){selectedOrder=button.dataset.order;selectedLines.clear();view='order';render();}
     if(button.hasAttribute('data-clear-selection')){selectedLines.clear();render();}
     if(button.hasAttribute('data-autocount'))openAutoCount();
-    if(button.dataset.deskStep){activeDesk=Math.max(0,Math.min(3,activeDesk+Number(button.dataset.deskStep)));selectedLines.clear();render();}
+    if(button.dataset.deskStep){if(deskAssignmentQueue?.bulk)return;deskBulkSelection.clear();deskBulkResult='';activeDesk=Math.max(0,Math.min(3,activeDesk+Number(button.dataset.deskStep)));selectedLines.clear();render();}
     if(button.dataset.editDetails)openDetails(button.dataset.editDetails,button);
     if(button.hasAttribute('data-edit-invoice-number'))openInvoiceNumber(button);
     if(button.hasAttribute('data-desk-shipment'))openDeskBooking();
@@ -1031,7 +1368,9 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     if(button.dataset.tab){tab=button.dataset.tab;render();}
     if(button.dataset.cbm)openProductCbm(button.dataset.cbm);
     if(button.dataset.productCbm)void runProductCbm(button);
-    if(button.hasAttribute('data-product-sort'))void sortProductDesk(button);
+    if(button.dataset.productSort&&productOrders.get(button.dataset.productSort)?.error){
+      productOrders.delete(button.dataset.productSort);render();
+    }
     if(button.hasAttribute('data-booking-picker')){const order=activeOrder();info('Shipment Details',order.orders.map(item=>'<p><button class="link" data-shipment="'+esc(item.id)+'">'+day(item.orderDate)+' · '+esc(item.currency)+' · '+esc(transportLabel(item.booking?.transport))+' · '+day(item.booking?.date)+'</button></p>').join(''));}
     if(button.dataset.shipment){$('information').close();openBooking(button.dataset.shipment);}
     if(button.dataset.newCharge)info('Add document','<div class="charge-document-choice"><button type="button" class="primary" data-charge-choice="CHARGE" data-customer="'+esc(button.dataset.newCharge)+'">Invoice</button><button type="button" data-charge-choice="STANDALONE_DN" data-customer="'+esc(button.dataset.newCharge)+'">Debit Note</button></div>');
@@ -1039,7 +1378,21 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
     if(button.dataset.invoice)showInvoice(button.dataset.invoice);
     if(button.dataset.doc)openDocument(button.dataset.doc,button.dataset.customer,button.dataset.orderId,button.dataset.invoiceId);
   });
-  $('back').onclick=()=>{view=view==='customer'?'customers':'orders';$('search').value='';render();};$('search').oninput=render;
+  document.addEventListener('change',event=>{
+    const row=event.target,taskId=row.dataset.deskBulkRow;
+    if(row.disabled||activeDesk||deskAssignmentQueue)return;
+    if(row.id==='desk-bulk-all'){
+      deskBulkSelection.clear();
+      if(row.checked)for(const checkbox of document.querySelectorAll('[data-desk-bulk-row]:enabled')){
+        deskBulkSelection.add(checkbox.dataset.deskBulkRow);
+      }
+    }else if(taskId){
+      if(row.checked)deskBulkSelection.add(taskId);else deskBulkSelection.delete(taskId);
+    }else return;
+    deskBulkResult='';
+    updateDeskBulkSelection();
+  });
+  $('back').onclick=()=>{if(deskAssignmentQueue)return;view=view==='customer'?'customers':'orders';$('search').value='';render();};$('search').oninput=render;
   matchMedia('(max-width:1023px)').addEventListener('change',()=>{if(view==='customers'&&$('search').value)render();});
   const monthParts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit'}).formatToParts(new Date()).map(part=>[part.type,part.value]));
   $('invoice-month').value=monthParts.year+'-'+monthParts.month;
@@ -1052,8 +1405,8 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
   monthSelect.onchange=()=>{setInvoicePeriod(yearLabel.textContent,monthSelect.value);render();};
   for(const button of $('invoice-period').querySelectorAll('button'))button.onclick=()=>{
     setInvoicePeriod(Number(yearLabel.textContent)+Number(button.dataset.yearStep),monthSelect.value);render();
-  };$('customer-filter').onchange=()=>{chooseCustomer($('customer-filter').value);render();};$('order-filter').onchange=()=>{selectedOrder=$('order-filter').value;selectedLines.clear();render();};$('refresh').onclick=load;
-  $('company').onchange=()=>{if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();company=$('company').value;data=null;view='customers';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
+  };$('customer-filter').onchange=()=>{if(deskAssignmentQueue){$('customer-filter').value=selectedCustomer;return;}chooseCustomer($('customer-filter').value);render();};$('order-filter').onchange=()=>{selectedOrder=$('order-filter').value;selectedLines.clear();render();};$('refresh').onclick=()=>{if(!deskAssignmentQueue)load();};
+  $('company').onchange=()=>{if(deskAssignmentQueue){$('company').value=company;$('notice').textContent='Confirm pending Desk assignments before changing company.';return;}if($('desk-details').open||$('desk-invoice-number').open){$('company').value=company;$('notice').textContent='Close the Desk details window before changing company.';return;}if(window.DeskDelivery?.supportPending()){$('company').value=company;$('notice').textContent='Confirm the pending Warehouse authorization before changing company.';return;}$('customer-profile').close();$('desk-references').close();$('booking').close();$('invoice-review').close();$('documents').close();selectedLines.clear();deskBulkSelection.clear();deskBulkResult='';company=$('company').value;data=null;view='dashboard';selectedCustomer='';selectedOrder='';activeDesk=0;readCache=null;activeReadSets.clear();$('search').value='';$('customer-filter').value='';$('staff').textContent='';load();};
   $('company').value=company;
   $('login').onclick=()=>{if(parentOrigin)parent.postMessage({type:'FULFILMENT_LOGIN_REQUEST'},parentOrigin);};load();
 })();
