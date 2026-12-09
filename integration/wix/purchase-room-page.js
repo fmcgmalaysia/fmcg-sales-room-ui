@@ -51,7 +51,10 @@ $w.onReady(() => {
       if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||JSON.stringify(message).length>maxSize)return;
       const replyType=message.type==='PURCHASE_ORDERS_REQUEST'?'PURCHASE_ORDERS_RESULT':'PURCHASE_SAVE_RESULT';
       try {
-        const result=message.type==='PURCHASE_ORDERS_REQUEST'?await getPurchaseOrders(message.company):await savePurchaseOrder(message.company,message.requestId,message.input);
+        let result;
+        if(message.type==='PURCHASE_ORDER_SAVE_REQUEST')result=await savePurchaseOrder(message.company,message.requestId,message.input);
+        else if(message.previewTaskId===undefined)result=await getPurchaseOrders(message.company);
+        else result=await getPurchaseOrders(message.company,message.previewTaskId);
         room.postMessage({type:replyType,ok:true,company:message.company,requestId:message.requestId,result});
       } catch(error) {room.postMessage({type:replyType,ok:false,company:message.company,requestId:message.requestId,error:error?.message||'Purchase order request could not be confirmed.'});}
       return;

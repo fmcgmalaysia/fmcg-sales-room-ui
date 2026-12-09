@@ -1,0 +1,210 @@
+import { PDFDocument, PageSizes, StandardFonts, rgb } from 'pdf-lib';
+import { Buffer } from 'buffer';
+import { PO_LOGOS } from 'backend/purchaseIssueLogos.js';
+
+const companies = {
+  NCT: { name: 'North Cape Trading Sdn. Bhd.', ink: '#19264c', accent: '#19264c' },
+  GHR: { name: 'Global HR Sdn. Bhd.', ink: '#252321', accent: '#967139' }
+};
+const receivingAddress = '2, Jalan Cenderai 27,\nTaman Perindustrian Kota Puteri,\n81750 Masai, Johor.';
+const text = value => String(value ?? '').trim();
+const money = value => (value / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const invoiceDate = value => new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric'
+}).format(new Date(value));
+
+export function purchaseIssueSupplier(supplier) {
+  if (!supplier) throw Error('Issue P.O.: Supplier details are unavailable.');
+  return {
+    name: text(supplier.companyName),
+    office: text(supplier.address),
+    warehouse: text(supplier.warehouseSameAsOffice === true ? supplier.address : supplier.warehouseAddress)
+  };
+}
+
+function commercialRows(row) {
+  const { costing, totalCtn } = row.procurement ?? {};
+  const paid = costing?.paidCtn ?? totalCtn;
+  const free = costing?.freeCtn ?? 0;
+  const prices = costing?.prices ?? row;
+  const title = text(row.name), barcode = text(row.barcode), packing = text(row.packing);
+  const unavailable = () => Error('Issue P.O.: Confirm the paid carton price and quantity for ' + (barcode || title || 'this item') + '.');
+  if (!title || !barcode || !Number.isSafeInteger(paid) || paid < 1 || !Number.isSafeInteger(free) || free < 0 || paid + free !== totalCtn) throw unavailable();
+  const { lpCtn, disc1, disc2, disc3 } = prices;
+  const havePrices = [lpCtn, disc1, disc2, disc3].every(Number.isFinite);
+  const unit = havePrices ? lpCtn * (1 - disc1) * (1 - disc2) - disc3 : null;
+  const amount = costing?.amountCents ?? (unit == null ? null : Math.round(unit * paid * 100));
+  if (!Number.isSafeInteger(amount) || amount < 0 || unit != null && unit < 0) throw unavailable();
+  const exact = unit != null && Math.round(unit * paid * 100) === amount ? unit : null;
+  const rate = exact ?? (costing?.moneySource === 'TOTAL' && amount % paid === 0 ? amount / paid / 100 : null);
+  if (rate == null) throw unavailable();
+  let unitPrice = '';
+  for (let decimals = 2; decimals <= 8; decimals++) {
+    unitPrice = rate.toFixed(decimals);
+    if (Math.round(Number(unitPrice) * paid * 100) === amount) break;
+    if (decimals === 8) throw unavailable();
+  }
+  const line = { title, barcode, packing, quantity: paid, unitPrice, amount, free: false };
+  return free ? [line, { ...line, quantity: free, unitPrice: '0.00', amount: 0, free: true }] : [line];
+}
+
+export function buildPurchaseIssue({ company, order, workspace, supplier, staff }) {
+  const companyInfo = companies[company];
+  if (!companyInfo || order.company !== company || workspace.company !== company || !text(order.number).startsWith(company + '-PO-')) throw Error('Issue P.O.: Company or order number does not match.');
+  const included = new Set(order.taskIds);
+  const rows = workspace.tasks.filter(row => included.has(row.id));
+  if (rows.length !== included.size || rows.length === 0 || rows.some(row => row.po !== order.number || row.supplierId !== order.supplierId)) throw Error('Issue P.O.: The purchase lines changed. Reopen Review P.O.');
+  const methods = new Set(rows.map(row => row.procurement?.transportMode).filter(Boolean));
+  if (methods.has('SELF_COLLECT') && methods.size > 1) throw Error('Issue P.O.: Confirm a single delivery method for this purchase order.');
+  if (order.selfCollect && !supplier.warehouse) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
+  if (!supplier.name) throw Error('Issue P.O.: Set the supplier company name before issuing.');
+  if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) throw Error('Issue P.O.: The purchase order date is unavailable.');
+  const groups = rows.map(commercialRows);
+  const total = groups.flat().reduce((sum, row) => sum + row.amount, 0);
+  if (Math.round(order.amount * 100) !== total || !Number.isFinite(order.amount)) throw Error('Issue P.O.: The line amounts do not match the saved order total.');
+  return {
+    company, issuer: companyInfo.name, logo: PO_LOGOS[company], number: order.number, date: invoiceDate(order.createdAt),
+    supplier: supplier.name, supplierAddress: supplier.office,
+    transport: order.selfCollect ? 'Self Collection' : 'Deliver to',
+    shippingAddress: order.selfCollect ? supplier.warehouse : receivingAddress,
+    email: 'support@fmcgmalaysia.com', preparedBy: text(order.createdBy) || text(staff.staffName), total, groups
+  };
+}
+
+const color = hex => rgb(...hex.match(/[a-f\d]{2}/gi).map(part => parseInt(part, 16) / 255));
+const [width, height] = PageSizes.A4;
+const margin = 32;
+const tableBottom = 68, lastTableBottom = 133;
+const paper = { plain: color('#ffffff'), line: color('#d7dce2'), cream: color('#f7f1df'), brown: color('#5b482b'), muted: color('#44536a') };
+const columns = [32, 62, 327, 423, 488, 563];
+const headings = [['No.'], ['Descriptions'], ['Barcode'], ['Qty','Ctn'], ['Price','MYR'], ['Total','MYR']];
+
+export async function renderPurchaseIssue(model) {
+  const pdf = await PDFDocument.create({ updateMetadata: false });
+  pdf.setTitle(model.number);
+  pdf.setAuthor(model.issuer);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const logo = await pdf.embedPng(Buffer.from(model.logo, 'base64'));
+  const theme = companies[model.company], nct = model.company === 'NCT';
+  const ink = color(theme.ink), accent = color(theme.accent);
+  let page, y, pageNo = 0;
+  /** @param {{bold?: boolean, align?: 'left'|'center'|'right', color?: ReturnType<typeof rgb>}} [options] */
+  function drawText(value, x, top, size, options = {}) {
+    const font = options.bold ? bold : regular;
+    const run = String(value);
+    let w;
+    try { w = font.widthOfTextAtSize(run, size); }
+    catch (_) { throw Error('Issue P.O.: A product name or address contains characters unsupported by the PDF font.'); }
+    page.drawText(run, { x: options.align === 'right' ? x - w : options.align === 'center' ? x - w / 2 : x,
+      y: height - top - size, font, size, color: options.color || ink });
+  }
+  function wrap(value, maxWidth, size, font = regular) {
+    try {
+      const runs = [];
+      for (const paragraph of String(value).split(/\n/)) {
+        let line = '';
+        for (const word of paragraph.trim().split(/\s+/).filter(Boolean)) {
+          if (line && font.widthOfTextAtSize(line + ' ' + word, size) <= maxWidth) { line += ' ' + word; continue; }
+          if (line) runs.push(line);
+          line = '';
+          for (const char of word) {
+            if (line && font.widthOfTextAtSize(line + char, size) > maxWidth) { runs.push(line); line = ''; }
+            line += char;
+          }
+        }
+        runs.push(line);
+      }
+      return runs;
+    } catch (_) { throw Error('Issue P.O.: A product name or address contains characters unsupported by the PDF font.'); }
+  }
+  function line(top, inkColor = paper.line, weight = 0.55) {
+    page.drawLine({ start: { x: margin, y: height - top }, end: { x: width - margin, y: height - top }, thickness: weight, color: inkColor });
+  }
+  function rect(top, rowHeight, fill) {
+    page.drawRectangle({ x: margin, y: height - top - rowHeight, width: width - margin * 2, height: rowHeight, color: fill });
+  }
+  function address(label, value, x, top, maxWidth) {
+    drawText(label, x, top, 9, { bold: true, color: accent });
+    const lines = value ? wrap(value, maxWidth, 9) : [];
+    lines.forEach((value, i) => drawText(value, x, top + 15 + i * 12, 9));
+    return top + 16 + lines.length * 12;
+  }
+  function startPage() {
+    page = pdf.addPage(PageSizes.A4);
+    pageNo++;
+    const right = width - margin;
+    if (pageNo === 1) {
+      const mark = logo.scaleToFit(nct ? 178 : 165, nct ? 63 : 65);
+      page.drawImage(logo, { ...mark, x: nct ? margin : (width - mark.width) / 2, y: height - 30 - mark.height });
+      if (nct) {
+        drawText('PURCHASE ORDER', right, 36, 23, { bold: true, align: 'right' });
+        drawText(model.issuer, margin, 97, 11, { bold: true });
+      } else {
+        drawText(model.issuer, width / 2, 101, 11, { bold: true, align: 'center' });
+        drawText('PURCHASE ORDER', width / 2, 119, 21, { bold: true, align: 'center' });
+      }
+      const headerEnd = nct ? 114 : 148;
+      line(headerEnd, accent, 1.25);
+      if (!nct) line(headerEnd + 4, accent, 0.55);
+      drawText('PO No.: ' + model.number, right, headerEnd + 14, 11, { bold: true, align: 'right' });
+      drawText(model.date, right, headerEnd + 32, 9, { align: 'right' });
+      drawText(model.email, margin, headerEnd + 14, 9);
+      const top = headerEnd + 54;
+      const supplierEnd = address('Supplier', [model.supplier, model.supplierAddress].filter(Boolean).join('\n'), margin, top, 246);
+      const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
+      y = Math.max(supplierEnd, shippingEnd) + 16;
+      if (y > 390) throw Error('Issue P.O.: The supplier or delivery address is too long for the document.');
+    } else {
+      drawText(model.issuer, margin, 36, 11, { bold: true });
+      drawText('PO No.: ' + model.number, right, 36, 11, { bold: true, align: 'right' });
+      drawText(model.supplier, margin, 52, 9);
+      line(68, accent, 1.1);
+      y = 81;
+    }
+    if (nct) rect(y, 30, accent);
+    else { line(y, accent); rect(y + 0.5, 29, color('#f7f4ed')); line(y + 30, accent); }
+    headings.forEach((parts, i) => parts.forEach((label, j) =>
+      drawText(label, columns[i] + (i < 3 ? 5 : i === 3 ? 20 : i === 4 ? 23 : -5), y + (parts.length === 1 ? 10 : 4) + j * 11, j ? 7.5 : 9,
+        { bold: !j, color: nct ? paper.plain : ink, align: i < 3 ? 'left' : i === 3 ? 'center' : 'right' })));
+    y += 30;
+  }
+  const groups = model.groups.map(group => group.map(row => {
+    const title = wrap((row.free ? 'FOC ' : '') + row.title, 253, 9);
+    const packing = row.packing ? wrap(row.packing, 253, 8) : [];
+    return { ...row, titleLines: title, packingLines: packing, height: 10 + title.length * 11 + packing.length * 10 };
+  }));
+  let index = 0;
+  const footer = () => drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
+  startPage();
+  for (const [groupIndex, group] of groups.entries()) {
+    const required = group.reduce((sum, row) => sum + row.height, 0);
+    const limit = height - (groupIndex === groups.length - 1 ? lastTableBottom : tableBottom);
+    if (y + required > limit) { footer(); startPage(); }
+    if (y + required > limit) throw Error('Issue P.O.: A product group is too tall for one page.');
+    for (const entry of group) {
+      if (entry.free) rect(y, entry.height, paper.cream);
+      drawText(++index, columns[0] + 5, y + 6, 9);
+      entry.titleLines.forEach((value, rowIndex) => {
+        const x = columns[1] + 5, top = y + 6 + rowIndex * 11;
+        if (entry.free && rowIndex === 0 && value.startsWith('FOC ')) {
+          drawText('FOC', x, top, 9, { bold: true, color: paper.brown });
+          drawText(value.slice(4), x + bold.widthOfTextAtSize('FOC ', 9) + 1.25, top, 9);
+        } else drawText(value, x, top, 9);
+      });
+      entry.packingLines.forEach((value, rowIndex) => drawText(value, columns[1] + 5, y + 6 + entry.titleLines.length * 11 + rowIndex * 10, 8, { color: paper.muted }));
+      drawText(entry.barcode, columns[2] + 5, y + 6, 8.5);
+      drawText(entry.quantity, columns[3] + 20, y + 6, 9, { align: 'center' });
+      drawText(entry.unitPrice, columns[4] + 23, y + 6, 9, { align: 'right' });
+      drawText(money(entry.amount), columns[5] - 5, y + 6, 9, { bold: true, align: 'right' });
+      y += entry.height;
+      line(y);
+    }
+  }
+  drawText('Prepared by: ' + model.preparedBy, margin, y + 22, 9);
+  drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 39, 8, { color: paper.muted });
+  drawText('ORDER TOTAL', width - margin, y + 17, 9, { bold: true, align: 'right', color: accent });
+  drawText('MYR ' + money(model.total), width - margin, y + 31, 19, { bold: true, align: 'right' });
+  footer();
+  return Buffer.from(await pdf.save());
+}

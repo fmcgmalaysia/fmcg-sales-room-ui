@@ -119,9 +119,45 @@ dialog.task-dialog{width:460px;max-width:calc(100vw - 32px);padding:0;font-size:
 @media(max-width:700px){#modal .supplier-stock-notice .review-stock-btn{min-height:36px;height:36px}#modal .stock-use-table th:last-child{width:100px}#modal .stock-use-table input[type=number]{height:38px;font-size:16px}#modal .stock-use-table .stock-legacy-choice{min-height:40px}}
 #app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-net{font-weight:500!important}
 #app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-line{font-weight:800!important}
-</style><meta name="purchase-use-stock-build" content="20261206-purchase-use-stock-dialog-v1"></head><body class="purchase-dialog-standard">
+</style><meta name="purchase-use-stock-build" content="20261206-purchase-use-stock-dialog-v1"><meta name="purchase-issue-po-build" content="20261210-purchase-issue-po-v1">
+<style>
+#modal.po-dialog:has(#issuePoPreview){width:210mm;max-width:calc(100vw - 24px)}
+.issue-po-sheet{--po-ink:#19264c;--po-rule:#d7dce2;--po-accent:#19264c;background:#fff;color:var(--po-ink);border:1px solid var(--po-rule);font:14px/1.4 Arial,sans-serif;padding:clamp(14px,2.5vw,28px);max-width:100%;margin:0 auto}
+.issue-po-sheet.ghr{--po-ink:#252321;--po-accent:#967139}
+.issue-po-sheet .issue-po-brand{background:transparent;color:inherit;padding:0 0 10px;margin:0 0 8px;border-bottom:2px solid var(--po-accent);display:grid;gap:5px;position:static;min-height:0}
+.issue-po-sheet.nct .issue-po-brand{grid-template-columns:minmax(0,1fr) auto}
+.issue-po-sheet.nct .issue-po-brand b{grid-row:2}
+.issue-po-sheet.nct .issue-po-title{grid-column:2;grid-row:1}
+.issue-po-sheet.ghr .issue-po-brand{justify-items:center;border-bottom:4px double var(--po-accent)}
+.issue-po-sheet .issue-po-brand img{width:clamp(100px,26vw,220px);height:68px;object-fit:contain;object-position:left}
+.issue-po-sheet.ghr .issue-po-brand img{object-position:center}
+.issue-po-title{font-size:clamp(17px,2.7vw,28px);line-height:1.18;margin-top:5px}
+.issue-po-metadata,.issue-po-addresses,.issue-po-sheet .issue-po-totals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.issue-po-metadata div,.issue-po-sheet .issue-po-totals div:last-child{text-align:right}
+.issue-po-metadata span,.issue-po-addresses span,.issue-po-addresses strong,.issue-po-sheet .issue-po-totals span{display:block;white-space:pre-line;overflow-wrap:anywhere}
+.issue-po-addresses{margin:18px 0}
+.issue-po-addresses b{display:block;color:var(--po-accent);margin-bottom:5px}
+.issue-po-scroll{overflow:auto}
+.issue-po-sheet table{width:100%;min-width:575px;table-layout:fixed;border-collapse:collapse;color:inherit;font-size:13px}
+.issue-po-sheet col:first-child{width:5%}.issue-po-sheet col:nth-child(2){width:50%}.issue-po-sheet col:nth-child(3){width:17%}.issue-po-sheet col:nth-child(4){width:7%}
+.issue-po-sheet col:nth-child(5),.issue-po-sheet col:nth-child(6){width:10.5%}
+.issue-po-sheet th,.issue-po-sheet td{padding:6px 7px;text-align:left;border:0;border-bottom:1px solid var(--po-rule);white-space:normal;background:transparent;vertical-align:top;overflow-wrap:anywhere;height:auto;line-height:1.35}
+.issue-po-sheet th{background:var(--po-accent);color:#fff;vertical-align:middle}
+.issue-po-sheet.ghr th{background:#f7f4ed;color:inherit;border-top:1px solid var(--po-accent);border-bottom:1px solid var(--po-accent)}
+.issue-po-sheet :is(th,td):nth-child(4){text-align:center}
+.issue-po-sheet :is(th,td):nth-child(n+5){text-align:right}
+.issue-po-sheet td:nth-child(2){font-weight:500}
+.issue-po-sheet td:last-child{font-weight:700}
+.issue-po-sheet td small{display:block;color:#44536a;font-size:11px}
+.issue-po-sheet th small{display:block;color:inherit;font-size:10px;font-weight:400}
+.issue-po-sheet .free td{background:#f7f1df}.issue-po-foc{color:#5b482b}
+.issue-po-sheet .issue-po-totals{padding:16px 0 0;background:transparent;color:inherit;font-size:12px;border:0}
+.issue-po-sheet .issue-po-totals strong{font-size:clamp(17px,2.3vw,24px)}
+.issue-po-open{margin:10px 0}
+</style>
+</head><body class="purchase-dialog-standard">
 <header data-master-workroom-header data-app-header-search='#dashboardCustomerSearch,#poSearch,#activitySearch,#ledgerSearch' data-app-header-search-region="#app" class="purchase-header"><strong class="master-brand"><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span class="dept">Purchase Department</span><label class="company-picker"><span class="company-picker-label">Company</span><select id="companySelect" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select></label><span id="session" class="session">Verifying staff…</span></header>
 <nav aria-label="Purchase navigation"><button data-view="dashboard" class="active">Dashboard</button><button data-view="active">Active Orders</button><button data-view="po">Purchase Order</button><button data-view="payments">Payment Follow-up</button><button data-view="pohistory">Purchase History</button><button data-view="history">Activity History</button><button data-view="stock">Stock Actions</button><span id="workspaceCompany" class="company-pill">NCT</span><span class="demo">Master CMS</span></nav>
 <div id="liveStatus" class="live-status" role="status" aria-live="polite"></div><button id="refresh" type="button" class="workspace-read-retry" hidden>Retry loading</button><section id="saveTracker" class="save-tracker" aria-label="Pending save 待确认保存" role="status" hidden></section><div id="taskSignals" style="margin:0 24px"></div><main id="app"><div class="live-empty">正在读取真实采购资料…</div></main>
-<dialog id="modal"><div id="dialogContent"></div></dialog><script src="display-rows.js?v=20261206-purchase-sort-id-only-v1"></script><script src="task-info-20261124-receipt-compact-v1.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-grid.js?v=20261206-purchase-since-two-lines-v1"></script><script src="supplier-allocation-20261125-sourcing-handoff.js?v=20261209-supplier-split-workflow-v1"></script><script src="dashboard.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-chat-purchase-english-20261129.js?v=20261209-receipt-correction-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="customer-allocation-plan.js?v=20261106-purchase-waiting-borrow-v1-opening-lots-v1"></script><script src="customer-allocation.js?v=20261206-purchase-use-stock-dialog-v1"></script><script src="app-20261125-dashboard-handle.js?v=20261209-receipt-correction-v1"></script><script src="stock-exceptions-purchase-english-20261129.js"></script><script src="active-layout.js?v=20261206-purchase-stock-visibility-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<dialog id="modal"><div id="dialogContent"></div></dialog><script src="display-rows.js?v=20261206-purchase-sort-id-only-v1"></script><script src="task-info-20261124-receipt-compact-v1.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-grid.js?v=20261206-purchase-since-two-lines-v1"></script><script src="supplier-allocation-20261125-sourcing-handoff.js?v=20261209-supplier-split-workflow-v1"></script><script src="dashboard.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-chat-purchase-english-20261129.js?v=20261209-receipt-correction-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="customer-allocation-plan.js?v=20261106-purchase-waiting-borrow-v1-opening-lots-v1"></script><script src="customer-allocation.js?v=20261206-purchase-use-stock-dialog-v1"></script><script src="app-20261125-dashboard-handle.js?v=20261210-purchase-issue-po-v1"></script><script src="stock-exceptions-purchase-english-20261129.js"></script><script src="active-layout.js?v=20261206-purchase-stock-visibility-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
 <script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>
