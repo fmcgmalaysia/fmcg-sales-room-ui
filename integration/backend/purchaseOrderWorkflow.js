@@ -124,7 +124,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
   }
   async function deleteDocument({company,staff,requestId,input}){
     if(!documentService)throw Error('Document deletion is not connected.');
-    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{purchaseOrder:input},prepare:async()=>{
+    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,recoverCompleted:undefined,input:{purchaseOrder:input},prepare:async()=>{
       const row=(await list(company,staff)).find(row=>row.id===input.id);requireConfirmedProcurement(row);
       if(!row||row.version!==input.version)throw Error('Purchase order changed. Refresh before saving; your input is retained.');
       const current=await store.read(PURCHASE_ORDER_COLLECTION,row.id),details=current?.details||{},document=details.documents?.find(doc=>doc.fileId===input.fileId);
@@ -189,7 +189,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
       payload=input.base64;
       journalInput={id:input.id,version:input.version,action:'DOCUMENT',type:input.type,date:input.date,number:text(input.number),reason:text(input.reason),declaredCents:input.declaredCents,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,...(input.type==='CN'?{cnReason:text(input.cnReason),receiptCaseId:text(input.receiptCaseId),receiptCaseSignature:text(input.receiptCaseSignature),receiptDecisionRevision:text(input.receiptDecisionRevision)}:{}),...(input.issueId?{issueId:input.issueId}:{})};
     }
-    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{purchaseOrder:journalInput},prepare:async()=>{
+    return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,recoverCompleted:undefined,input:{purchaseOrder:journalInput},prepare:async()=>{
       const workspace=issuing?await readWorkspace(company,staff):null;
       const rows=await list(company,staff,workspace),row=rows.find(row=>row.id===input.id);
       requireConfirmedProcurement(row);
@@ -241,7 +241,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
             if(documentInput.cnReason==='DISCOUNT_REBATE'||!required||required.signature!==documentInput.receiptCaseSignature||required.decisionRevision!==documentInput.receiptDecisionRevision)throw Error('Purchase order changed. The CN shortfall decision changed. Refresh and select the current case.');
             cnMetadata={receiptCaseId:required.caseId,receiptCaseSignature:required.signature,receiptDecisionRevision:required.decisionRevision};
           }else if(documentInput.receiptCaseSignature||documentInput.receiptDecisionRevision)throw Error('Purchase order changed. Select the CN shortfall case.');
-          cnMetadata.cnReason=documentInput.cnReason;
+          cnMetadata={...cnMetadata,cnReason:documentInput.cnReason};
         }
         const uploadDate=now().toISOString();
         const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(uploadDate));
@@ -250,10 +250,10 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
         if(row.documents.some(doc=>doc.linked&&!doc.superseded&&doc.sha256===documentDigest.sha256&&doc.type===documentInput.type&&doc.number===text(documentInput.number)))throw Error('This document is already linked to the purchase order.');
         const allocated=await documentService({action:'ALLOCATE',company});
         upload={action:'UPLOAD',company,poId:row.id,fileId:allocated.fileId,name,type:documentInput.type,sha256:documentDigest.sha256};
-        const document={fileId:allocated.fileId,name,type:documentInput.type,number:text(documentInput.number),date:documentDate,...cnMetadata,size:documentDigest.size,sha256:documentDigest.sha256,linked:true,...(Number.isSafeInteger(documentInput.declaredCents)?{declaredCents:documentInput.declaredCents}:{}),uploadedAt:uploadDate,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId,...(issuing?{systemIssued:true}:{})};
-        if(['PO','PI','SO','INV','CN'].includes(documentInput.type))document.procurementRevision=row.procurementRevision;
-        if(documentInput.type==='PO')document.contentVersion=row.contentVersion;
-        if(issue){document.superseded=true;document.pendingIssueId=issue.id;}
+        const document={fileId:allocated.fileId,name,type:documentInput.type,number:text(documentInput.number),date:documentDate,...cnMetadata,size:documentDigest.size,sha256:documentDigest.sha256,linked:true,...(Number.isSafeInteger(documentInput.declaredCents)?{declaredCents:documentInput.declaredCents}:{}),uploadedAt:uploadDate,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId,...(issuing?{systemIssued:true}:{}),
+          ...(['PO','PI','SO','INV','CN'].includes(documentInput.type)?{procurementRevision:row.procurementRevision}:{}),
+          ...(documentInput.type==='PO'?{contentVersion:row.contentVersion}:{}),
+          ...(issue?{superseded:true,pendingIssueId:issue.id}:{})};
         patch={documents:[...(before.documents||[]).map(doc=>documentInput.type==='PO'&&!issue&&doc.type==='PO'&&doc.linked?{...doc,superseded:true,supersededBy:document.fileId}:doc),document],...(documentInput.type==='INV'?{finalInvoiceComplete:true}:{}),...(issue?{documentIssues:before.documentIssues.map(item=>item.id===issue.id?{...item,status:'AWAITING_REVIEW',response:{reason,fileId:document.fileId,sha256:document.sha256,at:document.uploadedAt,by:staff.staffName,byStaffId:staff.staffId}}:item)}:{})};
       } else if(input.action==='ACK_PAYMENT'){
         const payment=row.finance.payments.find(payment=>payment.id===input.paymentId&&payment.confirmed&&payment.direction!=='REFUND'&&payment.proof?.linked);

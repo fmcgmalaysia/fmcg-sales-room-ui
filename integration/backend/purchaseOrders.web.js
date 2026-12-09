@@ -25,7 +25,7 @@ const orders=createPurchaseOrderOperations({store,names:PURCHASE_COLLECTIONS,doc
 },readWorkspace:async(company,staff)=>{
   const names=PURCHASE_COLLECTIONS[company];
   const [orderRows,tasks,activity,suppliers]=await Promise.all([store.all(names.orders),store.all(names.tasks),store.all(names.activity),store.all('SharedSuppliers')]);
-  return projectPurchaseWorkspace({company,orders:orderRows,tasks,activity,suppliers,staff});
+  return projectPurchaseWorkspace({company,orders:orderRows,tasks,activity,suppliers,staff,confirmedState:undefined});
 }});
 export const getPurchaseOrders=webMethod(Permissions.SiteMember,async(company,previewTaskId=undefined)=>{
   const staff=await getPurchaseStaffContext(company,'VIEW');
