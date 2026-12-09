@@ -4,7 +4,7 @@ import { PO_LOGOS } from 'backend/purchaseIssueLogos.js';
 
 const companies = {
   NCT: { name: 'North Cape Trading Sdn. Bhd.', ink: '#19264c', accent: '#19264c' },
-  GHR: { name: 'Global HR Sdn. Bhd.', ink: '#252321', accent: '#967139' }
+  GHR: { name: 'Global HR Holdings Sdn. Bhd.', ink: '#252321', accent: '#967139' }
 };
 const receivingAddress = '2, Jalan Cenderai 27,\nTaman Perindustrian Kota Puteri,\n81750 Masai, Johor.';
 const text = value => String(value ?? '').trim();
