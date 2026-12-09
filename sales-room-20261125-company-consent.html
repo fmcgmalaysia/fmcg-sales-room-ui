@@ -25,7 +25,7 @@ if (window.parent === window && window.location.hostname === 'fmcgmalaysia.githu
 </script>
 <meta charset="utf-8">
 <meta name="build-version" content="20261116-sales-adjustment-confirmation-v1">
-<meta name="sales-order-review-build" content="20261209-sales-order-review-in-place-v2">
+<meta name="sales-order-review-build" content="20261209-sales-room-loading-v1">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@400;500;600;700;800&family=Wix+Madefor+Text:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -949,7 +949,17 @@ let customerRecords=[];let customerAccessView='ACTIVE';let salesProgressCustomer
 const quoteWorkSnapshotKey='sales-room-quote-work-v1';let quoteWorkSnapshot={};let customerRenderFingerprint='';let customerDirectoryPending=false;let customerRefreshPending=false;let quoteWorkRetryTimer=null;
 try{quoteWorkSnapshot=JSON.parse(sessionStorage.getItem(quoteWorkSnapshotKey)||'{}')||{}}catch(_){quoteWorkSnapshot={}}
 function stabilizeQuoteWork(customers){let changed=false;const rows=(customers||[]).map(customer=>{const id=String(customer.customerId||'');if(!id)return customer;if(customer.quoteWorkStatusAvailable!==false){const snapshot={quoteRiskCount:Math.max(0,Number(customer.quoteRiskCount)||0),pendingQuoteCount:Math.max(0,Number(customer.pendingQuoteCount)||0),redSignalCount:Math.max(0,Number(customer.redSignalCount)||0),lowGpCount:Math.max(0,Number(customer.lowGpCount)||0)};if(JSON.stringify(quoteWorkSnapshot[id])!==JSON.stringify(snapshot)){quoteWorkSnapshot[id]=snapshot;changed=true}return customer}const snapshot=quoteWorkSnapshot[id];return snapshot?{...customer,...snapshot,quoteWorkStatusAvailable:true,quoteWorkStatusStale:true}:customer});if(changed){try{sessionStorage.setItem(quoteWorkSnapshotKey,JSON.stringify(quoteWorkSnapshot))}catch(_){}}return rows}
-function requestCustomerRefresh(){if(customerRefreshPending||document.hidden)return;customerRefreshPending=true;window.parent.postMessage({type:'SALES_ROOM_CUSTOMERS_REQUEST'},'*');setTimeout(()=>{customerRefreshPending=false},12000)}
+const salesOperationalViews=new Set(['dashboard','customers','activity']);
+const salesCustomerRefreshInterval=60000;
+let salesCustomerRefreshAfter=0;
+function requestCustomerRefresh(){
+  const now=Date.now(),view=document.querySelector('.view.active')?.id;
+  if(!salesRoomHandshakeComplete||customerRefreshPending||document.hidden||!salesOperationalViews.has(view)||now<salesCustomerRefreshAfter)return;
+  salesCustomerRefreshAfter=now+salesCustomerRefreshInterval;
+  customerRefreshPending=true;
+  window.parent.postMessage({type:'SALES_ROOM_CUSTOMERS_REQUEST'},'*');
+  setTimeout(()=>{customerRefreshPending=false},12000);
+}
 let assignableStaff=[];let currentCustomerId='';let salesActivityData={summaries:[],events:[]};let confirmedOrders=[];let pendingOrderSubmission=null;let pendingReactivation=null;const qdWindows=new Map();const routeRequestsInFlight=new Set();
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function customerDisplayName(customer){return String(customer?.customerShortName||customer?.companyName||customer?.customerId||'Customer').trim()}
@@ -989,6 +999,9 @@ function renderCustomerDirectory(payload){
   customerRecords=payload.customers.map(customer=>({...customer,operationalPending:true}));
   updateAccessTabs();
   applyCustomerFilters();
+  document.getElementById('customerCount').textContent=customerRecords.filter(customer=>customerAccessState(customer)==='ACTIVE').length;
+  document.getElementById('customerCountNote').innerHTML='<span>Catalogue access: Active</span><span class="metric-zh-note">目录访问已启用</span>';
+  renderDashboardLoginStream(customerRecords);
   const status=document.getElementById('customerRefreshStatus');
   status.textContent='Loading selection, quotation and order information…';
   status.hidden=false;
@@ -1046,7 +1059,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   },true);
   new MutationObserver(positionSalesMobileMenu).observe(document.getElementById("orderDetailArea"),{childList:true});
 });
-function showView(id){if(!salesNavigationAllowed())return false;if(id==='orders'){pendingSalesQtyEdit=null;pendingSalesPoEdit=null;document.getElementById('orderDetailArea').innerHTML=''}document.body.classList.toggle('dashboard-view',id==='dashboard');document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));positionSalesMobileMenu();document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(id==='order-progress'&&salesProgressCustomerId)requestSalesOrderProgress();if(id==='orders'||id==='activity')window.parent.postMessage({type:'SALES_ROOM_CONFIRMED_ORDERS_REQUEST'},'*')}
+function showView(id){if(!salesNavigationAllowed())return false;if(id==='orders'){pendingSalesQtyEdit=null;pendingSalesPoEdit=null;document.getElementById('orderDetailArea').innerHTML=''}document.body.classList.toggle('dashboard-view',id==='dashboard');document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));positionSalesMobileMenu();document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(salesOperationalViews.has(id))requestCustomerRefresh();if(id==='order-progress'&&salesProgressCustomerId)requestSalesOrderProgress();if(id==='orders'||id==='activity')window.parent.postMessage({type:'SALES_ROOM_CONFIRMED_ORDERS_REQUEST'},'*')}
 document.querySelectorAll('.nav button[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));document.querySelectorAll('.jump-new').forEach(b=>b.onclick=()=>showView('new'));document.getElementById('logoutBtn').onclick=()=>window.parent.postMessage({type:'SALES_ROOM_LOGOUT'},'*');document.getElementById('dashboardCatalogueLink').href=catalogueUrl('');
 document.getElementById('progressCustomerTrigger').onclick=()=>{const menu=document.getElementById('progressCustomerMenu'),open=menu.hidden;menu.hidden=!open;document.getElementById('progressCustomerTrigger').setAttribute('aria-expanded',String(open))};document.addEventListener('click',event=>{const picker=document.getElementById('progressCustomerPicker');if(picker&&!picker.contains(event.target)){document.getElementById('progressCustomerMenu').hidden=true;document.getElementById('progressCustomerTrigger').setAttribute('aria-expanded','false')}});document.getElementById('progressRefresh').onclick=requestSalesOrderProgress;
 document.querySelectorAll('#customerForm .uppercase-entry').forEach(input=>input.addEventListener('input',e=>{const start=e.target.selectionStart,end=e.target.selectionEnd;e.target.value=e.target.value.toUpperCase();if(start!==null&&end!==null)e.target.setSelectionRange(start,end)}));
@@ -1334,6 +1347,7 @@ window.addEventListener('message',e=>{
     }
   }
   if(m.type==='SALES_ROOM_CUSTOMERS'){
+    if(m.ok)salesCustomerRefreshAfter=Date.now()+salesCustomerRefreshInterval;
     if(m.ok&&m.operationalPending&&Array.isArray(m.customers))renderCustomerDirectory(m);
     else if(m.ok)renderCustomers(m);
     else{customerRefreshPending=false;customerLoadError(m.error)}

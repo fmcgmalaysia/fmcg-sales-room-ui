@@ -46,7 +46,7 @@ async function loadCurrentStaff() {
 
 $w.onReady(function () {
   const salesRoom = $w('#html1');
-  salesRoom.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/sales-room-20261125-company-consent.html?verify=20261209-sales-order-review-in-place-v2';
+  salesRoom.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/sales-room-20261125-company-consent.html?verify=20261209-sales-room-loading-v1';
   const staffPromise = loadCurrentStaff();
   // Only files returned by the authorized history read may leave the embed.
   const historyFiles = new Map();
@@ -62,24 +62,31 @@ $w.onReady(function () {
   let customerDirectorySent = false;
   let readyBootstrapInFlight = false;
 
+  async function readFirstCustomerDirectory() {
+    try {
+      const directory = await getSalesRoomCustomers();
+      if (directory?.ok && !customerDirectorySent) {
+        salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...directory, operationalPending: true });
+        customerDirectorySent = true;
+      }
+    } catch (error) {
+      console.warn('Sales Room customer directory read failed', error);
+    }
+  }
+
   async function publishCustomers() {
     if (!(await staffPromise).authorized) return;
-    if (!customerDirectorySent) {
-      try {
-        const directory = await getSalesRoomCustomers();
-        if (directory?.ok) {
-          salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...directory, operationalPending: true });
-          customerDirectorySent = true;
-        }
-      } catch (error) {
-        console.warn('Sales Room customer directory read failed', error);
-      }
+    const directory = customerDirectorySent ? null : readFirstCustomerDirectory();
+    try {
+      const response = await getSalesRoomCustomersOperational();
+      if (response?.ok) customerDirectorySent = true;
+      else await directory;
+      salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...response });
+      return response;
+    } catch (error) {
+      await directory;
+      throw error;
     }
-
-    const response = await getSalesRoomCustomersOperational();
-    salesRoom.postMessage({ type: 'SALES_ROOM_CUSTOMERS', ...response });
-    if (response?.ok) customerDirectorySent = true;
-    return response;
   }
 
   function refreshCustomersFromCms() {
