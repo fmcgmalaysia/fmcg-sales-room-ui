@@ -755,13 +755,13 @@ const stages=[
       '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.unitPrice)+'</td><td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
     const title='<strong class="issue-po-title">PURCHASE ORDER</strong>';
     return '<article class="issue-po-sheet '+(model.company==='GHR'?'ghr':'nct')+'">'+
-      '<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b>'+title+'</div>'+
-      '<div class="issue-po-metadata"><span>'+esc(model.email)+'</span><div><b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div></div>'+
+      '<div class="issue-po-letterhead"><div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>'+
+      '<div class="issue-po-metadata">'+title+'<b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div></div>'+
       '<div class="issue-po-addresses"><div><b>Supplier</b><strong>'+esc(model.supplier)+'</strong><span>'+esc(model.supplierAddress)+'</span></div>'+
       '<div><b>'+esc(model.transport)+'</b><span>'+esc(model.shippingAddress)+'</span></div></div>'+
       '<div class="issue-po-scroll"><table aria-label="Purchase order items"><colgroup><col><col><col><col><col><col></colgroup>'+
       '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR</small></th><th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
-      '<div class="issue-po-totals"><div><b>Prepared by: '+esc(model.preparedBy)+'</b><span>Quote this P.O. number on the delivery order and invoice.</span></div><div><span>Order total</span><strong>MYR '+esc(amount(model.total))+'</strong></div></div></article>';
+      '<div class="issue-po-totals"><div><b>Prepared by: '+esc(model.preparedBy)+'</b><span>Purchasing contact: '+esc(model.email)+'</span><span>Quote this P.O. number on the delivery order and invoice.</span></div><div><span>Order total</span><strong>MYR '+esc(amount(model.total))+'</strong></div></div></article>';
   }
   async function reviewPo(id){
     const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;

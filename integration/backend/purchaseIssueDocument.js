@@ -124,36 +124,42 @@ export async function renderPurchaseIssue(model) {
   function rect(top, rowHeight, fill) {
     page.drawRectangle({ x: margin, y: height - top - rowHeight, width: width - margin * 2, height: rowHeight, color: fill });
   }
-  function address(label, value, x, top, maxWidth) {
+  function address(label, value, x, top, maxWidth, name = '') {
     drawText(label, x, top, 9, { bold: true, color: accent });
-    const lines = value ? wrap(value, maxWidth, 9) : [];
-    lines.forEach((value, i) => drawText(value, x, top + 15 + i * 12, 9));
-    return top + 16 + lines.length * 12;
+    let next = top + 12;
+    if (name) {
+      for (const part of wrap(name, maxWidth, 9, bold)) {
+        drawText(part, x, next, 9, { bold: true });
+        next += 11;
+      }
+    }
+    if (value) {
+      for (const part of wrap(value, maxWidth, 9)) {
+        drawText(part, x, next, 9);
+        next += 11;
+      }
+    }
+    return next;
   }
   function startPage() {
     page = pdf.addPage(PageSizes.A4);
     pageNo++;
     const right = width - margin;
     if (pageNo === 1) {
-      const mark = logo.scaleToFit(nct ? 178 : 165, nct ? 63 : 65);
-      page.drawImage(logo, { ...mark, x: nct ? margin : (width - mark.width) / 2, y: height - 30 - mark.height });
-      if (nct) {
-        drawText('PURCHASE ORDER', right, 36, 23, { bold: true, align: 'right' });
-        drawText(model.issuer, margin, 97, 11, { bold: true });
-      } else {
-        drawText(model.issuer, width / 2, 101, 11, { bold: true, align: 'center' });
-        drawText('PURCHASE ORDER', width / 2, 119, 21, { bold: true, align: 'center' });
-      }
-      const headerEnd = nct ? 114 : 148;
-      line(headerEnd, accent, 1.25);
-      if (!nct) line(headerEnd + 4, accent, 0.55);
-      drawText('PO No.: ' + model.number, right, headerEnd + 14, 11, { bold: true, align: 'right' });
-      drawText(model.date, right, headerEnd + 32, 9, { align: 'right' });
-      drawText(model.email, margin, headerEnd + 14, 9);
-      const top = headerEnd + 54;
-      const supplierEnd = address('Supplier', [model.supplier, model.supplierAddress].filter(Boolean).join('\n'), margin, top, 246);
+      const mark = logo.scaleToFit(nct ? 122 : 62, nct ? 36 : 42);
+      page.drawImage(logo, { ...mark, x: margin, y: height - 27 - mark.height });
+      if (nct) drawText(model.issuer, margin, 67, 10, { bold: true });
+      else drawText(model.issuer, margin + mark.width + 11, 42, 11, { bold: true });
+      drawText('PURCHASE ORDER', right, 28, 19, { bold: true, align: 'right' });
+      drawText('PO No.: ' + model.number, right, 51, 10, { bold: true, align: 'right' });
+      drawText(model.date, right, 65, 9, { align: 'right' });
+
+      line(83, accent, 1.1);
+      if (!nct) line(86, accent, 0.55);
+      const top = 96;
+      const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
       const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
-      y = Math.max(supplierEnd, shippingEnd) + 16;
+      y = Math.max(supplierEnd, shippingEnd) + 8;
       if (y > 390) throw Error('Issue P.O.: The supplier or delivery address is too long for the document.');
     } else {
       drawText(model.issuer, margin, 36, 11, { bold: true });
@@ -202,7 +208,8 @@ export async function renderPurchaseIssue(model) {
     }
   }
   drawText('Prepared by: ' + model.preparedBy, margin, y + 22, 9);
-  drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 39, 8, { color: paper.muted });
+  drawText('Purchasing contact: ' + model.email, margin, y + 35, 8, { color: paper.muted });
+  drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 47, 8, { color: paper.muted });
   drawText('ORDER TOTAL', width - margin, y + 17, 9, { bold: true, align: 'right', color: accent });
   drawText('MYR ' + money(model.total), width - margin, y + 31, 19, { bold: true, align: 'right' });
   footer();
