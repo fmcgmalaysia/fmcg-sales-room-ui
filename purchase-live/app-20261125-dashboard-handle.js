@@ -756,10 +756,15 @@ const stages=[
     const ghr=model.company==='GHR';
     const brand='<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>';
     const metadata='<div class="issue-po-metadata"><strong class="issue-po-title">PURCHASE ORDER</strong><b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span></div>';
-    return '<article class="issue-po-sheet '+(ghr?'ghr':'nct')+'">'+
-      '<div class="issue-po-letterhead">'+(ghr?metadata+brand:brand+metadata)+'</div>'+
-      '<div class="issue-po-addresses"><div><b>Supplier</b><strong>'+esc(model.supplier)+'</strong><span>'+esc(model.supplierAddress)+'</span></div>'+
-      '<div><b>'+esc(model.transport)+'</b><span>'+esc(model.shippingAddress)+'</span></div></div>'+
+    const supplier='<strong>'+esc(model.supplier)+'</strong><span>'+esc(model.supplierAddress)+'</span>';
+    const shipping='<span>'+esc(model.shippingAddress)+'</span>';
+    const shippingLabel='<b>'+esc(model.transport)+'</b>';
+    const heading=ghr?
+      '<div class="issue-po-issuer">'+brand+'</div><div class="issue-po-order-brief">'+metadata+
+        '<div class="issue-po-addresses"><div><b>Supplier</b><div>'+supplier+'</div></div><div>'+shippingLabel+'<div>'+shipping+'</div></div></div></div>':
+      '<div class="issue-po-letterhead">'+brand+metadata+'</div>'+
+        '<div class="issue-po-addresses"><div><b>Supplier</b>'+supplier+'</div><div>'+shippingLabel+shipping+'</div></div>';
+    return '<article class="issue-po-sheet '+(ghr?'ghr':'nct')+'">'+heading+
       '<div class="issue-po-scroll"><table aria-label="Purchase order items"><colgroup><col><col><col><col><col><col></colgroup>'+
       '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR</small></th><th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
       '<div class="issue-po-totals"><div><b>Prepared by: '+esc(model.preparedBy)+'</b><span>Purchasing contact: '+esc(model.email)+'</span><span>Quote this P.O. number on the delivery order and invoice.</span></div><div><span>Order total</span><strong>MYR '+esc(amount(model.total))+'</strong></div></div></article>';

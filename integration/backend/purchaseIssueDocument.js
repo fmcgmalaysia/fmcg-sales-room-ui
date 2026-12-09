@@ -141,6 +141,46 @@ export async function renderPurchaseIssue(model) {
     }
     return next;
   }
+  function ghrAddress(label, value, top, name = '') {
+    const labelX = 258, valueX = 341, valueWidth = width - margin - valueX;
+    drawText(label, labelX, top, 9, { bold: true, color: accent });
+    let next = top;
+    if (name) {
+      for (const part of wrap(name, valueWidth, 9, bold)) {
+        drawText(part, valueX, next, 9, { bold: true });
+        next += 11;
+      }
+    }
+    if (value) {
+      for (const part of wrap(value, valueWidth, 9)) {
+        drawText(part, valueX, next, 9);
+        next += 11;
+      }
+    }
+    return Math.max(next, top + 11);
+  }
+  function ghrOrderDetails() {
+    const mark = logo.scaleToFit(65, 33);
+    page.drawImage(logo, { ...mark, x: margin, y: height - 26 - mark.height });
+    drawText(model.issuer, margin + mark.width + 10, 37, 11, { bold: true });
+    line(66, accent, 1.1);
+    const top = 77;
+    const supplierEnd = ghrAddress('Supplier', model.supplierAddress, top + 3, model.supplier);
+    page.drawLine({ start: { x: 258, y: height - supplierEnd - 3 },
+      end: { x: width - margin, y: height - supplierEnd - 3 }, thickness: 0.55, color: paper.line });
+    const shippingEnd = ghrAddress(model.transport, model.shippingAddress, supplierEnd + 9);
+
+    const titleX = margin + 11;
+    const number = wrap('PO No.: ' + model.number, 183, 10, bold);
+    const dateTop = top + 37 + number.length * 12;
+    const bottom = Math.max(dateTop + 16, shippingEnd + 4);
+    page.drawRectangle({ x: margin, y: height - bottom, width: 205, height: bottom - top, color: color('#f8f5ed') });
+    page.drawRectangle({ x: margin, y: height - bottom, width: 2, height: bottom - top, color: accent });
+    drawText('PURCHASE ORDER', titleX, top + 8, 19, { bold: true });
+    number.forEach((value, index) => drawText(value, titleX, top + 34 + index * 12, 10, { bold: true }));
+    drawText(model.date, titleX, dateTop, 9);
+    return bottom + 10;
+  }
   function startPage() {
     page = pdf.addPage(PageSizes.A4);
     pageNo++;
@@ -154,26 +194,11 @@ export async function renderPurchaseIssue(model) {
         drawText('PO No.: ' + model.number, right, 51, 10, { bold: true, align: 'right' });
         drawText(model.date, right, 65, 9, { align: 'right' });
         line(83, accent, 1.1);
-      } else {
-        drawText('PURCHASE ORDER', margin, 28, 22, { bold: true });
-        drawText('PO No.: ' + model.number, margin, 56, 10, { bold: true });
-        drawText(model.date, margin, 70, 9);
-        const mark = logo.scaleToFit(80, 39);
-        const center = right - 64;
-        page.drawImage(logo, { ...mark, x: center - mark.width / 2, y: height - 25 - mark.height });
-        drawText(model.issuer, center, 68, 10, { bold: true, align: 'center' });
-        line(86, accent, 1.1);
-        line(89, accent, 0.55);
-      }
-      const top = nct ? 96 : 99;
-      const supplierEnd = address('Supplier', model.supplierAddress, margin, top, nct ? 246 : 236, model.supplier);
-      const shippingEnd = address(model.transport, model.shippingAddress, nct ? 306 : 314, top, nct ? 245 : 238);
-      const addressesEnd = Math.max(supplierEnd, shippingEnd);
-      if (!nct) {
-        page.drawLine({ start: { x: 299, y: height - top }, end: { x: 299, y: height - addressesEnd + 3 },
-          thickness: 0.65, color: accent });
-      }
-      y = addressesEnd + 8;
+        const top = 96;
+        const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
+        const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
+        y = Math.max(supplierEnd, shippingEnd) + 8;
+      } else y = ghrOrderDetails();
       if (y > 390) throw Error('Issue P.O.: The supplier or delivery address is too long for the document.');
     } else {
       if (nct) {
@@ -191,7 +216,7 @@ export async function renderPurchaseIssue(model) {
       y = 81;
     }
     if (nct) rect(y, 30, accent);
-    else { line(y, accent); rect(y + 0.5, 29, color('#f7f4ed')); line(y + 30, accent); }
+    else { line(y, accent, 1.1); line(y + 30, accent, 0.8); }
     headings.forEach((parts, i) => parts.forEach((label, j) =>
       drawText(label, columns[i] + (i < 3 ? 5 : i === 3 ? 20 : i === 4 ? 23 : -5), y + (parts.length === 1 ? 10 : 4) + j * 11, j ? 7.5 : 9,
         { bold: !j, color: nct ? paper.plain : ink, align: i < 3 ? 'left' : i === 3 ? 'center' : 'right' })));
@@ -232,8 +257,13 @@ export async function renderPurchaseIssue(model) {
   drawText('Prepared by: ' + model.preparedBy, margin, y + 22, 9);
   drawText('Purchasing contact: ' + model.email, margin, y + 35, 8, { color: paper.muted });
   drawText('Quote this P.O. number on the delivery order and invoice.', margin, y + 47, 8, { color: paper.muted });
-  drawText('ORDER TOTAL', width - margin, y + 17, 9, { bold: true, align: 'right', color: accent });
-  drawText('MYR ' + money(model.total), width - margin, y + 31, 19, { bold: true, align: 'right' });
+  if (!nct) {
+    page.drawRectangle({ x: width - margin - 177, y: height - y - 59, width: 177, height: 46,
+      color: color('#f8f5ed') });
+  }
+  const totalRight = width - margin - (nct ? 0 : 10);
+  drawText('ORDER TOTAL', totalRight, y + 17, 9, { bold: true, align: 'right', color: accent });
+  drawText('MYR ' + money(model.total), totalRight, y + 31, 19, { bold: true, align: 'right' });
   footer();
   return Buffer.from(await pdf.save());
 }
