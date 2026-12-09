@@ -795,10 +795,28 @@ const stages=[
     const rows=data.tasks.filter(row=>!row.archived), values=[['orders','Active Orders',new Set(rows.map(row=>row.orderId)).size],['tasks','Purchase Tasks',rows.length],['payments','Payment Requests',null],['risk','At Risk',rows.filter(riskDeal).length]];
     return `<section class="dashboard-summary" aria-label="Company workload">${values.map(([key,label,n])=>`<div class="summary-item ${key==='risk'?'summary-risk':''}"><span class="summary-icon">${dashboardIcon(key)}</span><div><span class="summary-label">${label}</span>${n===null||n===0&&(key==='tasks'||key==='risk')?'<span class="summary-zero">—</span>':`<b>${n}</b>`}</div></div>`).join('')}</section>`;
   }
+  function supplierDirectoryRows(suppliers,tasks){
+    const bySupplier=new Map(suppliers.map(supplier=>[supplier.id,{supplier,tasks:[],earliestEtd:Number.MAX_SAFE_INTEGER}]));
+    for(const task of tasks){
+      const row=bySupplier.get(task.supplierId);
+      if(!row)continue;
+      row.tasks.push(task);
+      for(const {date} of task.purchaseDeskDates||[]){
+        const etd=utcDay(date);
+        if(etd!==null)row.earliestEtd=Math.min(row.earliestEtd,etd);
+      }
+    }
+    return [...bySupplier.values()].sort((a,b)=>
+      Number(b.tasks.length>0)-Number(a.tasks.length>0)||
+      a.earliestEtd-b.earliestEtd||
+      compareCustomerText(a.supplier.name,b.supplier.name)||
+      compareCustomerText(a.supplier.id,b.supplier.id)
+    );
+  }
   function dashboard(){
     const rows=data.tasks.filter(row=>!row.archived);
     const customers=`<table class="directory customer-directory"><colgroup>${[34,30,12,12,12].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['Customer','Est. Shipment Date','Tasks','Risk','Entry'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${[...data.customers].sort((a, b) => compareCustomerText(a.name, b.name) || compareCustomerText(a.id, b.id)).map(c=>{const tasks=rows.filter(row=>row.customerId===c.id);return `<tr data-customer-name="${esc(c.name.toLowerCase())}"><td><button class="customerlink" data-dashboard-entry="true" data-customer="${esc(c.id)}">${esc(c.name)}</button></td><td>${tasks.length?shipmentSummary(tasks):'—'}</td><td class="numeric">${bubble(tasks.length)}</td><td class="numeric">${bubble(tasks.filter(riskDeal).length,true)}</td><td><button class="room-entry" data-dashboard-entry="true" data-customer="${esc(c.id)}" aria-label="Open ${esc(c.name)} Active Orders">${entryIcon()}</button></td></tr>`;}).join('')}</tbody></table>`;
-    const suppliers=`<table class="directory supplier-directory"><colgroup>${[56,14,14,16].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['Supplier','Tasks','Alert','Edit'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${data.suppliers.map(s=>{const tasks=rows.filter(row=>row.supplierId===s.id);return `<tr data-supplier-name="${esc([s.name,...(s.brands||[])].join(' ').toLowerCase())}"><td><button class="supplier-name" data-edit-supplier="${esc(s.id)}">${esc(s.name)}</button></td><td class="numeric">${bubble(tasks.length)}</td><td class="numeric">${window.purchaseDashboard.supplierAlertBadge(tasks,s.id)}</td><td class="action-cell"><button class="supplier-edit" data-edit-supplier="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${supplierEditIcon()}</button></td></tr>`;}).join('')}</tbody></table>`;
+    const suppliers=`<table class="directory supplier-directory"><colgroup>${[56,14,14,16].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['Supplier','Tasks','Alert','Edit'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${supplierDirectoryRows(data.suppliers,rows).map(({supplier:s,tasks})=>{return `<tr data-supplier-name="${esc([s.name,...(s.brands||[])].join(' ').toLowerCase())}"><td><button class="supplier-name" data-edit-supplier="${esc(s.id)}">${esc(s.name)}</button></td><td class="numeric">${bubble(tasks.length)}</td><td class="numeric">${window.purchaseDashboard.supplierAlertBadge(tasks,s.id)}</td><td class="action-cell"><button class="supplier-edit" data-edit-supplier="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${supplierEditIcon()}</button></td></tr>`;}).join('')}</tbody></table>`;
     return window.purchaseDashboard.render({data,orders:poData?.orders||[],category:dashboardCategory,query:dashboardQuery,selectedId:dashboardSelected,companyName:companyName(),customers,suppliers,lowGp:rows.filter(riskDeal).length,poLoading,poError:poLoadError});
   }
   function activeOrderNotices(rows){
