@@ -840,21 +840,21 @@ const stages=[
       await renderPage();
     }catch(_){useTablePreview();}
   }
-  async function reviewPo(id){
-    const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
+  function legacyPurchaseOrderDetails(first){
     const rows=data.tasks.filter(row=>row.po===first.po&&row.supplierId===first.supplierId),totals=window.purchaseTaskGrid.totals(rows),products=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,customers=new Set(rows.map(row=>row.customerId)).size;
     const metrics=[['Products',products],['Customers',customers],['Total cartons',qtyDigits(totals.ordered)+' CTN'],['Total amount','MYR '+num(totals.amount)]];
-    formDialog('Review P.O.',first.po,`<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section><details class="po-review-changes" open><summary>Internal order details</summary><section class="po-review" aria-label="Review purchase order"><div class="po-review-summary">${metrics.map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div><div class="po-review-table"><table><colgroup><col style="width:32px"><col style="width:116px"><col><col style="width:120px"><col style="width:120px"><col style="width:85px"><col style="width:75px"><col style="width:115px"><col style="width:85px"></colgroup><thead><tr><th>#</th><th>Barcode</th><th>Descriptions</th><th>Packing Size</th><th>Customer</th><th>MYR / CTN</th><th>Qty CTN</th><th>Line Amount MYR</th><th>Line CBM</th></tr></thead><tbody>${rows.map((row,index)=>`<tr><td>${index+1}</td><td>${esc(row.barcode)}</td><td aria-description="${esc(row.name)}">${esc(row.name)}</td><td aria-description="${esc(row.packing)}">${esc(row.packing)}</td><td>${esc(data.customers.find(c=>c.id===row.customerId)?.shortName||data.customers.find(c=>c.id===row.customerId)?.name||row.customerId)}</td><td>${num(row.procurement?.costing?.averageCostCtn??row.netCostCtn)}</td><td aria-description="${row.procurement?.costing?.mode==='FOC'?esc('Paid '+row.procurement.costing.paidCtn+' + FOC '+row.procurement.costing.freeCtn):''}">${qtyDigits(row.procurement?.totalCtn)}</td><td>${num(window.purchaseTaskGrid.totals([row]).amount)}</td><td>${Number.isFinite(row.cbmPerCtn)&&Number.isFinite(row.procurement?.totalCtn)?(row.cbmPerCtn*row.procurement.totalCtn).toFixed(3):'—'}</td></tr>`).join('')}</tbody></table></div>${reviewPoHistory(rows)}</section></details>`,'', 'po');
+    return `<section class="po-review" aria-label="Review purchase order"><div class="po-review-summary">${metrics.map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div><div class="po-review-table"><table><colgroup><col style="width:32px"><col style="width:116px"><col><col style="width:120px"><col style="width:120px"><col style="width:85px"><col style="width:75px"><col style="width:115px"><col style="width:85px"></colgroup><thead><tr><th>#</th><th>Barcode</th><th>Descriptions</th><th>Packing Size</th><th>Customer</th><th>MYR / CTN</th><th>Qty CTN</th><th>Line Amount MYR</th><th>Line CBM</th></tr></thead><tbody>${rows.map((row,index)=>`<tr><td>${index+1}</td><td>${esc(row.barcode)}</td><td aria-description="${esc(row.name)}">${esc(row.name)}</td><td aria-description="${esc(row.packing)}">${esc(row.packing)}</td><td>${esc(data.customers.find(c=>c.id===row.customerId)?.shortName||data.customers.find(c=>c.id===row.customerId)?.name||row.customerId)}</td><td>${num(row.procurement?.costing?.averageCostCtn??row.netCostCtn)}</td><td aria-description="${row.procurement?.costing?.mode==='FOC'?esc('Paid '+row.procurement.costing.paidCtn+' + FOC '+row.procurement.costing.freeCtn):''}">${qtyDigits(row.procurement?.totalCtn)}</td><td>${num(window.purchaseTaskGrid.totals([row]).amount)}</td><td>${Number.isFinite(row.cbmPerCtn)&&Number.isFinite(row.procurement?.totalCtn)?(row.cbmPerCtn*row.procurement.totalCtn).toFixed(3):'—'}</td></tr>`).join('')}</tbody></table></div>${reviewPoHistory(rows)}</section>`;
+  }
+  async function reviewPo(id){
+    const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
+    formDialog('Review P.O.',first.po,'<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>','','po');
     const preview=document.querySelector('#issuePoPreview');
     function currentPreview(){return modal.open&&preview.isConnected;}
     try{
       const result=await readOperation('PURCHASE_ORDERS_REQUEST',{previewTaskId:id});
       if(!currentPreview())return;
       if(Array.isArray(result?.orders)){
-        const details=preview.nextElementSibling;
-        const legacy=details?.querySelector('.po-review');
-        if(legacy)details.replaceWith(legacy);
-        preview.remove();
+        preview.outerHTML=legacyPurchaseOrderDetails(first);
         const header=modal.querySelector('.dialoghead>div');
         const supplier=supplierName(first.supplierId);
         if(header&&supplier){
@@ -871,8 +871,6 @@ const stages=[
       }
       if(result.blocker){preview.textContent=result.blocker;return;}
       const bytes=Uint8Array.from(atob(result.base64),char=>char.charCodeAt(0));
-      const details=preview.nextElementSibling;
-      if(details instanceof HTMLDetailsElement)details.open=false;
       poPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
       const mobile=matchMedia('(max-width: 700px), (max-width: 960px) and (pointer: coarse)').matches;
       const mobileSheet='<div class="issue-po-mobile"><div class="issue-po-mobile-toolbar">'+
@@ -1316,8 +1314,22 @@ const stages=[
     return (row.documentIssues||[]).filter(i=>i.status!=='RESOLVED'&&(!type||(type==='PI'?['PI','SO']:[type]).includes(i.type))).map(i=>'<section class="po-document-issue"><strong>⚠ '+esc(i.type)+' · '+(i.status==='AWAITING_REVIEW'?'Awaiting Finance review':'Correction required')+'</strong><p>'+esc(i.reason)+'</p><small>'+esc(i.reported?.by||'')+' · '+esc(shortTime(i.reported?.at))+'</small>'+(i.review?.outcome==='REJECT'?'<p>'+esc(i.review.reason)+'</p>':'')+(i.response?'<p>Purchase: '+esc(i.response.reason)+'</p>':'')+(i.status==='OPEN'?'<div class="po-issue-actions"><button class="btn" data-po-issue-reply="'+esc(i.id)+'" data-po="'+esc(row.id)+'">Reply</button><button class="btn primary" data-po-issue-correct="'+esc(i.id)+'" data-po="'+esc(row.id)+'">Upload correction</button></div><small>Reply or upload a corrected file. Finance must verify before the red warning clears.</small>':'')+'</section>').join('');
   }
   function documentIssueNote(row){return (row.documentIssues||[]).filter(i=>i.status!=='RESOLVED').map(i=>'<div class="po-document-issue-note"><button data-po-docs="'+esc(row.id)+'" data-po-doc-type="'+esc(i.type==='SO'?'PI':i.type)+'">⚠ '+esc(i.type)+' · '+esc(i.reason)+'</button><small>'+esc(i.reported?.by||'')+' · '+esc(shortTime(i.reported?.at))+'</small></div>').join('');}
+  function purchasePoFiles(row){
+    return (row.documents||[]).filter(doc=>doc.type==='PO'&&doc.linked===true&&doc.fileId);
+  }
+  function purchasePoNeedsReissue(row){
+    return !purchaseCurrentDocuments(row).some(doc=>doc.type==='PO')&&purchasePoFiles(row).some(doc=>
+      doc.invalidated===true&&doc.invalidatedReason==='PO content changed. Upload the current PO.');
+  }
   function purchaseDocs(row){
-    return '<div class="po-doc-badges">'+['PO','PI','DO','INV','CN'].map(type=>{const shared=row.documentStates?.[type],count=shared?.count||0,state=shared?.state;return '<button class="po-doc-badge '+(state==='PROBLEM'?'problem':state==='AVAILABLE'?'available':'pending')+'" '+(count?'data-po-docs':'data-po-upload')+'="'+esc(row.id)+'" data-po-doc-type="'+type+'" '+(!shared?'disabled':'')+' aria-description="'+esc(type+(state==='PROBLEM'?' · Requires attention 需要处理':count?' · '+count+' uploaded':' · Awaiting upload'))+'">'+type+'</button>';}).join('')+'</div>'+documentIssueNote(row)+'<div class="po-doc-actions"><button data-po-history="'+esc(row.id)+'">History</button></div>';
+    const hasPoFiles=purchasePoFiles(row).length>0,reissue=purchasePoNeedsReissue(row);
+    const badges=['PO','PI','DO','INV','CN'].map(type=>{
+      const shared=row.documentStates?.[type],count=shared?.count||0,state=shared?.state;
+      const openFiles=count||(type==='PO'&&hasPoFiles);
+      const status=type==='PO'&&reissue?'Reissue required':state==='PROBLEM'?'Requires attention 需要处理':count?count+' uploaded':'Awaiting upload';
+      return '<button class="po-doc-badge '+(state==='PROBLEM'?'problem':state==='AVAILABLE'?'available':'pending')+'" '+(openFiles?'data-po-docs':'data-po-upload')+'="'+esc(row.id)+'" data-po-doc-type="'+type+'" '+(!shared?'disabled':'')+' aria-description="'+esc(type+' · '+status)+'">'+type+'</button>';
+    }).join('');
+    return '<div class="po-doc-badges">'+badges+'</div>'+(reissue?'<small class="po-reissue-notice">Reissue required</small>':'')+documentIssueNote(row)+'<div class="po-doc-actions"><button data-po-history="'+esc(row.id)+'">History</button></div>';
   }
   function purchaseCurrentDocuments(row){return (row.documents||[]).filter(doc=>doc.linked===true&&!doc.superseded&&doc.fileId&&(!doc.contentVersion||doc.contentVersion===row.contentVersion));}
   function purchaseCreatedAge(value,now=Date.now()){
@@ -1351,6 +1363,20 @@ const stages=[
   function purchaseFileRecord(row,doc){
     const owner=Boolean(row.state!=='HISTORY'&&doc.uploadedByStaffId&&doc.uploadedByStaffId===data.staff.staffId),canDelete=owner&&doc.deleteAllowed===true&&poData.documentDeletionConnected===true;
     return `<div class="po-file-row"><div class="po-file-detail"><a class="po-file-view" href="https://drive.google.com/file/d/${encodeURIComponent(doc.fileId)}/view" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>${esc((['PI','SO'].includes(doc.type)?'PI':doc.type)+' · '+doc.number)}</span></a><small>Uploaded: ${doc.uploadedAt?esc(shortTime(doc.uploadedAt)):'Time unavailable'} · ${esc(doc.uploadedBy||'Uploader unavailable')}</small><small>Document date: ${esc(doc.date||'—')}</small></div>${owner?`<div class="po-file-delete"><button class="btn danger" data-po-delete="${esc(row.id)}" data-po-file="${esc(doc.fileId)}" ${canDelete?'':'disabled'}>Delete</button>${canDelete?'':'<small>'+esc(doc.deleteBlocker||'Delete connection pending')+'</small>'}</div>`:''}</div>`;
+  }
+  function purchasePoFileSections(row){
+    const currentFiles=purchaseCurrentDocuments(row).filter(doc=>doc.type==='PO');
+    const current=currentFiles.length===1?currentFiles[0]:null;
+    const previous=purchasePoFiles(row).filter(doc=>doc.superseded||doc.invalidated||
+      (doc.contentVersion&&doc.contentVersion!==row.contentVersion))
+      .sort((a,b)=>(Date.parse(b.uploadedAt)||0)-(Date.parse(a.uploadedAt)||0));
+    const status=purchasePoNeedsReissue(row)
+      ?'<p class="po-reissue-notice">Reissue required</p>'
+      :'<p class="muted">No current P.O.</p>';
+    return '<section class="po-doc-section po-current-file"><h3>Current P.O.</h3>'+
+      (current?purchaseFileRecord(row,current):status)+'</section>'+
+      (previous.length?'<details class="po-doc-section po-review-changes po-previous-files"><summary>Previous versions · '+previous.length+
+        '</summary>'+previous.map(doc=>purchaseFileRecord(row,doc)).join('')+'</details>':'');
   }
   function purchaseDocHelp(){return '<div id="poDocsInfo" class="po-doc-popover" popover="auto" role="note" aria-label="Document abbreviations"><dl class="po-doc-definitions"><dt>PO</dt><dd>Our Purchase Order</dd><dt>PI</dt><dd>Proforma Invoice / Sales Order from Supplier</dd><dt>DO</dt><dd>Delivery Order from Supplier</dd><dt>INV</dt><dd>Final Invoice from Supplier</dd><dt>CN</dt><dd>Credit Note from Supplier</dd></dl></div>';}
   function purchaseOrders(){
@@ -1386,7 +1412,15 @@ const stages=[
     }
     if(kind==='overview')return formDialog('P.O. Details',row.number,'<p>'+esc(purchaseStatus(row)[0])+'</p><table class="po-detail-actions"><tbody><tr>'+purchaseChaseCell(row,true)+'</tr></tbody></table>','<button class="btn" data-po-history="'+esc(row.id)+'">History</button>','po',row.supplierName);
     if(kind==='history'){poHistoryCategory='ALL';formDialog('P.O. History',row.number,'<div id="poHistoryEntries"></div>','','po-history',row.supplierName||row.supplierShortName);return drawPurchaseHistory(row);}
-    if(kind==='files')return formDialog('Supplier Files',row.number,purchaseDocumentIssues(row,docType)+`${[['PO'],['PI','SO'],['DO'],['INV'],['CN']].filter(types=>!docType||types.includes(docType)).map(types=>`<section class="po-doc-section"><h3>${({PO:'Our Purchase Order',PI:'Supplier PI',DO:'Supplier DO',INV:'Supplier Invoice',CN:'Supplier Credit Note'})[types[0]]}</h3>${row.documents.filter(doc=>types.includes(doc.type)).map(doc=>purchaseFileRecord(row,doc)).join('')||'<p class="muted">No files</p>'}</section>`).join('')}`,docType&&row.state!=='HISTORY'?'<button class="btn" data-po-upload="'+esc(row.id)+'" data-po-doc-type="'+esc(docType)+'">Add File</button>':'','po',row.supplierName||row.supplierShortName);
+    if(kind==='files'){
+      const sections=[['PO'],['PI','SO'],['DO'],['INV'],['CN']].filter(types=>!docType||types.includes(docType))
+        .map(types=>types[0]==='PO'?purchasePoFileSections(row):`<section class="po-doc-section"><h3>${({PO:'Our Purchase Order',PI:'Supplier PI',DO:'Supplier DO',INV:'Supplier Invoice',CN:'Supplier Credit Note'})[types[0]]}</h3>${row.documents.filter(doc=>types.includes(doc.type)).map(doc=>purchaseFileRecord(row,doc)).join('')||'<p class="muted">No files</p>'}</section>`).join('');
+      const add=docType&&row.state!=='HISTORY'?'<button class="btn" data-po-upload="'+esc(row.id)+'" data-po-doc-type="'+esc(docType)+'">Add File</button>':'';
+      const taskId=row.taskIds?.find(id=>data.tasks.some(task=>task.id===id));
+      const review=docType==='PO'&&taskId&&row.state!=='HISTORY'&&!row.procurementLockReason&&purchasePoNeedsReissue(row)
+        ?'<button class="btn primary" data-po-reissue-review="'+esc(taskId)+'">Review P.O.</button>':'';
+      return formDialog('Supplier Files',row.number,purchaseDocumentIssues(row,docType)+sections,add+review,'po',row.supplierName||row.supplierShortName);
+    }
     if(kind==='docs'){
       if(!docType)return formDialog('Upload Document',row.number,'<div class="po-document-choice">'+[['PO','PO'],['PI','PI'],['DO','DO'],['INV','INV'],['CN','CN']].map(([type,label])=>'<button class="btn" data-po-upload="'+esc(row.id)+'" data-po-doc-type="'+type+'">'+label+'</button>').join('')+'</div>','','po-upload',row.supplierName);
       const type=docType==='SO'?'PI':docType;if(!['PO','PI','DO','INV','CN'].includes(type))return;
@@ -1608,7 +1642,8 @@ const stages=[
     if(control.dataset.stage!==undefined){const stage=Number(control.dataset.stage);if(highlightTimer)clearTimeout(highlightTimer);for(const el of document.querySelectorAll('tr[data-id]')){const row=data.tasks.find(row=>row.id===el.dataset.id);el.classList.toggle('highlight',row&&stageIndex(row)>=0&&stageIndex(row)<=stage);}highlightTimer=setTimeout(()=>{for(const el of document.querySelectorAll('tr[data-id]'))el.classList.remove('highlight');highlightTimer=null;},3000);return;}
     if(control.id==='riskFilter'){const rows=roomRows().filter(row=>row.risk);return formDialog('Risk Review',rows.length+' rows',rows.length?'<table class="rowlist"><thead><tr><th>Row</th><th>DESCRIPTION</th><th>GP</th><th>RISK</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+String(roomRows().indexOf(row)+1).padStart(3,'0')+'</td><td><b>'+esc(row.name)+'</b><small>'+esc(row.barcode)+'</small></td><td>—</td><td>'+esc(row.riskReason||'Receipt Risk')+'</td></tr>').join('')+'</tbody></table>':'<div class="note">No known high-risk transactions.<br>No known high-risk rows.</div>');}
     if(control.id==='clearSelection'){if(inquiry){inquiry.selected.clear();return render();}selectedDisplayRows.clear();selected.clear();selectedSources.clear();return render();}
-    if(control.dataset.poView)return reviewPo(control.dataset.poView);
+    const reviewTask=control.dataset.poView||control.dataset.poReissueReview;
+    if(reviewTask)return reviewPo(reviewTask);
     if(control.dataset.editPo){const first=data.tasks.find(row=>row.id===control.dataset.editPo);if(!first?.po)return;selected.clear();selectedSources.clear();data.tasks.filter(row=>row.po===first.po&&row.supplierId===first.supplierId).forEach(row=>selected.add(row.id));return poDialog(first.id,true);}
 
     if(control.id==='masterLogin'){window.parent.postMessage({type:'PURCHASE_LOGIN_REQUEST'},'*');return;}
