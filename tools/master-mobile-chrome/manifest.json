@@ -1,5 +1,5 @@
 {
-  "version": "20261210-sales-review-price-feedback-v1",
+  "version": "20261210-purchase-completion-colors-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -153,7 +153,7 @@
     "sales-room-20261123-mobile-buyer-entry.html": "91956bcbfb022e49e828c9f64f8d4d04f970e26419ae80f970a4976a9a2bda9e",
     "sales-room-20261123-workspace-entry.html": "41e64290eb51b69a0e11063d4a1b3cfedb8ff4b5037fa90920cade6a3d011771",
     "sales-room-20261124-company-switch.html": "acdf1c9bb4ece4b84f4208ee2b1e17a71c7ee63e715cfeb047d9e00154b47b17",
-    "sales-room-20261125-company-consent.html": "202a13478b9f7102e8a3cbc12d336ce47720662eee2e3738220a27f48cc412a8",
+    "sales-room-20261125-company-consent.html": "258e7cd77693558a3a03f414b267980e245fd2d00345d254827a068dda27875e",
     "sales-room-20261125-linked-registration.html": "50becb5950e43f58068955bb5b2001a046ba815b3b243bf4d6cb06d09e79e4ae",
     "sales-room/order-adjustment.css": "8a9b759105a4e9d91dee8624f3f034905e1c2a22ed8628df2fbc6dfc51177cf3",
     "sales-room/order-adjustment.js": "56680596a5221a75dcec9300a66da4dd0c63bcf827967d744dba22e4577c0fc5",
@@ -192,6 +192,8 @@
     "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179"
   },
   "overlay": {
-    "sales-room-20261125-company-consent.html": "258e7cd77693558a3a03f414b267980e245fd2d00345d254827a068dda27875e"
+    "purchase-live/task-info-20261124-receipt-compact-v1.js": "5eb8b994dcb3ac7470ad49e3a80a7c41ec9703f6d1972f371ecf820400f3f6e1",
+    "purchase-live/app-20261125-dashboard-handle.js": "9788d0158b1f3f3abc77eefc80c96bc16fc4acd817ab54f8a755c56052a97688",
+    "purchase-live/index-20261124-split-surplus.html": "e3ceb35d56413edd669c6e1d9d24055363438b3d85842dbb8fb8cab9d04a60af"
   }
 }
