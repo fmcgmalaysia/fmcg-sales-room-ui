@@ -105,7 +105,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
     if(row.documentIssues?.some(issue=>issue.type==='PO'&&issue.status!=='RESOLVED')||row.documents.some(doc=>doc.invalidatedReason==='Multiple PO files require one current replacement.'))return 'Review the existing P.O. document issue before issuing a PDF.';
     return '';
   }
-  const makeIssueModel = (company,row,workspace,supplier,staff,previewOnly=false) => issueDocument.build({company,order:row,workspace,supplier,staff,previewOnly});
+  const makeIssueModel = (company,row,workspace,supplier,staff) => issueDocument.build({company,order:row,workspace,supplier,staff});
   const issueKey = (model,bytes) => operationId(canonical(model),createHash('sha256').update(bytes).digest('hex'));
   async function previewIssue(company,staff,taskId,canIssue=false){
     if(!issueDocument||!names[company]||typeof taskId!=='string'||!taskId||taskId.length>128)throw Error('Issue P.O.: Select an existing purchase order.');
@@ -117,12 +117,10 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
     requireConfirmedProcurement(row);
     const blocker=poIssueBlocker(row);
     if(blocker)return {blocker};
-    const model=makeIssueModel(company,row,workspace,await issueDocument.readSupplier(row.supplierId),staff,true);
+    const model=makeIssueModel(company,row,workspace,await issueDocument.readSupplier(row.supplierId),staff);
     const bytes=await issueDocument.render(model);
     if(bytes.length>3*1024*1024)throw Error('Issue P.O.: The generated PDF exceeds 3 MiB.');
-    const preview={id:row.id,version:row.version,model,base64:bytes.toString('base64')};
-    if(model.collectionAddressPending)return {...preview,canIssue:false};
-    return {...preview,previewKey:issueKey(model,bytes),canIssue};
+    return {id:row.id,version:row.version,previewKey:issueKey(model,bytes),model,base64:bytes.toString('base64'),canIssue};
   }
   async function deleteDocument({company,staff,requestId,input}){
     if(!documentService)throw Error('Document deletion is not connected.');

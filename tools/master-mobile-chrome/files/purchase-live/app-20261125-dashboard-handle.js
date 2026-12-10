@@ -759,13 +759,14 @@ const stages=[
       '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.unitPrice)+'</td><td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
     const ghr=model.company==='GHR';
     const brand='<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>';
-    const title='<strong class="issue-po-title">'+(model.collectionAddressPending?'P.O. Preview':ghr?'Purchase Order':'PURCHASE ORDER')+'</strong>';
+    const title='<strong class="issue-po-title">'+(ghr?'Purchase Order':'PURCHASE ORDER')+'</strong>';
     const number='<b>PO No.: '+esc(model.number)+'</b><span>'+esc(model.date)+'</span>';
     const letterAddress=address=>ghr?address.replace(/,?\s*\n\s*/g,', '):address;
     const supplier='<strong>'+esc(model.supplier)+'</strong><span>'+esc(letterAddress(model.supplierAddress))+'</span>';
-    const collection=model.companyAddress&&model.transport==='Self Collection'?'<span class="issue-po-collection">Self Collection</span>':'';
-    const shipping='<span>'+esc(letterAddress(model.companyAddress??model.shippingAddress))+'</span>'+collection;
-    const shippingLabel='<b>'+esc(model.companyAddress?'Purchaser address':model.transport)+'</b>';
+    const selfCollect=model.transport==='Self Collection';
+    const collection=model.companyAddress&&selfCollect?'<span class="issue-po-collection">Self Collect</span>':'';
+    const shipping='<span>'+esc(letterAddress(model.companyAddress??model.shippingAddress))+'</span>';
+    const shippingLabel=collection+'<b>'+esc(model.companyAddress?(selfCollect?'Purchaser Address':'Shipping Address'):model.transport)+'</b>';
     const heading=ghr?
       '<div class="issue-po-issuer">'+brand+'</div>'+
       '<div class="issue-po-order-line">'+title+'<div class="issue-po-metadata">'+number+'</div></div>'+
@@ -882,11 +883,11 @@ const stages=[
         '<button class="btn" type="button" aria-label="Next PDF page" disabled>›</button>'+
         '<button class="btn" type="button" aria-pressed="false" disabled>Zoom in</button></div>'+
         '<div class="issue-po-mobile-viewport"><canvas role="img" hidden></canvas></div></div>';
-      const addressNotice=result.model.collectionAddressPending?'<div class="issue-po-requirement" role="status"><strong>Collection address required 自取地址待补</strong><span>In the supplier profile, fill in Warehouse Address or select Same as Office Address if both locations are the same. Reopen this preview to issue the P.O.</span></div>':'';
+      const addressNotice=result.model.collectionAddressPending?'<div class="issue-po-requirement" role="status"><strong>Collection address to confirm 自取地址待补</strong><span>You can issue this P.O. now. Before pickup, fill in Warehouse Address in the supplier profile or select Same as Office Address if the locations are the same.</span></div>':'';
       preview.innerHTML=addressNotice+(mobile?mobileSheet:purchaseIssueSheet(result.model))+
         '<p class="issue-po-open"><a target="_blank" rel="noopener" href="'+esc(poPreviewUrl)+'">Open paginated PDF preview</a></p>';
       if(mobile)void mobilePurchaseIssuePreview(preview.querySelector('.issue-po-mobile'),bytes,result.model);
-      if(result.canIssue&&!result.model.collectionAddressPending){
+      if(result.canIssue){
         dialogContext={kind:'issue-po',poId:result.id,version:result.version,previewKey:result.previewKey};
         document.querySelector('.dialogfoot .actions').insertAdjacentHTML('beforeend','<button class="btn primary" id="issuePurchaseOrder">Issue P.O.</button>');
       }

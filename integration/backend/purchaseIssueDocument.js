@@ -48,7 +48,7 @@ function commercialRows(row) {
   return free ? [line, { ...line, quantity: free, unitPrice: '0.00', amount: 0, free: true }] : [line];
 }
 
-export function buildPurchaseIssue({ company, order, workspace, supplier, staff, previewOnly = false }) {
+export function buildPurchaseIssue({ company, order, workspace, supplier, staff }) {
   const companyInfo = companies[company];
   if (!companyInfo || order.company !== company || workspace.company !== company || !text(order.number).startsWith(company + '-PO-')) throw Error('Issue P.O.: Company or order number does not match.');
   const included = new Set(order.taskIds);
@@ -57,7 +57,6 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff,
   const methods = new Set(rows.map(row => row.procurement?.transportMode).filter(Boolean));
   if (methods.has('SELF_COLLECT') && methods.size > 1) throw Error('Issue P.O.: Confirm a single delivery method for this purchase order.');
   const collectionAddressPending = order.selfCollect && !supplier.warehouse;
-  if (collectionAddressPending && !previewOnly) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
   if (!supplier.name) throw Error('Issue P.O.: Set the supplier company name before issuing.');
   if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) throw Error('Issue P.O.: The purchase order date is unavailable.');
   const groups = rows.map(commercialRows);
@@ -174,9 +173,10 @@ export async function renderPurchaseIssue(model) {
     drawText('PO No.: ' + model.number, width - margin, 81, 10, { bold: true, align: 'right' });
     drawText(model.date, width - margin, 96, 9, { align: 'right' });
     const belowSupplier = letterRecipient('Supplier', model.supplierAddress, 116, model.supplier);
-    const belowCompany = letterRecipient('Purchaser address', model.companyAddress, belowSupplier + 5);
-    if (model.transport === 'Self Collection') drawText('Self Collection', margin + 93, belowCompany + 2, 9, { bold: true });
-    return belowCompany + (model.transport === 'Self Collection' ? 22 : 9);
+    const selfCollect = model.transport === 'Self Collection';
+    if (selfCollect) drawText('Self Collect', margin, belowSupplier + 5, 9, { bold: true, color: paper.muted });
+    const topCompany = belowSupplier + (selfCollect ? 18 : 5);
+    return letterRecipient(selfCollect ? 'Purchaser Address' : 'Shipping Address', model.companyAddress, topCompany) + 9;
   }
   function startPage() {
     page = pdf.addPage(PageSizes.A4);
@@ -193,9 +193,10 @@ export async function renderPurchaseIssue(model) {
         line(77, accent, 1.1);
         const top = 87;
         const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
-        const companyEnd = address('Purchaser address', model.companyAddress, 306, top, 245);
-        if (model.transport === 'Self Collection') drawText('Self Collection', 306, companyEnd + 2, 9, { bold: true });
-        y = Math.max(supplierEnd, companyEnd + (model.transport === 'Self Collection' ? 13 : 0)) + 8;
+        const selfCollect = model.transport === 'Self Collection';
+        if (selfCollect) drawText('Self Collect', 306, top, 9, { bold: true, color: accent });
+        const companyEnd = address(selfCollect ? 'Purchaser Address' : 'Shipping Address', model.companyAddress, 306, top + (selfCollect ? 13 : 0), 245);
+        y = Math.max(supplierEnd, companyEnd) + 8;
       } else y = ghrOrderDetails();
       if (y > 390) throw Error('Issue P.O.: The supplier or purchaser address is too long for the document.');
     } else {
@@ -228,10 +229,7 @@ export async function renderPurchaseIssue(model) {
     return { ...row, titleLines: title, packingLines: packing, height: 10 + title.length * 11 + packing.length * 10 };
   }));
   let index = 0;
-  const footer = () => {
-    if (model.collectionAddressPending) drawText('PREVIEW ONLY - COLLECTION ADDRESS REQUIRED', margin, height - 38, 8, { bold: true, color: paper.brown });
-    drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
-  };
+  const footer = () => drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
   startPage();
   for (const [groupIndex, group] of groups.entries()) {
     const required = group.reduce((sum, row) => sum + row.height, 0);
