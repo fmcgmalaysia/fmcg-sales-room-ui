@@ -158,7 +158,7 @@
         + '">Batch &amp; expiry 批号和到期日 <span aria-hidden="true">›</span></button>' : '')
       + (params.get('embedded') === 'warehouse' && row.sources.some(source => source.sourceTaskId)
         ? '<button type="button" class="warehouse-stock-issue-action" data-stock-issue-product="' + esc(row.key)
-          + '">Stock Issues 库存异常 <span aria-hidden="true">›</span></button>' : '')
+          + '">Report issue 报告异常 <span aria-hidden="true">›</span></button>' : '')
       + '</div>';
   }
 

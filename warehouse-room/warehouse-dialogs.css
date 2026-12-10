@@ -757,7 +757,7 @@
 }
 #entry .history-receipt-item-button {
   display: grid;
-  grid-template-columns: 48px minmax(0,1fr) 61px 12px;
+  grid-template-columns: 64px minmax(0,1fr) auto 12px;
   align-items: center;
   gap: 9px;
   width: 100%;
@@ -777,7 +777,7 @@
   display: grid;
   place-items: center;
   align-self: center;
-  width: 48px;
+  width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid #ccdbe7;
@@ -786,7 +786,7 @@
   color: #51728c;
 }
 #entry .history-receipt-photo > * { grid-area: 1 / 1; }
-#entry .history-receipt-photo > img { width: 100%; height: 100%; object-fit: cover; }
+#entry .history-receipt-photo > img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 #entry .history-receipt-photo.has-preview .history-receipt-photo-fallback,
 #entry .history-receipt-photo > img[hidden] { display: none; }
 #entry .history-receipt-photo-fallback { display: grid; place-items: center; }
@@ -796,10 +796,10 @@
 #entry .history-receipt-spec { display: flex; align-items: baseline; gap: 2px 6px; flex-wrap: wrap; font-size: 12px; color: #486279; }
 #entry .history-receipt-spec b { font-weight: 700; }
 #entry .history-receipt-spec > span { overflow-wrap: anywhere; }
-#entry .history-receipt-qty { display: grid; justify-items: end; align-items: baseline; gap: 1px; font-variant-numeric: tabular-nums; text-align: end; }
-#entry .history-receipt-qty > span[aria-hidden] { font-size: 19px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+#entry .history-receipt-qty { display: grid; justify-items: end; align-items: baseline; gap: 3px; min-width: 50px; font-variant-numeric: tabular-nums; text-align: end; }
+#entry .history-receipt-qty > :is(span[aria-hidden], b) { font-size: 19px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
 #entry .history-receipt-qty .warehouse-quantity-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-#entry .history-receipt-qty > b { color: #496078; font-size: 12px; font-weight: 700; }
+#entry .history-receipt-qty > b { color: #28455f; }
 #entry .history-receipt-qty .warehouse-verified-qty { padding: 2px 4px; border-radius: 7px; color: var(--warehouse-verified-ink); background: var(--warehouse-verified-bg); }
 #entry .history-receipt-exception { color: #714809; font-size: 11px; font-weight: 700; }
 #entry .history-receipt-exception.issue { color: #9f1a35; }
@@ -814,8 +814,10 @@
 #entry .history-receipt-event-head time { font-weight: 650; color: #294c66; }
 #entry .history-receipt-change { flex: none; color: #365771; font-size: 12px; font-weight: 700; }
 #entry .history-receipt-events p { margin: 4px 0 0; }
-#entry .history-receipt-evidence { display: grid; gap: 4px; justify-items: start; margin-block-start: 6px; }
-#entry .history-receipt-photo-large { width: min(100%, 440px); aspect-ratio: auto; min-height: 48px; max-height: 490px; }
+#entry .history-receipt-evidence { display: grid; justify-items: start; margin-block-start: 8px; }
+#entry .history-receipt-zoom { width: min(100%, 620px); padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
+#entry .history-receipt-zoom:disabled { cursor: wait; }
+#entry .history-receipt-photo-large { aspect-ratio: auto; min-height: 48px; }
 #entry .history-receipt-photo-large.has-preview { aspect-ratio: 4 / 3; }
 #entry .history-receipt-photo-large img { object-fit: contain; }
 #entry .history-receipt-evidence a { display: inline-flex; align-items: center; min-height: 44px; color: #215d9d; font-weight: 650; }
@@ -825,10 +827,7 @@
   .receiving-history-view .filters > :is(#supplier,#month,.mobile-workroom-select-trigger) { box-sizing: border-box; height: 44px; align-self: stretch; }
   .receiving-history-view .receiving-history-card .warehouse-completion-badge { font-size: 11px; }
   .warehouse-workroom.outdoor-incoming-view .outdoor-incoming-card .warehouse-completion { flex-wrap: wrap; }
-  #entry .history-receipt-item-button { grid-template-columns: 42px minmax(0,1fr) auto 10px; gap: 6px; padding: 8px 7px; }
-  #entry .history-receipt-photo:not(.history-receipt-photo-large) { width: 42px; }
-  #entry .history-receipt-qty { min-width: 39px; }
-  #entry .history-receipt-qty > span[aria-hidden] { font-size: 17px; }
+  #entry .history-receipt-item-button { grid-template-columns: clamp(50px, 14vw, 60px) minmax(0,1fr) auto 10px; gap: 6px; padding: 8px 7px; }
   .warehouse-stock-list main #stock-rows > [data-stock-row] > td { background: #fff; border-color: #cbd0d6; }
   .warehouse-stock-list main #stock-rows > [data-stock-row]:has([aria-expanded="true"]) > td {
     border-bottom: 1px solid #d3d6da;

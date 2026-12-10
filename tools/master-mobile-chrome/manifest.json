@@ -1,5 +1,5 @@
 {
-  "version": "20261210-warehouse-stock-sticky-search-v1",
+  "version": "20261211-warehouse-receipt-photo-ui-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -192,9 +192,11 @@
     "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179"
   },
   "overlay": {
-    "warehouse-room/index.html": "d6ca69b77276c9d6b6a665a81f337631041467abf8d4761f4a97ec1308ab8092",
-    "warehouse-room/stock-control-link.js": "035e2c7be5dcb3f8341cd36b8950fa33ad252ffac5b925dd710b7dc1c5b36cb7",
-    "warehouse-room/stock-control.html": "2d2e0d277313ac1d8c0e0c98851ebd56e21fe5cbcf3e452fb79f0555e72ca162",
-    "warehouse-room/warehouse-dialogs.css": "41cba932186ba28baf849058f2789b99ee51619c6d624f0c98a370347e3a85f3"
+    "warehouse-room/app.js": "efaf9adfe5a0d1d2b8bdf7fda1a302d7012ddae0ba5c60ac1603d2e7f6d8b63c",
+    "warehouse-room/index.html": "8588b9658d1df694ca9778266a0e6ff30ef77d32dff132011149e078c55a5c22",
+    "warehouse-room/stock-control-app.js": "4c6728914e4efc92b8dfb26b6dbd3faa9eb0dbbeefe3efa27e5dc11cf0099b19",
+    "warehouse-room/stock-control-link.js": "58477a1c66a0ce86ff75ff1a78726d8bce5e99cabb1a003f44df5a099b31a24e",
+    "warehouse-room/stock-control.html": "3cac7a481094b1bdbe39de1fc320aa31cefb3eaf50bca8d4a05747b477132e3a",
+    "warehouse-room/warehouse-dialogs.css": "463f1f22de581e0b616a8516cc3b82ced0c0a7dfcd0c8897c1f74a99afbc3e10"
   }
 }
