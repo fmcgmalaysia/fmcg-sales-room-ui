@@ -1,5 +1,5 @@
 {
-  "version": "20261211-warehouse-receipt-photo-ui-v1",
+  "version": "20261211-warehouse-completion-badges-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -168,20 +168,20 @@
     "support-room/workroom.html": "175e1ec5f4a3e903ef00391f59fddb16a49fb788daf8285512a43b332a8a59b0",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
-    "warehouse-room/app.js": "eb1e7482f6f1e42c94ed59c0695783b2cc54208ace18322b6c672d15e4505362",
+    "warehouse-room/app.js": "efaf9adfe5a0d1d2b8bdf7fda1a302d7012ddae0ba5c60ac1603d2e7f6d8b63c",
     "warehouse-room/dispatch.js": "a8a5eab45d224e44d46b421a77328614ab0de5fb88a0867e7e1fdf1cd2cd3804",
     "warehouse-room/image-hover.js": "a6a38de427feffc6d3ce1806b368f6d37ce4c0e2bf65c04d1aba780fb20d5193",
-    "warehouse-room/index.html": "229e3d517c818b63dd0259a49159ca977c267a0989323aa43b697d3df87fc232",
+    "warehouse-room/index.html": "8588b9658d1df694ca9778266a0e6ff30ef77d32dff132011149e078c55a5c22",
     "warehouse-room/mobile-incoming.css": "e5e72bfa4fa20385a4a2036686fb38e31cd77a9aad16b5d6ab6bcd4f6517ac82",
-    "warehouse-room/stock-control-app.js": "768a25612e1fdb18d4c836f220ef464e3c4b6fbd3cf79a60c54239433161da23",
+    "warehouse-room/stock-control-app.js": "4c6728914e4efc92b8dfb26b6dbd3faa9eb0dbbeefe3efa27e5dc11cf0099b19",
     "warehouse-room/stock-control-embedded.css": "b41684c07669aaf5bf872c20314e3442d757564199cc495032ce315ef911ae4c",
-    "warehouse-room/stock-control-link.js": "e6d76801787590c4021f6b2e8ede4b7f559b1e3b517f04e99a17002010d0e98a",
+    "warehouse-room/stock-control-link.js": "58477a1c66a0ce86ff75ff1a78726d8bce5e99cabb1a003f44df5a099b31a24e",
     "warehouse-room/stock-control-preview.html": "558d0e2f2b1a7ea37b02deb8b57a683137f643eef8e8d7130885c9e4cee4be07",
     "warehouse-room/stock-control.css": "33869086d49e2c48b4ccb023a8fb06696d3344d708fa63147e1ff1a78f68518d",
-    "warehouse-room/stock-control.html": "4fceb0f5532dd80f0bb9d9d01ad7c1bece283e2f45223ee3e22e217c7ce6c548",
+    "warehouse-room/stock-control.html": "3cac7a481094b1bdbe39de1fc320aa31cefb3eaf50bca8d4a05747b477132e3a",
     "warehouse-room/stock-tab-preview.html": "292f4ba89dc40fb5459906a88cdb66e064ed02981c5001283d27cb53be91ec7f",
     "warehouse-room/style.css": "0542496f3b870e6a61a1dab9c2dab11c569e062299cdaf4e8e1bd30e99666935",
-    "warehouse-room/warehouse-dialogs.css": "28925fe1cba26f1ed80370ad061417158972ba6ae9692033cd8a5459492c52b7",
+    "warehouse-room/warehouse-dialogs.css": "463f1f22de581e0b616a8516cc3b82ced0c0a7dfcd0c8897c1f74a99afbc3e10",
     "warehouse-room/warehouse-title-menu.js": "5f878aef2540e0bda8e3d7302fdb2d59354e00909eef9cc426e621ef686ce5dc",
     "warehouse-room/workroom.css": "56768dbdafafe6a7116eb53416177648345416390a6b63d75207363a57b3e3f8",
     "warehouse-room/workroom.js": "9e9b7179a8f66e02879166e3571fcf1ab7a02d30c045bfb8f7ce5a67df559367",
@@ -192,11 +192,9 @@
     "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179"
   },
   "overlay": {
-    "warehouse-room/app.js": "efaf9adfe5a0d1d2b8bdf7fda1a302d7012ddae0ba5c60ac1603d2e7f6d8b63c",
-    "warehouse-room/index.html": "8588b9658d1df694ca9778266a0e6ff30ef77d32dff132011149e078c55a5c22",
-    "warehouse-room/stock-control-app.js": "4c6728914e4efc92b8dfb26b6dbd3faa9eb0dbbeefe3efa27e5dc11cf0099b19",
-    "warehouse-room/stock-control-link.js": "58477a1c66a0ce86ff75ff1a78726d8bce5e99cabb1a003f44df5a099b31a24e",
-    "warehouse-room/stock-control.html": "3cac7a481094b1bdbe39de1fc320aa31cefb3eaf50bca8d4a05747b477132e3a",
-    "warehouse-room/warehouse-dialogs.css": "463f1f22de581e0b616a8516cc3b82ced0c0a7dfcd0c8897c1f74a99afbc3e10"
+    "warehouse-room/app.js": "09618bd61e8d85ab8736ac34dd4f7d913633810488c3364264da82f8a19c5403",
+    "warehouse-room/index.html": "a4182496f6eb0e74f76dfd30785f0ed98240b7bd974ec287e01aec5dbfd53258",
+    "warehouse-room/warehouse-dialogs.css": "434b350367175990b5c03c07fab1bb58cc722b271c2d952688c7055494176e1a",
+    "master-shared/desk-delivery.js": "f09613e60ee4ab269f4612dd3bb2af8f9727bc0fe50ff30a043bdbbd62b8e33f"
   }
 }

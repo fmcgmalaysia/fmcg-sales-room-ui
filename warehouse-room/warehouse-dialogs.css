@@ -707,12 +707,29 @@
 }
 .warehouse-workroom .warehouse-completion .warehouse-completion-badge.warehouse-verified-qty,
 .warehouse-workroom .dd-task-table .dd-qty.dd-operation-complete,
-.warehouse-workroom .dd-field-index small[data-tone="done"] {
+.warehouse-workroom .dd-field-index small[data-tone="done"],
+.warehouse-workroom .warehouse-complete-badge {
   padding: 3px 7px;
   border-radius: 999px;
   background: var(--warehouse-verified-bg);
   color: var(--warehouse-verified-ink);
 }
+.warehouse-workroom .warehouse-complete-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.warehouse-workroom .field-item-received-count { display: flex; align-items: center; gap: 4px; }
+.warehouse-workroom :is(.dd-field-desk, .dd-customer) .dd-desk-load-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+.warehouse-workroom .dd-desk-dispatch-pending { color: #4f6278; font-size: 11px; font-weight: 650; }
 .warehouse-workroom .warehouse-completion .warehouse-completion-badge.warehouse-closed-balance {
   padding: 3px 7px;
   border-radius: 999px;
