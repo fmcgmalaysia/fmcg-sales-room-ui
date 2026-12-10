@@ -48,7 +48,7 @@ function commercialRows(row) {
   return free ? [line, { ...line, quantity: free, unitPrice: '0.00', amount: 0, free: true }] : [line];
 }
 
-export function buildPurchaseIssue({ company, order, workspace, supplier, staff }) {
+export function buildPurchaseIssue({ company, order, workspace, supplier, staff, previewOnly = false }) {
   const companyInfo = companies[company];
   if (!companyInfo || order.company !== company || workspace.company !== company || !text(order.number).startsWith(company + '-PO-')) throw Error('Issue P.O.: Company or order number does not match.');
   const included = new Set(order.taskIds);
@@ -56,7 +56,8 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
   if (rows.length !== included.size || rows.length === 0 || rows.some(row => row.po !== order.number || row.supplierId !== order.supplierId)) throw Error('Issue P.O.: The purchase lines changed. Reopen Review P.O.');
   const methods = new Set(rows.map(row => row.procurement?.transportMode).filter(Boolean));
   if (methods.has('SELF_COLLECT') && methods.size > 1) throw Error('Issue P.O.: Confirm a single delivery method for this purchase order.');
-  if (order.selfCollect && !supplier.warehouse) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
+  const collectionAddressPending = order.selfCollect && !supplier.warehouse;
+  if (collectionAddressPending && !previewOnly) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
   if (!supplier.name) throw Error('Issue P.O.: Set the supplier company name before issuing.');
   if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) throw Error('Issue P.O.: The purchase order date is unavailable.');
   const groups = rows.map(commercialRows);
@@ -66,7 +67,8 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
     company, issuer: companyInfo.name, logo: PO_LOGOS[company], number: order.number, date: invoiceDate(order.createdAt),
     supplier: supplier.name, supplierAddress: supplier.office,
     transport: order.selfCollect ? 'Self Collection' : 'Deliver to',
-    shippingAddress: order.selfCollect ? supplier.warehouse : receivingAddress,
+    shippingAddress: collectionAddressPending ? 'Collection address required' : order.selfCollect ? supplier.warehouse : receivingAddress,
+    ...(collectionAddressPending ? { collectionAddressPending: true } : {}),
     email: 'support@fmcgmalaysia.com', preparedBy: text(order.createdBy) || text(staff.staffName), total, groups
   };
 }
@@ -223,7 +225,10 @@ export async function renderPurchaseIssue(model) {
     return { ...row, titleLines: title, packingLines: packing, height: 10 + title.length * 11 + packing.length * 10 };
   }));
   let index = 0;
-  const footer = () => drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
+  const footer = () => {
+    if (model.collectionAddressPending) drawText('PREVIEW ONLY - COLLECTION ADDRESS REQUIRED', margin, height - 38, 8, { bold: true, color: paper.brown });
+    drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
+  };
   startPage();
   for (const [groupIndex, group] of groups.entries()) {
     const required = group.reduce((sum, row) => sum + row.height, 0);
