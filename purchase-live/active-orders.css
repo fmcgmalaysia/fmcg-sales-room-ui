@@ -146,3 +146,106 @@ body:has(#app>.active-order-heading) #taskSignals .task-signal:is(:hover,:focus-
 /* Keep the established PO/date/actor typography, with a compact three-line stack. */
 #app .active-order-table #taskRows .po-reference.complete{padding:0;line-height:14px}
 #app .active-order-table #taskRows :is(.po-entered-time,.po-entered-actor){margin-top:0;line-height:12px}
+
+/* Active Orders keeps the customer context above the scrolling task list. */
+#app{--purchase-context-top:calc(var(--master-header-height,0px) + var(--master-nav-height,0px))}
+#app>.active-order-heading.compact-task-heading{position:sticky;top:var(--purchase-context-top);z-index:7;box-sizing:border-box;min-height:46px;padding:5px 0;background:#f2f6fa}
+#app>.compact-task-heading .purchase-mobile-label{display:none}
+#app>.panel:has(>.active-task-scroll) .purchase-po-actions>span{white-space:normal}
+#app #createSelectedPo{font-weight:700}
+@media(min-width:1400px){
+  #app .active-task-scroll .active-order-table thead th{top:calc(var(--purchase-context-top) + 46px)}
+}
+@media(max-width:700px), (max-width:960px) and (pointer:coarse){
+  #app:has(>.compact-task-heading){padding-inline:12px}
+  #app>.active-order-heading.compact-task-heading{gap:6px;align-items:stretch;margin-bottom:8px;padding:6px 0}
+  #app>.compact-task-heading h1{width:100%;white-space:normal;font-size:20px;line-height:26px}
+  #app>.compact-task-heading .purchase-mobile-label{display:inline;font:700 .72em/1.3 var(--master-font);white-space:nowrap}
+  #app>.compact-task-heading .compact-task-controls{width:100%}
+  #app .task-customer-picker{min-width:0;max-width:none;flex:1;font-size:14px}
+  #app .task-customer-picker summary,#app .task-customer-options button{min-height:44px}
+  #app .task-customer-picker summary{border-radius:8px;background:#e2edf6}
+  #app>.panel:has(>.active-task-scroll){overflow:visible;border:0;background:transparent;box-shadow:none}
+  #app .purchase-po-actions{display:flex;flex-wrap:wrap;gap:6px;border-radius:8px;padding:8px}
+  #app .purchase-po-actions .purchase-find{order:3;width:100%;flex:1 0 100%}
+  #app .purchase-po-actions .actions{flex:1 1 120px;justify-content:flex-end}
+  #app #createSelectedPo{min-height:44px;background:#215d9d;color:white;border-color:#215d9d}
+  #app .active-task-scroll{overflow:visible;max-height:none}
+  #app .active-task-scroll .active-order-table.draft-column-layout{display:block;min-width:0;width:100%;border:0}
+  #app .active-order-table.draft-column-layout :is(colgroup,thead){display:none}
+  #app .active-order-table.draft-column-layout #taskRows{display:grid;gap:8px}
+  #app .active-order-table.draft-column-layout #taskRows>tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(56px,.85fr);gap:4px;position:relative;min-width:0;border:1px solid #bfcfdd;border-radius:10px;background:#fff;padding:8px;box-sizing:border-box}
+  #app .active-order-table.draft-column-layout #taskRows>tr:is(.source-row,.ready-stock-row){margin-left:11px;background:#edf4fa}
+  #app .active-order-table.draft-column-layout #taskRows>tr.selected{border-color:#6590bd;background:#e6f0fc}
+  #app .active-order-table.draft-column-layout #taskRows>tr.purchase-find-hit{background:#ffe9ed!important}
+  #app .active-order-table.draft-column-layout #taskRows>tr>td{min-width:0;max-width:none;position:static!important;border:0!important;padding:3px!important;background:transparent!important;color:inherit;grid-column:auto;overflow-wrap:anywhere}
+  #app .active-order-table.draft-column-layout #taskRows>tr>td:only-child{grid-column:1/-1}
+  #app .active-order-table.draft-column-layout #taskRows>tr>td:first-child:not(:only-child){grid-column:1;grid-row:1;justify-self:start}
+  #app .active-order-table.draft-column-layout #taskRows .row-number{grid-column:2;grid-row:1;align-self:center;text-align:left!important}
+  #app .active-order-table.draft-column-layout #taskRows .received-age{grid-column:4;grid-row:1;text-align:right!important}
+  #app .active-order-table.draft-column-layout #taskRows :is(.customer-short,.customer-child){grid-column:3;grid-row:1;text-align:left!important}
+  #app .active-order-table.draft-column-layout #taskRows :is(.row-controls,.row-number):has(input:disabled){opacity:.65}
+  #app .active-order-table.draft-column-layout #taskRows input.rowcheck{width:24px;height:24px;margin:8px 12px}
+  #app .active-order-table.draft-column-layout #taskRows .product-stack{grid-column:1/4;grid-row:2;white-space:normal}
+  #app .active-order-table.draft-column-layout #taskRows .product-stack :is(.itemname,.source-label){font:700 15px/1.24 var(--master-font)!important;display:block;white-space:normal;max-width:none}
+  #app .active-order-table.draft-column-layout #taskRows .packing{font:700 12px/1.3 var(--master-font)!important;white-space:normal}
+  #app .active-order-table.draft-column-layout #taskRows .order-quantity{grid-column:4;grid-row:2;align-self:center;text-align:center!important}
+  #app .active-order-table.draft-column-layout #taskRows .order-quantity::after{content:"CTN";display:block;font:650 10px/1.1 var(--master-font);color:#334b65}
+  #app .active-order-table.draft-column-layout #taskRows .order-quantity :is(.order-quantity-slots,.quantity-aligned){display:flex;width:100%;min-width:0;justify-content:center;align-items:center;gap:2px}
+  #app .active-order-table.draft-column-layout #taskRows .order-quantity :is(.order-quantity-slots,.quantity-aligned)>span:first-child{min-width:0;padding:0;font:750 20px/1 var(--master-font)!important}
+  #app .active-order-table.draft-column-layout #taskRows .supplier-cell{grid-column:1/3;grid-row:3}
+  #app .active-order-table.draft-column-layout #taskRows .supplier-plan-link{width:100%;min-height:42px;padding:5px 8px;border-radius:7px;background:#e3eef9;border:1px solid #c3d6e8;color:#194c7c;font-size:13px!important;justify-content:center;text-align:center}
+  #app .active-order-table.draft-column-layout #taskRows .supplier-plan-link:has(.supplier-head.pending):not(:has(.supplier-head.complete)){background:#ffac2a;border-color:#ef9f1b;color:#242112}
+  #app .active-order-table.draft-column-layout #taskRows .supplier-plan-link:has(.supplier-head.pending):not(:has(.supplier-head.complete))::after{content:"Arrange supplier";font-weight:750}
+  #app .active-order-table.draft-column-layout #taskRows .draft-cost-stack{grid-column:3/5;grid-row:3;align-self:center}
+  #app .active-order-table.draft-column-layout #taskRows .allocated-quantity{grid-column:1;grid-row:4;text-align:center!important}
+  #app .active-order-table.draft-column-layout #taskRows td.received-quantity{grid-column:2;grid-row:4;text-align:center!important}
+  #app .active-order-table.draft-column-layout #taskRows :is(.allocated-quantity,.received-quantity)::before{display:block;font:650 10px/1.3 var(--master-font);color:#526b82}
+  #app .active-order-table.draft-column-layout #taskRows .allocated-quantity::before{content:"Alloc"}
+  #app .active-order-table.draft-column-layout #taskRows .received-quantity::before{content:"Rcv"}
+  #app .active-order-table.draft-column-layout #taskRows>tr>td:last-child:not(:only-child){grid-column:3/5;grid-row:4;align-self:center}
+  #app .active-order-table.draft-column-layout #taskRows .po-reference{min-height:36px}
+  #app .active-order-table.draft-column-layout #taskRows .gp-badge{height:auto;min-height:18px;font-size:10px!important}
+}
+
+#app .allocation-task-status{display:table;padding:2px 7px;margin-top:4px;border-radius:999px;background:#ecf1f6;color:#334b65;font:650 11px/1.35 var(--master-font)}
+#app .allocation-task-status.complete{background:#cdebd6;color:#14532d}
+#app .allocation-task-status.complete::before{content:"✓" / "";margin-inline-end:3px}
+#app .allocation-task-status.problem{color:#a61732;background:#ffe9ee}
+
+@media(max-width:700px), (max-width:960px) and (pointer:coarse){
+  #modal.supplier-allocation-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+  #modal.supplier-allocation-dialog .allocation-product{background:#e6eff7;border-radius:8px}
+  #modal.supplier-allocation-dialog .allocation-product-title strong{font:700 16px/1.2 var(--master-font)!important}
+  #modal.supplier-allocation-dialog .allocation-scroll{overflow:visible;padding:0;border:0}
+  #modal.supplier-allocation-dialog .allocation-scroll-hint{display:none}
+  #modal.supplier-allocation-dialog .allocation-table{display:block;min-width:0;width:100%;border:0}
+  #modal.supplier-allocation-dialog .allocation-table :is(colgroup,thead){display:none}
+  #modal.supplier-allocation-dialog #allocationRows{display:grid;gap:8px}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px;border:1px solid #c0d0df;border-radius:8px;background:#fff}
+  #modal.supplier-allocation-dialog #allocationRows>tr>td{min-width:0;width:auto;height:auto;border:0;padding:0;text-align:left;overflow:visible}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:first-child{display:none}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(2){grid-column:span 3}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:is(:nth-child(3),:nth-child(4)){grid-column:span 1}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(4){grid-column:span 2}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(2)::before{content:"Supplier"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(3)::before{content:"Method"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(4)::before{content:"Qty · CTN"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(5):not([colspan])::before{content:"List · MYR/Pc"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(6)::before{content:"List · MYR/CTN"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(7)::before{content:"Disc. 1"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(8)::before{content:"Disc. 2"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(9)::before{content:"Disc. 3"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(10)::before{content:"Net · MYR/CTN"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td:nth-child(12)::before{content:"Amount · MYR"}
+  #modal.supplier-allocation-dialog #allocationRows .allocation-transport{grid-column:span 3}
+  #modal.supplier-allocation-dialog #allocationRows .allocation-transport:not(:empty)::before{content:"Transport"}
+  #modal.supplier-allocation-dialog #allocationRows>tr:not(.allocation-detail)>td::before{display:block;font:650 11px/1.3 var(--master-font);color:#48617a;margin-bottom:3px}
+  #modal.supplier-allocation-dialog #allocationRows>tr>td[colspan],#modal.supplier-allocation-dialog #allocationRows .allocation-po-cell:not(:empty){grid-column:1/-1}
+  #modal.supplier-allocation-dialog #allocationRows .allocation-detail td:empty,#modal.supplier-allocation-dialog #allocationRows .allocation-po-cell:empty,#modal.supplier-allocation-dialog #allocationRows .allocation-waiting-space{display:none}
+  #modal.supplier-allocation-dialog #allocationRows .allocation-detail-fields{flex-wrap:wrap;min-width:0}
+  #modal.supplier-allocation-dialog #allocationRows :is(input,select){min-width:0;width:100%;height:44px;font:650 16px/1.25 var(--master-font)!important}
+  #modal.supplier-allocation-dialog #allocationRows .allocation-hand{min-height:42px;min-width:42px}
+  #modal.supplier-allocation-dialog #applySupplierAllocation{min-height:44px;padding-inline:15px;font-weight:750;background:#ffac2a;border-color:#ec9514;color:#221f15}
+  #modal.supplier-allocation-dialog #applySupplierAllocation:disabled{background:#e4ebf2;border-color:#c2d0dc;color:#445e75}
+}
