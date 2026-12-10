@@ -119,8 +119,11 @@
           value.dataset.purchaseQuantityEmpty=String(view.defaultZero);
         });
         allocated.toggleAttribute('data-purchase-info-settled',view.settled);
-        if(view.info&&!allocated.querySelector('.purchase-info-pending,.purchase-quantity-zero')){const line=document.createElement('small');line.className='purchase-info-note';const button=infoButton('allocation',m);
+        const delivery=!m.batchId&&!m.sourceId?context.deskDeliveries?.find(item=>item.taskId===m.task.id):null;
+        const showDelivery=delivery?.issue||Number.isSafeInteger(delivery?.loadedQty)&&delivery.loadedQty>0;
+        if(showDelivery||view.info&&!allocated.querySelector('.purchase-info-pending,.purchase-quantity-zero')){const line=document.createElement('small');line.className='purchase-info-note';const button=infoButton('allocation',m);
           button.textContent=view.sourceMismatch?'Review source':'View source';
+          if(showDelivery&&!view.sourceMismatch)button.textContent=delivery.issue?'Review loading':'Info';
           button.setAttribute('aria-label',button.textContent+' '+m.task.barcode);line.append(button);allocated.append(line);}
       }
       row.dataset.purchaseInfoReady='true';
@@ -138,6 +141,8 @@
       const loans=[...new Map(m.sources.flatMap(row=>row.loans).map(loan=>[loan.id||JSON.stringify([loan.borrowerTaskId,loan.lenderTaskId]),loan])).values()];
       body+=loans.map(loan=>'<p class="purchase-info-balance">Outstanding '+qty(loan.outstanding)+' CTN · '+esc(name(context.tasks.find(task=>task.id===loan.lenderTaskId)?.customerId||''))+'</p>').join('');
       if(!m.consistent&&m.sources.length)body+='<p>Source total differs. Review allocation.</p>';
+      const delivery=!m.batchId&&!m.sourceId?context.deskDeliveries?.find(item=>item.taskId===m.task.id):null;
+      if(Number.isSafeInteger(delivery?.loadedQty))body+='<p><strong>Loaded 已装</strong> '+qty(delivery.loadedQty)+' CTN'+(delivery.issue?' · Loading issue 装货异常':'')+'</p>';
     }
     if(!infoDialog){infoDialog=document.createElement('dialog');infoDialog.className='purchase-info-dialog';infoDialog.setAttribute('aria-labelledby','purchaseInfoTitle');document.body.append(infoDialog);infoDialog.addEventListener('click',event=>{if(event.target.closest('[data-info-close]'))infoDialog.close();});infoDialog.addEventListener('close',()=>opened=null);}
     infoDialog.innerHTML='<div class="dialoghead"><div><h2 id="purchaseInfoTitle">'+(receipts?'Receipts':'Allocation')+'</h2><small>'+esc(m.task.name)+(receipts&&selection.batchId?' · PO-level receipts':'')+'</small></div><button type="button" class="purchase-info-close" data-info-close aria-label="Close">×</button></div><div class="dialogbody">'+body+'</div><div class="dialogfoot"><small>Read only · CTN</small><button type="button" class="btn" data-info-close>Close</button></div>';

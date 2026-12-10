@@ -34,7 +34,7 @@
   let saveOrigin=null,saveDialog=null,sequenceCustomerId='';
   let supplierAllocation=null;
   let dashboardCategory='all',dashboardQuery='',dashboardSelected='',dashboardEntryAction=null;
-  function allocationUi(){if(!window.purchaseSupplierAllocation)return null;return supplierAllocation||(supplierAllocation=window.purchaseSupplierAllocation.create({workspace:()=>data,rowLabel:id=>{const index=roomRows().filter(row=>!row.procurementSource).findIndex(row=>row.id===id);return index<0?'':'ROW '+String(index+1).padStart(3,'0');},financeLocked:taskId=>{const task=data?.tasks.find(item=>item.id===taskId),order=poData?.orders.find(item=>item.taskIds.includes(taskId)),handoff=order?.procurementHandoff;return Boolean(task?.po&&!order||order?.procurementContentLocked||order?.invoiceChecked||order?.supplierAccount?.closed||handoff&&handoff.stage!=='LEGACY'&&!handoff.editable);},openSourcing:id=>quantityCaseEditor(id,true),returnToSource:taskId=>{returnSourceId=taskId;},shortTime,company:()=>company,esc,num,status:showStatus,cache:cacheDraft,dialog:formDialog,modal:()=>modal,mutate,read:readOperation,savePending:()=>savePending,canDetachSave:rootId=>savePending?.operation==='PLAN'&&savePending.allocationRootId===rootId&&Boolean(saveDialog)&&view==='active',detachSaveDialog:()=>{saveDialog=null;},paintSave:paintSaveTracker,confirm:message=>window.confirm(message),atOrigin:()=>Boolean(saveOrigin&&view===saveOrigin.view&&customerId===saveOrigin.customerId&&activeCustomer===saveOrigin.activeCustomer&&modal.open&&saveDialog?.content===document.querySelector('#dialogContent')),handIcon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V5a2 2 0 0 1 4 0v6-7a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v8c0 5-3 7-7 7h-1c-2 0-3-1-4-3l-4-6a2 2 0 0 1 3-2l3 3"/></svg>'}));}
+  function allocationUi(){if(!window.purchaseSupplierAllocation)return null;return supplierAllocation||(supplierAllocation=window.purchaseSupplierAllocation.create({workspace:()=>data,rowLabel:id=>{const index=roomRows().filter(row=>!row.procurementSource).findIndex(row=>row.id===id);return index<0?'':'ROW '+String(index+1).padStart(3,'0');},financeLocked:taskId=>{const task=data?.tasks.find(item=>item.id===taskId),order=poData?.orders.find(item=>item.taskIds.includes(taskId)),handoff=order?.procurementHandoff;return Boolean(task?.po&&!order||order?.procurementContentLocked||order?.invoiceChecked||order?.supplierAccount?.closed||handoff&&handoff.stage!=='LEGACY'&&!handoff.editable);},openSourcing:id=>quantityCaseEditor(id,true),returnToSource:taskId=>{returnSourceId=taskId;},shortTime,company:()=>company,esc,num,status:showStatus,cache:cacheDraft,dialog:formDialog,modal:()=>modal,mutate,read:readOperation,savePending:()=>savePending,canQueueSave:()=>view==='active'&&(!savePending||detachedSplitSave()),refresh:()=>request(true,true,false),paintSave:paintSaveTracker,confirm:message=>window.confirm(message),atOrigin:()=>Boolean(saveOrigin&&view===saveOrigin.view&&customerId===saveOrigin.customerId&&activeCustomer===saveOrigin.activeCustomer&&modal.open&&saveDialog?.content===document.querySelector('#dialogContent')),handIcon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V5a2 2 0 0 1 4 0v6-7a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v8c0 5-3 7-7 7h-1c-2 0-3-1-4-3l-4-6a2 2 0 0 1 3-2l3 3"/></svg>'}));}
 
   function saveTaskIds(current=savePending){const input=current?.input||{};return new Set([input.taskId,input.parentTaskId,input.sourceTaskId,...(input.taskIds||[]),...(input.edits||[]).map(item=>item.taskId)].filter(Boolean));}
   function taskSaveLocked(id){return Boolean(savePending&&saveTaskIds().has(id));}
@@ -44,10 +44,15 @@
     for(const row of app.querySelectorAll('#taskRows tr[data-id],#taskRows tr[data-split-parent]')){
       const product=row.querySelector('.product-stack');
       if(!product)continue;
-      const entry=editor.taskStatus(row.dataset.id||row.dataset.splitParent);
+      const taskId=row.dataset.id||row.dataset.splitParent;
+      const entry=editor.taskStatus(taskId);
       let label=product.querySelector('[data-allocation-task-status]');
       if(!entry){label?.remove();continue;}
-      if(!label){label=document.createElement('span');label.dataset.allocationTaskStatus='';label.setAttribute('role','status');product.append(label);}
+      const tag=entry.tone==='problem'?'BUTTON':'SPAN';
+      if(label&&label.tagName!==tag){label.remove();label=null;}
+      if(!label){label=document.createElement(tag);label.dataset.allocationTaskStatus='';product.append(label);}
+      if(tag==='BUTTON'){label.type='button';label.dataset.planTask=taskId;}
+      else label.setAttribute('role','status');
       label.className='allocation-task-status '+entry.tone;
       if(label.textContent!==entry.label)label.textContent=entry.label;
     }
@@ -80,7 +85,7 @@
     readOperation('PURCHASE_ORDERS_REQUEST').then(result=>{
       if(!ownsRead())return;
       if(result.company!==loading.company||!Array.isArray(result.orders))throw Error('The P.O. receipt is incomplete.');
-      poData=result;renderTaskSignals();
+      poData=result;renderTaskSignals();paintVerifiedPurchaseOrders();
     }).catch(error=>{
       if(ownsRead())poLoadError=error.message;
     }).finally(()=>{
@@ -127,8 +132,9 @@
   function restoreDraft(){if(restoredDraft||typeof sessionStorage==='undefined')return;restoredDraft=true;try{const cached=JSON.parse(sessionStorage.getItem(draftKey)||'null');if(!cached)return;if(typeof cached.customerId==='string')customerId=cached.customerId;if(Array.isArray(cached.drafts))for(const [id,item]of cached.drafts)if(item?.version&&item.changes)drafts.set(id,item);if(cached.savePending?.company===company&&cached.savePending.requestId&&Array.isArray(cached.sequenceDraft)){sequenceDraft=cached.sequenceDraft;sequenceVersions=cached.sequenceVersions;sequenceCustomerId=cached.sequenceCustomerId||cached.customerId||'';displaySequenceDraft=Array.isArray(cached.displaySequenceDraft)?cached.displaySequenceDraft:null;displayOrderVersion=cached.displayOrderVersion||null;}if(cached.savePending?.company===company&&cached.savePending.requestId){savePending=cached.savePending;saveAttemptCount=Number.isSafeInteger(cached.saveAttemptCount)&&cached.saveAttemptCount>0?cached.saveAttemptCount:2;saveIssue=typeof cached.saveIssue==='string'?cached.saveIssue:'';saveOrigin=cached.saveOrigin||{view:customerId?'room':'dashboard',customerId,activeCustomer:''};}if(customerId)view='room';if(displaySequenceDraft){view='active';activeCustomer=sequenceCustomerId;customerId=sequenceCustomerId;}allocationUi()?.restore(cached.supplierAllocation);if(savePending){document.querySelector('#companySelect').disabled=true;const current=savePending;if(isSupplierSave(current)){current.saveMemberId??=data.staff.memberId;supplierEditor(current.supplierId,current);saveDialog={content:document.querySelector('#dialogContent'),className:modal.className,dialogContext,supplierContext};freezeDialog(true);checkSupplierSave(current);return;}saveIssue='';checkSaveReceipt(current);}}catch{showStatus('草稿无法恢复，请核对 Master 的实际记录后再编辑。',true);}}
   function readOperation(type,args={}){const requestId=crypto.randomUUID();return new Promise((resolve,reject)=>{reads.set(requestId,{resolve,reject});window.parent.postMessage({type,requestId,company,...args},'*');setTimeout(()=>{if(reads.has(requestId)){reads.delete(requestId);reject(Error('读取超时，请重试。'));}},30000);});}
   window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
-  function freezeDialog(frozen){if(saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
-  function saveButtonState(busy){for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','issuePurchaseOrder','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
+  const detachedSplitSave=()=>Boolean(savePending?.allocationRootId&&!saveDialog);
+  function freezeDialog(frozen){if(detachedSplitSave()||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
+  function saveButtonState(busy){if(detachedSplitSave())return;for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','issuePurchaseOrder','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
   const isSourcingHandoff=current=>current?.operation==='QUANTITY_CASE'&&!!current.input?.sourcingReason;
   function operationFeedback(current){
     if(isSourcingHandoff(current))return ['Notifying Support…','Support Department has been notified.'];
@@ -137,7 +143,7 @@
   }
   function paintOperationStatus(){
     const host=document.querySelector('#operationStatus');
-    if(!host||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;
+    if(!host||detachedSplitSave()||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;
     const active=savePending&&!(savePending.type==='PURCHASE_ORDER_SAVE_REQUEST'&&savePending.input?.action==='REQUEST_PAYMENT');
     host.hidden=!active;if(!active){host.innerHTML='';return;}
     if(isSupplierSave(savePending)){host.textContent=supplierSavingText;return;}
@@ -192,6 +198,7 @@
   }
   window.addEventListener('online',resumeSupplierSaveCheck);
   document.addEventListener('visibilitychange',resumeSupplierSaveCheck);
+  const canConfirmSplitSource=(current,result)=>!current?.allocationRootId||current.operation!=='ADD_SOURCE'||typeof result.sourceTaskId==='string'&&Boolean(result.sourceTaskId.trim());
   let purchaseSaveCheck=null;
   function checkSaveReceipt(current){
     if(isSupplierSave(current))return checkSupplierSave(current,true);
@@ -214,7 +221,7 @@
       .catch(()=>null).then(result=>{
         if(savePending!==current)return;
         saveCheckPending=false;saveInFlight=false;
-        if(result?.ok===true&&result.requestId===current.requestId&&result.company===current.company){
+        if(result?.ok===true&&result.requestId===current.requestId&&result.company===current.company&&canConfirmSplitSource(current,result)){
           finishSave(result);return;
         }
         check.exhausted=check.checks>=supplierSaveCheckDelays.length;
@@ -224,9 +231,13 @@
       });
   }
   function saveMessage(){if(saveInFlight||!savePending)return;const current=savePending;if(purchaseSaveCheck?.request===current){clearTimeout(purchaseSaveCheck.timer);purchaseSaveCheck=null;}saveInFlight=true;saveAttemptCount=Math.min(2,(saveAttemptCount??1)+1);cacheDraft();freezeDialog(true);saveButtonState(true);window.parent.postMessage(current,'*');showStatus(isSupplierSave(current)?supplierSavingText:saveDiagnostic(current,'正在保存到 Master CMS，可继续浏览…'));document.querySelector('#companySelect').disabled=true;paintSaveTracker();setTimeout(()=>{if(savePending===current)checkSaveReceipt(current);},30000);}
-  function mutate(kind,args){if(savePending){showStatus(isSupplierSave(savePending)?supplierSavingText:purchaseConfirmingText,true);return;}saveIssue='';saveOrigin={view,customerId,activeCustomer};saveDialog=modal.open?{content:document.querySelector('#dialogContent'),className:modal.className,dialogContext,supplierContext}:null;savePending={type:kind,company,requestId:crypto.randomUUID(),...args};saveAttemptCount=0;saveTimings.set(savePending.requestId,{started:performance.now()});if(saveTimings.size>20)saveTimings.delete(saveTimings.keys().next().value);saveMessage();}
+  function mutate(kind,args,detached=false){if(!detached&&allocationUi()?.backgroundSaving()&&!savePending){showStatus('Saving supplier splits…');return false;}if(savePending){showStatus(isSupplierSave(savePending)?supplierSavingText:purchaseConfirmingText,true);return;}saveIssue='';saveOrigin={view,customerId,activeCustomer};saveDialog=!detached&&modal.open?{content:document.querySelector('#dialogContent'),className:modal.className,dialogContext,supplierContext}:null;savePending={type:kind,company,requestId:crypto.randomUUID(),...args};saveAttemptCount=0;if(detached&&!cacheDraft()){savePending=null;saveAttemptCount=null;saveOrigin=null;return false;}saveTimings.set(savePending.requestId,{started:performance.now()});if(saveTimings.size>20)saveTimings.delete(saveTimings.keys().next().value);saveMessage();return true;}
   window.addEventListener('message',event=>{const message=event.data||{};if(event.source!==window.parent||message.type!=='PURCHASE_SAVE_RESULT'||!savePending||message.requestId!==savePending.requestId||message.company!==savePending.company)return;
-    if(message.ok&&message.result?.ok===true&&message.result.requestId===savePending.requestId){finishSave(message.result);return;}
+    if(message.ok&&message.result?.ok===true&&message.result.requestId===savePending.requestId){
+      if(canConfirmSplitSource(savePending,message.result))finishSave(message.result);
+      else{saveInFlight=false;checkSaveReceipt(savePending);}
+      return;
+    }
     const attemptNotStarted=message.result?.attemptNotStarted===true&&saveAttemptCount===1;const failedAllocation=savePending,error=message.error||message.result?.error||'保存未确认。';
     const pending=!attemptNotStarted&&message.result?.retryable!==false&&(message.result?.pending===true||/504|timeout|超时|network|fetch|Unable to handle|processing|pending|not.*confirmed|response lost|time limit|Retry the same upload/i.test(error));
     const detachedAllocation=Boolean(failedAllocation.allocationRootId&&!saveDialog);
@@ -315,7 +326,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     setTimeout(() => { if (pending?.requestId !== requestId) return; pending = null;
       if(receiptReview){if(modal.open&&dialogContext===receiptReview)requireReceiptReview('Could not refresh. Please try again. 读取失败，请重试。');return;}
       document.getElementById('refresh').hidden = false;
-      if(allocationUi()?.awaitingReadback()){showStatus('Saved · List update timed out. Refresh to see the saved sources.',true);return;}
+      if(allocationUi()?.awaitingReadback()){showStatus('Could not refresh supplier sources. Refresh to continue. Saved sources and drafts are retained.',true);return;}
       showStatus('Could not load Purchase. 采购资料读取超时。', true); }, 30000);
   }
   window.addEventListener('message', event => {
@@ -330,7 +341,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
       if(reviewingReceipt)requireReceiptReview('Could not refresh. Please try again. 读取失败，请重试。');
       else if(!receiptReview&&allocationUi()?.awaitingReadback()){
         document.getElementById('refresh').hidden=false;
-        showStatus('Saved · List update failed. Refresh to see the saved sources.',true);
+        showStatus('Could not refresh supplier sources. Refresh to continue. Saved sources and drafts are retained.',true);
       }else if(!receiptReview)showStatus(message.error||'后台更新失败，当前资料已保留。',true);
       return;
     }
@@ -1311,7 +1322,7 @@ const stages=[
     if(view==='active'&&taskPicker){const next=app.querySelector('.task-customer-picker');if(next){next.open=true;if(pickerFocus)(pickerFocus.customer===undefined?next.querySelector('summary'):[...next.querySelectorAll('[data-customer]')].find(button=>button.dataset.customer===pickerFocus.customer))?.focus();}}
     const nextViewport=app.querySelector('.active-order-table')?.closest('.tablewrap');
     if(view==='active'&&nextViewport){nextViewport.dataset.taskViewport=viewportKey;if(viewport)queueMicrotask(()=>{if(nextViewport.isConnected&&nextViewport.dataset.taskViewport===viewportKey){nextViewport.scrollTop=viewport.top;nextViewport.scrollLeft=viewport.left;}});}
-    paintSaveTracker();if(view==='dashboard')window.purchaseDashboard.bilingualDirectories(app);
+    paintSaveTracker();paintVerifiedPurchaseOrders();if(view==='dashboard')window.purchaseDashboard.bilingualDirectories(app);
     if (view==='active') bindTaskTools(viewportKey,restoreFindFocus);
   }
   function purchaseDueLabel(date){
@@ -1376,6 +1387,17 @@ const stages=[
     return '<div class="po-doc-badges">'+badges+'</div>'+(current?currentPoStatus(current):'')+(reissue?'<small class="po-reissue-notice">Reissue required</small>':'')+documentIssueNote(row)+'<div class="po-doc-actions"><button data-po-history="'+esc(row.id)+'">History</button></div>';
   }
   function purchaseCurrentDocuments(row){return (row.documents||[]).filter(doc=>doc.linked===true&&!doc.superseded&&doc.fileId&&(!doc.contentVersion||doc.contentVersion===row.contentVersion));}
+  function paintVerifiedPurchaseOrders(){
+    if(view!=='active')return;
+    const issued=new Set((poData?.orders||[]).filter(row=>row.documentStates?.PO?.state==='AVAILABLE'&&
+      purchaseCurrentDocuments(row).some(doc=>doc.type==='PO'&&doc.systemIssued===true)).flatMap(row=>row.taskIds||[]));
+    for(const control of app.querySelectorAll('.active-order-table .po-reference.complete')){
+      const verified=issued.has(control.dataset.sourcePoTask||control.dataset.poTask);
+      control.toggleAttribute('data-verified-po',verified);
+      if(verified)control.setAttribute('aria-description','Current purchase order issued');
+      else if(control.getAttribute('aria-description')==='Current purchase order issued')control.removeAttribute('aria-description');
+    }
+  }
   function purchaseCreatedAge(value,now=Date.now()){
     if(!value||!Number.isFinite(new Date(value).getTime()))return '';
     const day=stamp=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(stamp)).map(part=>[part.type,part.value]));return Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day));};
@@ -1514,7 +1536,8 @@ const stages=[
     if(control.id==='copySupplierInquiry')return copySupplierInquiry();
     if(control.id==='viewPendingSave')return viewPendingSave();
     if(control.id==='retryPendingSave'&&purchaseSaveCheck?.request===savePending&&purchaseSaveCheck.exhausted)return saveMessage();
-    const editingDuringSplitSave=allocationUi()?.backgroundSaving()&&(control.dataset.planTask||control.dataset.planSource||control.id==='discardSupplierAllocation');
+    const editingDuringSplitSave=allocationUi()?.backgroundSaving()&&(control.dataset.planTask||control.dataset.planSource||
+      modal.classList.contains('supplier-allocation-dialog')&&['discardSupplierAllocation','applySupplierAllocation'].includes(control.id));
     if(savePending&&!editingDuringSplitSave&&!['closeModal','refresh','saveEdits','savePrices','saveOrder'].includes(control.id)&&!['activeWork','dashboardCategory','dashboardSelect','dashboardClose','supplierShipmentAlert','view','customer','expandTask','poTab','poHistory','poDocs','paymentProof','progressTask','poView','archiveView','path','cost','stage','unavailable'].some(key=>control.dataset[key]!=null)&&!['retryPurchaseOrders','clearSelection','riskFilter','poDocsHelp'].includes(control.id)){showStatus(saveDiagnostic(savePending,'You can browse while the existing save is confirmed.'),true);return;}
 
 
@@ -1594,7 +1617,7 @@ const stages=[
     if(control.dataset.poHandoff)return purchaseOrderDialog(control.dataset.poHandoff,control.dataset.handoffAction);
     if(control.dataset.poTerm)return purchaseOrderDialog(control.dataset.poTerm,'TERM');
     if(control.id==='savePurchaseOrderMeta'){if(dialogContext.action==='TERM'&&control.disabled)return;if(dialogContext.action==='TERM'&&!document.querySelector('#poTermDays').value.trim()){document.querySelector('#dialogError').textContent='Enter payment terms in days.';return;}const row=poData.orders.find(row=>row.id===dialogContext.poId),reason=dialogContext.action==='TERM'?'Payment term confirmed: '+(Number(document.querySelector('#poTermDays').value)===0?'Cash':document.querySelector('#poTermDays').value+' Days'):document.querySelector('#poChangeReason').value.trim();if(!reason){document.querySelector('#dialogError').textContent='Enter a reason.';return;}return mutate('PURCHASE_ORDER_SAVE_REQUEST',{input:{id:row.id,version:dialogContext.version,action:dialogContext.action,reason,...(dialogContext.action==='CHASE'?{enabled:!row.chasePayment}:dialogContext.action==='TERM'?{termDays:Number(document.querySelector('#poTermDays').value)}:dialogContext.action==='SUBMIT_FINANCE'?{urgent:document.querySelector('#poUrgent').checked}:{})}});}
-    if(control.id==='refresh'){if(savePending){checkSaveReceipt(savePending);return;}if(drafts.size||sequenceDraft){showStatus('请先保存或取消修改，再刷新。',true);return;}return request();}
+    if(control.id==='refresh'){if(savePending){checkSaveReceipt(savePending);return;}if(allocationUi()?.awaitingReadback())return request(true,true,false);if(drafts.size||sequenceDraft){showStatus('请先保存或取消修改，再刷新。',true);return;}return request();}
     if(control.id==='reviewDraft'){reviewAfterRefresh=true;return request();}
     if(control.id==='reapplyDraft'){if(displaySequenceDraft&&displayOrderVersion!==data.purchaseDisplayOrder?.[sequenceCustomerId]?.version){document.querySelector('#dialogError').textContent='Shipment lines changed. Cancel the move and try again. Price drafts are retained.';return;}for(const [id,item]of drafts){const current=data.tasks.find(row=>row.id===id);if(!current){document.querySelector('#dialogError').textContent='The original task is no longer available. Cancel this draft.';return;}item.version=current.editVersion;}if(sequenceDraft){const current=data.tasks.filter(row=>row.customerId===sequenceCustomerId&&!row.archived);if(current.length!==sequenceDraft.length||current.some(row=>!sequenceDraft.includes(row.id))){document.querySelector('#dialogError').textContent='The task list changed. Cancel the move and try again.';return;}sequenceVersions=Object.fromEntries(current.map(row=>[row.id,row.editVersion]));}draftConflict=false;cacheDraft();modal.close();return render();}
     if(control.id==='reviewSupplier'){return readOperation('PURCHASE_PROFILE_REQUEST',{supplierId:supplierContext.id}).then(current=>{supplierReview=current;const labels={companyName:'Company Name',shortName:'Short Name',registrationNo:'Registration',registrationNoNew:'Company Registration (New)',tinNo:'TIN No.',officeTel:'Phone',email:'Email',companyWebsite:'Website',address:'Office Address',warehouseAddress:'Warehouse Address',bankName:'Bank Name',bankAccountNo:'Account No.'};document.querySelector('#dialogError').innerHTML='<p>These are the saved values. Your draft is retained above. Check it before saving.</p><table class="rowlist">'+Object.entries(labels).map(([key,label])=>'<tr><th>'+label+'</th><td>'+esc(current[key])+'</td></tr>').join('')+'</table><p><b>Current Contacts</b><br>'+current.salesContacts.map(contact=>esc([contact.name,contact.role,contact.phone,contact.email].join(' · '))).join('<br>')+'</p><p><b>Current Brands</b><br>'+current.brands.map(esc).join(', ')+'</p><button class="btn" id="reapplySupplier">Keep my input and use this revision</button>';}).catch(error=>document.querySelector('#dialogError').textContent=error.message);}
@@ -1746,7 +1769,7 @@ const stages=[
   document.addEventListener('input',event=>{const id=event.target.id;if(!dialogPriceIds.includes(id)||!/-lp(Pc|Ctn)$/.test(id))return;const paired=id.endsWith('-lpPc')?id.replace(/-lpPc$/,'-lpCtn'):id.replace(/-lpCtn$/,'-lpPc');formatDialogPrice(document.getElementById(paired));});
   document.addEventListener('input',event=>{if(event.target.id==='activitySearch'){activitySearch=event.target.value;const caret=event.target.selectionStart;render();const input=document.querySelector('#activitySearch');input.focus();input.setSelectionRange(caret,caret);return;}if(event.target.id==='dashboardQueueSearch'){dashboardQuery=event.target.value;const caret=event.target.selectionStart;render();const input=document.querySelector('#dashboardQueueSearch');input.focus();input.setSelectionRange(caret,caret);return;}if(event.target.id==='poSearch'){poSearch=event.target.value;const caret=event.target.selectionStart;render();const input=document.querySelector('#poSearch');input.focus();input.setSelectionRange(caret,caret);return;}if(event.target.id!=='taskSearch')return;const caret=event.target.selectionStart;query=event.target.value;render();const input=document.querySelector('#taskSearch');input.focus();input.setSelectionRange(caret,caret);});
   document.addEventListener('input',event=>{const fields={dashboardCustomerSearch:['data-customer-name','customerResultCount','customers'],supplierSearch:['data-supplier-name','supplierResultCount','suppliers'],ledgerSearch:['data-ledger-search',null,null]};const rule=fields[event.target.id];if(!rule)return;let count=0;for(const row of document.querySelectorAll('tr['+rule[0]+']')){row.hidden=!row.getAttribute(rule[0]).includes(event.target.value.trim().toLowerCase());if(!row.hidden)count++;}if(rule[1])document.querySelector('#'+rule[1]).textContent=count+' '+rule[2];if(event.target.id==='ledgerSearch'&&view==='payments'&&poData){document.querySelector('.payment-workspace .ledger-count').textContent=count+' request'+(count===1?'':'s');const empty=document.querySelector('#paymentSearchEmpty');if(empty)empty.hidden=count>0;}});
-  document.querySelector('#companySelect').addEventListener('change',event=>{if(costRetry||savePending){event.target.value=company;showStatus('正在确认已提交的操作，请稍后切换公司。',true);return;}if((drafts.size||sequenceDraft||allocationUi()?.dirty())&&!cacheDraft()){event.target.value=company;showStatus('此浏览器无法暂存当前草稿。',true);return;}drafts.clear();sequenceDraft=null;sequenceVersions=null;sequenceCustomerId='';displaySequenceDraft=null;displayOrderVersion=null;draftConflict=false;reviewAfterRefresh=false;supplierAllocation=null;restoredDraft=false;draftKey=null;poData=null;poLoading=null;poLoadError='';poSupplier='';poHistoryMonth='';poHistoryYear='';activityStaff='';activityType='';activityFrom='';activityTo='';activitySearch='';startupView=null;returnSourceId='';company=event.target.value;view='dashboard';customerId='';activeCustomer='';expandedTasks.clear();selectedDisplayRows.clear();selected.clear();selectedSources.clear();document.querySelector('#workspaceCompany').textContent=company;reopenSourcesTaskId=null;reopenShortfallAllocation=null;modal.close();modal.classList.remove('supplier-allocation-dialog');request();});
+  document.querySelector('#companySelect').addEventListener('change',event=>{if(costRetry||savePending||allocationUi()?.backgroundSaving()){event.target.value=company;showStatus('正在确认已提交的操作，请稍后切换公司。',true);return;}if((drafts.size||sequenceDraft||allocationUi()?.dirty())&&!cacheDraft()){event.target.value=company;showStatus('此浏览器无法暂存当前草稿。',true);return;}drafts.clear();sequenceDraft=null;sequenceVersions=null;sequenceCustomerId='';displaySequenceDraft=null;displayOrderVersion=null;draftConflict=false;reviewAfterRefresh=false;supplierAllocation=null;restoredDraft=false;draftKey=null;poData=null;poLoading=null;poLoadError='';poSupplier='';poHistoryMonth='';poHistoryYear='';activityStaff='';activityType='';activityFrom='';activityTo='';activitySearch='';startupView=null;returnSourceId='';company=event.target.value;view='dashboard';customerId='';activeCustomer='';expandedTasks.clear();selectedDisplayRows.clear();selected.clear();selectedSources.clear();document.querySelector('#workspaceCompany').textContent=company;reopenSourcesTaskId=null;reopenShortfallAllocation=null;modal.close();modal.classList.remove('supplier-allocation-dialog');request();});
   document.addEventListener('change',event=>{const el=event.target;if(el.id==='poHistoryYear'){poHistoryYear=el.value;poHistoryMonth='';return render();}if(el.id==='activityStaff'){activityStaff=el.value;return render();}if(el.id==='activityType'){activityType=el.value;return render();}if(el.id==='activityFrom'){activityFrom=el.value;return render();}if(el.id==='activityTo'){activityTo=el.value;return render();}if(el.id==='poHistoryMonth'){poHistoryMonth=el.value;return render();}if(el.id==='poHistoryCategory'){poHistoryCategory=el.value;const row=poData?.orders.find(row=>row.id===dialogContext?.poId);if(row)return drawPurchaseHistory(row);return;}if(el.dataset?.inquirySelect){
     const id=el.dataset.inquirySelect;
     if(view==='active'&&inquiry?.rows.has(id)){
