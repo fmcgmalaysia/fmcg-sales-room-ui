@@ -6,7 +6,7 @@ const companies = {
   NCT: { name: 'North Cape Trading Sdn. Bhd.', ink: '#19264c', accent: '#19264c' },
   GHR: { name: 'Global HR Holdings Sdn. Bhd.', ink: '#252321', accent: '#967139' }
 };
-const receivingAddress = '2, Jalan Cenderai 27,\nTaman Perindustrian Kota Puteri,\n81750 Masai, Johor.';
+const purchaserAddress = '2, Jalan Cenderai 27,\nTaman Perindustrian Kota Puteri,\n81750 Masai, Johor.';
 const text = value => String(value ?? '').trim();
 const money = value => (value / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const invoiceDate = value => new Intl.DateTimeFormat('en-GB', {
@@ -48,7 +48,7 @@ function commercialRows(row) {
   return free ? [line, { ...line, quantity: free, unitPrice: '0.00', amount: 0, free: true }] : [line];
 }
 
-export function buildPurchaseIssue({ company, order, workspace, supplier, staff }) {
+export function buildPurchaseIssue({ company, order, workspace, supplier, staff, previewOnly = false }) {
   const companyInfo = companies[company];
   if (!companyInfo || order.company !== company || workspace.company !== company || !text(order.number).startsWith(company + '-PO-')) throw Error('Issue P.O.: Company or order number does not match.');
   const included = new Set(order.taskIds);
@@ -56,7 +56,8 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
   if (rows.length !== included.size || rows.length === 0 || rows.some(row => row.po !== order.number || row.supplierId !== order.supplierId)) throw Error('Issue P.O.: The purchase lines changed. Reopen Review P.O.');
   const methods = new Set(rows.map(row => row.procurement?.transportMode).filter(Boolean));
   if (methods.has('SELF_COLLECT') && methods.size > 1) throw Error('Issue P.O.: Confirm a single delivery method for this purchase order.');
-  if (order.selfCollect && !supplier.warehouse) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
+  const collectionAddressPending = order.selfCollect && !supplier.warehouse;
+  if (collectionAddressPending && !previewOnly) throw Error('Issue P.O.: Set the supplier collection address before issuing.');
   if (!supplier.name) throw Error('Issue P.O.: Set the supplier company name before issuing.');
   if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) throw Error('Issue P.O.: The purchase order date is unavailable.');
   const groups = rows.map(commercialRows);
@@ -66,7 +67,9 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
     company, issuer: companyInfo.name, logo: PO_LOGOS[company], number: order.number, date: invoiceDate(order.createdAt),
     supplier: supplier.name, supplierAddress: supplier.office,
     transport: order.selfCollect ? 'Self Collection' : 'Deliver to',
-    shippingAddress: order.selfCollect ? supplier.warehouse : receivingAddress,
+    companyAddress: purchaserAddress,
+    shippingAddress: order.selfCollect ? supplier.warehouse : purchaserAddress,
+    ...(collectionAddressPending ? { collectionAddressPending: true } : {}),
     email: 'support@fmcgmalaysia.com', preparedBy: text(order.createdBy) || text(staff.staffName), total, groups
   };
 }
@@ -171,8 +174,9 @@ export async function renderPurchaseIssue(model) {
     drawText('PO No.: ' + model.number, width - margin, 81, 10, { bold: true, align: 'right' });
     drawText(model.date, width - margin, 96, 9, { align: 'right' });
     const belowSupplier = letterRecipient('Supplier', model.supplierAddress, 116, model.supplier);
-    const belowShipping = letterRecipient(model.transport, model.shippingAddress, belowSupplier + 5);
-    return belowShipping + 9;
+    const belowCompany = letterRecipient('Purchaser address', model.companyAddress, belowSupplier + 5);
+    if (model.transport === 'Self Collection') drawText('Self Collection', margin + 93, belowCompany + 2, 9, { bold: true });
+    return belowCompany + (model.transport === 'Self Collection' ? 22 : 9);
   }
   function startPage() {
     page = pdf.addPage(PageSizes.A4);
@@ -189,10 +193,11 @@ export async function renderPurchaseIssue(model) {
         line(77, accent, 1.1);
         const top = 87;
         const supplierEnd = address('Supplier', model.supplierAddress, margin, top, 246, model.supplier);
-        const shippingEnd = address(model.transport, model.shippingAddress, 306, top, 245);
-        y = Math.max(supplierEnd, shippingEnd) + 8;
+        const companyEnd = address('Purchaser address', model.companyAddress, 306, top, 245);
+        if (model.transport === 'Self Collection') drawText('Self Collection', 306, companyEnd + 2, 9, { bold: true });
+        y = Math.max(supplierEnd, companyEnd + (model.transport === 'Self Collection' ? 13 : 0)) + 8;
       } else y = ghrOrderDetails();
-      if (y > 390) throw Error('Issue P.O.: The supplier or delivery address is too long for the document.');
+      if (y > 390) throw Error('Issue P.O.: The supplier or purchaser address is too long for the document.');
     } else {
       if (nct) {
         drawText(model.issuer, margin, 36, 11, { bold: true });
@@ -223,7 +228,10 @@ export async function renderPurchaseIssue(model) {
     return { ...row, titleLines: title, packingLines: packing, height: 10 + title.length * 11 + packing.length * 10 };
   }));
   let index = 0;
-  const footer = () => drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
+  const footer = () => {
+    if (model.collectionAddressPending) drawText('PREVIEW ONLY - COLLECTION ADDRESS REQUIRED', margin, height - 38, 8, { bold: true, color: paper.brown });
+    drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
+  };
   startPage();
   for (const [groupIndex, group] of groups.entries()) {
     const required = group.reduce((sum, row) => sum + row.height, 0);
