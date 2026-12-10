@@ -89,14 +89,16 @@ async function publishedSelectionPrice(line, order) {
   const productId = text(item?.productId);
   if (!item || item.customerId !== order.customerId || record.removed || item.removed || !productId) throw unavailable();
   const product = await one(wixData.query('FMCGMALAYSIA').eq('_id', productId));
-  const ea = Number(product?.ea ?? item.ea);
+  // Keep the carton quantity aligned with My Selection, including legacy Catalogue rows.
+  const catalogueEa = product?.ea != null && text(product.ea) !== '' ? Number(product.ea) : null;
+  const ea = catalogueEa ?? Number(item.ea || product?.ea || product?.price);
   const barcode = text(item.barcode || item.unitBarcode || product?.barcode);
   if (!product || text(product.pointBaseStatus).toUpperCase() !== 'ACTIVE' || !barcode ||
       barcode !== text(line.barcode) || text(product.description || item.packingSize) !== text(line.packingSize) ||
       !Number.isSafeInteger(ea) || ea <= 0 || ea !== line.eaPerCtn) throw unavailable();
   const customer = await one(wixData.query('WixCustomers').eq('customerId', order.customerId));
   if (!customer) throw unavailable();
-  const [released] = await applyWebQuotations(customer, [{ ...item, id: selectionId, barcode, ea }]);
+  const [released] = await applyWebQuotations(customer, [{ ...item, id: selectionId, barcode, ea, catalogueEa }]);
   const currency = text(released.vipCurrency || order.currency).toUpperCase();
   const priceCents = Math.round(Number(released.vipPriceCtn || released.quotePerCtn || released.vipPrice) * 100);
   if (text(released.quoteStatus).toUpperCase() !== 'VIEW QUOTE' ||
@@ -130,7 +132,9 @@ async function applyLineReview(input) {
     }
     const cancelled = action === 'remove-item';
     const nextCents = cancelled ? cents(line) : await publishedSelectionPrice(line, entry.data);
-    if (!cancelled && nextCents === cents(line)) return;
+    const previousRevision = Number(entry.data.revision) || 0;
+    const priceUpdate = { lineId, qtyCtn: cartons(line), priceCents: nextCents, previousRevision, revision: previousRevision };
+    if (!cancelled && nextCents === cents(line)) return priceUpdate;
     const qty = cancelled ? 0 : cartons(line);
     const next = { ...line, ...(cancelled ? { salesCancelledAt: at, salesCancelledQtyCtn: cartons(line), originalQuantityCtn: line.originalQuantityCtn ?? line.quantityCtn,
       effectiveRequestedQtyCtn: 0, effectiveLineCbm: 0 } : { salesAgreedCartonPrice: nextCents / 100,
@@ -142,7 +146,7 @@ async function applyLineReview(input) {
       effectiveTotalCartons: active.reduce((sum, item) => sum + cartons(item), 0),
       effectiveEstimatedTotal: active.reduce((sum, item) => sum + amount(item), 0) / 100,
       effectiveTotalCbm: active.reduce((sum, item) => sum + Number(item.effectiveLineCbm ?? item.totalCbm ?? item.lineCbm ?? 0), 0),
-      revision: (Number(entry.data.revision) || 0) + 1, updatedAt: at };
+      revision: previousRevision + 1, updatedAt: at };
     try {
       await wixData.update(LINES, { ...row.record, payload: JSON.stringify(next) }, writeOptions);
       await wixData.update(ORDERS, { ...entry.record, payload: JSON.stringify(nextOrder) }, writeOptions);
@@ -151,6 +155,7 @@ async function applyLineReview(input) {
         orderId, customerId, actorStaffId: staff.staffId, actorName: staff.staffName, at,
         detail: { lineId, previousQuantityCtn: cartons(line), newQuantityCtn: qty,
           previousPriceCents: cents(line), newPriceCents: nextCents } }) }, writeOptions);
+      if (!cancelled) return { ...priceUpdate, revision: nextOrder.revision };
     } catch (error) {
       try {
         const saved = await one(wixData.query(AUDIT).eq('_id', auditId));
@@ -168,6 +173,10 @@ async function applyLineReview(input) {
       await auth.elevate(items.bulkRemove)(AUDIT, [id], { condition: { payload: { $eq: lock.payload } } });
     }
   }
+}
+
+export async function refreshSalesReviewPrice(input) {
+  return (await applyLineReview({ ...input, action: 'refresh-price' })) || null;
 }
 
 export async function runSalesReviewAction(input) {

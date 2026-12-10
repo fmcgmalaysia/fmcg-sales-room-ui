@@ -7,7 +7,7 @@ import wixData from 'wix-data';
 import { fetch } from 'wix-fetch';
 import wixRealtimeBackend from 'wix-realtime-backend';
 import { readAcceptedSalesBatchIndex, readAcceptedSalesBatches, submitNctSalesOrder } from 'backend/nctSalesIntake.js';
-import { readSalesReviewState, runSalesReviewAction } from 'backend/sourceSalesOrderReview.js';
+import { readSalesReviewState, refreshSalesReviewPrice, runSalesReviewAction } from 'backend/sourceSalesOrderReview.js';
 import { getCurrentStaffContext } from 'backend/staffAuth.web.js';
 import { readSalesReviewQuoteStatuses, requireStaffCustomerAccess, staffMayAccessCustomer, getMasterSalesCreationAssignees, resolveMasterSalesCreationAssignee } from 'backend/masterStaffAccessClient.js';
 import { reserveWebQuotationCustomer, reserveWebQuotationPrimaryUser, reserveLinkedRegistrationPrimary, activateWebQuotationCustomer } from 'backend/webQuotationRegistration.js';
@@ -583,14 +583,18 @@ export const runSalesRoomOrderReview = webMethod(Permissions.SiteMember, async i
       !/^[A-Za-z0-9_-]{1,160}$/.test(input?.orderId || '') ||
       !/^[A-Za-z0-9_-]{16,80}$/.test(input?.requestId || '')) throw Error('Invalid order review request.');
   const staff = await requireAuthorizedStaffContext();
-  const entry = (await readPayloadRows(BUYER_ORDER_COLLECTION))
-    .find(row => normalize(row.data.orderId) === input.orderId);
-  if (!entry) throw Error('Order was not found.');
+  const matchingOrders = action === 'refresh-price'
+    ? (await wixData.query(BUYER_ORDER_COLLECTION).eq('orderId', input.orderId).limit(2)
+        .find({ suppressAuth: true, consistentRead: true })).items.map(record => ({ data: payloadData(record) }))
+    : await readPayloadRows(BUYER_ORDER_COLLECTION);
+  const entry = matchingOrders.find(row => normalize(row.data.orderId) === input.orderId);
+  if (!entry || (action === 'refresh-price' && matchingOrders.length !== 1)) throw Error('Order was not found.');
   const customerId = normalize(entry.data.customerId);
   if (action === 'quote-status') {
     await findAuthorizedCustomer(customerId, staff, 'VIEW');
     const { currency, lines } = await readSalesReviewState({ orderId: input.orderId, customerId });
-    const current = lines.filter(line => line.state === 'pending' && line.qtyCtn > 0 && /^[A-Za-z0-9._-]{1,64}$/.test(line.barcode) &&
+    const current = lines.filter(line => (!input.lineId || line.lineId === input.lineId) &&
+      line.state === 'pending' && line.qtyCtn > 0 && /^[A-Za-z0-9._-]{1,64}$/.test(line.barcode) &&
       Number.isSafeInteger(line.ea) && line.ea > 0 && Number.isSafeInteger(line.priceCents) && line.priceCents > 0)
       .map(({ lineId, barcode, ea, priceCents }) => ({ id: lineId, barcode, ea, priceCents }));
     return { ok: true, statuses: await readSalesReviewQuoteStatuses(staff.loginEmail, customerId, currency, current) };
@@ -600,6 +604,11 @@ export const runSalesRoomOrderReview = webMethod(Permissions.SiteMember, async i
   if (!submit && (!/^[A-Za-z0-9_-]{1,160}$/.test(input.lineId || '') ||
       !Number.isSafeInteger(input.previousQty) || !Number.isSafeInteger(input.previousCents))) {
     throw Error('Refresh the order before editing this item.');
+  }
+  if (action === 'refresh-price') {
+    const priceUpdate = await refreshSalesReviewPrice({ orderId: input.orderId, customerId, staff,
+      lineId: input.lineId, requestId: input.requestId, previousQty: input.previousQty, previousCents: input.previousCents });
+    return { ok: true, priceUpdate };
   }
   const state = await runSalesReviewAction({ action, orderId: input.orderId, customerId, staff,
     lineId: input.lineId, requestId: input.requestId, previousQty: input.previousQty,

@@ -1700,7 +1700,8 @@ window.addEventListener('message',event=>{
   finishNctSubmission(message,order);
 });
 let reviewSelectionOrder = '', reviewSelection = new Set(), reviewOperation = null;
-let reviewRetry = null, reviewStatusRequest = null;
+let reviewRetry = null;
+const reviewStatusRequests = new Set();
 
 const reviewWarnings = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffda57" d="M12 2 1 22h22z"/><path d="M12 8v6m0 3v1" stroke="#291b00" stroke-width="2" stroke-linecap="round"/></svg>';
 const reviewRefreshIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 2v9.5h-9.5l3.57-3.57a6.27 6.27 0 1 0-.02 8.89l2.96 2.97a10.47 10.47 0 1 1 0-14.79L22 2Z"/></svg>';
@@ -1815,12 +1816,44 @@ function sendSalesBatchReview(order,action,row,destination) {
     },15000);
   },isBatch?45000:15000);
 }
+function requestSalesReviewStatus(order,lineId) {
+  const requestId=crypto.randomUUID();
+  reviewStatusRequests.add(requestId);
+  window.parent.postMessage({type:'SALES_ROOM_BATCH_REVIEW_REQUEST',action:'quote-status',orderId:order.orderId,requestId,lineId},'*');
+}
+function applySalesReviewPrice(order,pending,update) {
+  const line=order.lines.find(row=>row.lineId===pending.lineId);
+  const row=line&&reviewLineState(order,line);
+  if(!reviewPending(row)||update?.lineId!==pending.lineId||update.qtyCtn!==row.qtyCtn||
+      update.previousRevision!==Number(order.revision||0)||!Number.isSafeInteger(update.priceCents)||update.priceCents<=0||
+      update.revision!==update.previousRevision+(update.priceCents===row.priceCents?0:1))return false;
+  const button=[...document.querySelectorAll('[data-review-refresh]')].find(el=>el.dataset.reviewRefresh===row.lineId);
+  const tr=button?.closest('tr');
+  const priceText=button?.closest('td')?.firstChild, amountText=tr?.lastElementChild?.firstChild;
+  const pendingValue=document.querySelector('.sales-review-value b');
+  if(priceText?.nodeType!==3||amountText?.nodeType!==3||!pendingValue)return false;
+  const changed=update.priceCents!==row.priceCents, price=update.priceCents/100;
+  row.priceCents=update.priceCents;
+  line.salesAgreedCartonPrice=line.lockedPriceCtn=line.lockedUnitPrice=price;
+  line.effectiveLineAmount=update.qtyCtn*update.priceCents/100;
+  order.revision=pendingSalesPoEdit.expectedRevision=update.revision;
+  priceText.textContent=salesProgressMoney(price);
+  amountText.textContent=salesProgressMoney(line.effectiveLineAmount);
+  const total=pendingSalesReviewLines(order,order.lines).reduce((sum,item)=>sum+(Number(item.effectiveLineAmount??item.lineAmount)||0),0);
+  pendingValue.textContent=order.currency+' '+salesProgressMoney(total);
+  if(changed){
+    const status=tr.querySelector('[data-review-quote-status]');
+    if(status){status.dataset.reviewPrice=String(update.priceCents);status.innerHTML=reviewStatusHtml();}
+    requestSalesReviewStatus(order,row.lineId);
+  }
+  lastSalesQtyFeedback={orderId:order.orderId,message:changed?'Box price updated from My Selection.':'Box price already matches My Selection.'};
+  return true;
+}
 window.addEventListener('message',event=>{
   const message=event.data||{}, pending=reviewOperation;
   if(event.source!==window.parent||message.type!=='SALES_ROOM_BATCH_REVIEW_RESULT')return;
   if(message.action==='quote-status'){
-    if(message.requestId!==reviewStatusRequest?.requestId||message.orderId!==reviewSelectionOrder)return;
-    reviewStatusRequest=null;
+    if(message.orderId!==reviewSelectionOrder||!reviewStatusRequests.delete(message.requestId))return;
     if(!message.ok)return;
     const byId=new Map((message.statuses||[]).map(row=>[row.id,row]));
     for(const item of document.querySelectorAll('[data-review-quote-status]')){
@@ -1860,7 +1893,15 @@ window.addEventListener('message',event=>{
   reviewOperation=null;
   if(batch)showSalesBatchSubmission(pending,confirmed?'confirmed':pending.action==='reconcile'||message.ok?'pending':'failed',
     confirmed?'':lastSalesQtyFeedback.message,confirmed?receipt:null);
-  if(salesQtyReviewOrder?.orderId!==pending.orderId)return;
+  const order=salesQtyReviewOrder;
+  if(order?.orderId!==pending.orderId)return;
+  if(pending.action==='refresh-price'&&message.ok&&applySalesReviewPrice(order,pending,message.priceUpdate)){
+    salesQtyBusy(false);
+    document.getElementById('salesCustomerPo').oninput();
+    updateSalesBatchControls(order);
+    document.getElementById('salesQtyStatus').textContent=lastSalesQtyFeedback.message;
+    return;
+  }
   pendingSalesPoEdit.refreshRequired=true;
   document.getElementById('salesQtyStatus').textContent=lastSalesQtyFeedback.message+' Refreshing order…';
   requestSalesReviewRead(pending.orderId);
@@ -1892,11 +1933,8 @@ function wireSalesBatchReview(order) {
     };
   }
   updateSalesBatchControls(order);
-  if(order.review.lines.some(reviewPending)){
-    const requestId=crypto.randomUUID();
-    reviewStatusRequest={requestId};
-    window.parent.postMessage({type:'SALES_ROOM_BATCH_REVIEW_REQUEST',action:'quote-status',orderId:order.orderId,requestId},'*');
-  }else reviewStatusRequest=null;
+  reviewStatusRequests.clear();
+  if(order.review.lines.some(reviewPending))requestSalesReviewStatus(order);
 }
 function pendingSalesReviewLines(order,lines){
   if(!order.review)return lines;
