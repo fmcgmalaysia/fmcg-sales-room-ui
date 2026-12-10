@@ -900,6 +900,13 @@
     border: 0;
     background: transparent;
   }
+  .warehouse-embedded .warehouse-stock-list main > .tools {
+    position: sticky;
+    top: var(--warehouse-stock-search-top, 0px);
+    z-index: 5;
+    padding-block: 4px;
+    background: #f3f6f9;
+  }
   .warehouse-stock-list.warehouse-grouping-ready main > .tools > :not(#search) { display: none !important; }
   .warehouse-stock-list.warehouse-grouping-ready #search {
     width: 100%;

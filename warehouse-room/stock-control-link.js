@@ -4,6 +4,29 @@
   const origin = location.origin;
   const targetOrigin = origin === 'null' ? '*' : origin; // Local file previews have opaque origins; source checks remain mandatory.
   const openingLotRequests = new Map();
+  const phone = matchMedia('(max-width: 700px)');
+  const masthead = document.querySelector('body > header.department-header');
+  let searchLayoutFrame = 0;
+
+  function updateSearchPosition() {
+    if (!phone.matches || !frame?.isConnected || searchLayoutFrame) return;
+    searchLayoutFrame = requestAnimationFrame(() => {
+      searchLayoutFrame = 0;
+      if (!phone.matches || !frame?.isConnected) return;
+      const stock = frame.contentDocument?.documentElement;
+      if (!stock) return;
+      // The outer workroom scrolls around a stock iframe sized to its content.
+      const headerBottom = Math.max(0, masthead?.getBoundingClientRect().bottom || 0);
+      const offset = Math.max(0, headerBottom - frame.getBoundingClientRect().top) + 'px';
+      if (stock.style.getPropertyValue('--warehouse-stock-search-top') !== offset) {
+        stock.style.setProperty('--warehouse-stock-search-top', offset);
+      }
+    });
+  }
+  document.addEventListener('scroll', updateSearchPosition, { capture: true, passive: true });
+  window.addEventListener('resize', updateSearchPosition, { passive: true });
+  if (masthead) new ResizeObserver(updateSearchPosition).observe(masthead);
+
   window.warehouseStockTab = {
     render(container, selectedCompany) {
       if (!['NCT', 'GHR'].includes(selectedCompany)) return;
@@ -12,8 +35,9 @@
       openingLotRequests.clear();
       frame = document.createElement('iframe');
       frame.title = 'Warehouse Stock List 库存清单';
-      frame.src = 'stock-control.html?v=20261210-warehouse-receipt-history-stock-v3&embedded=warehouse&company=' + company;
+      frame.src = 'stock-control.html?v=20261210-warehouse-stock-sticky-search-v1&embedded=warehouse&company=' + company;
       frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
+      frame.addEventListener('load', updateSearchPosition);
       container.replaceChildren(frame);
     },
     isBusy: () => busy,
@@ -37,6 +61,7 @@
       if (message.type === 'STOCK_CONTROL_LAYOUT') {
         if (Number.isFinite(message.height)) frame.style.height = Math.max(560, Math.min(20000, Math.ceil(message.height))) + 'px';
         if (typeof message.busy === 'boolean') busy = message.busy;
+        updateSearchPosition();
         return;
       }
       if (message.type === 'WAREHOUSE_LOGIN_REQUEST') {
