@@ -89,14 +89,16 @@ async function publishedSelectionPrice(line, order) {
   const productId = text(item?.productId);
   if (!item || item.customerId !== order.customerId || record.removed || item.removed || !productId) throw unavailable();
   const product = await one(wixData.query('FMCGMALAYSIA').eq('_id', productId));
-  const ea = Number(product?.ea ?? item.ea);
+  // Keep the carton quantity aligned with My Selection, including legacy Catalogue rows.
+  const catalogueEa = product?.ea != null && text(product.ea) !== '' ? Number(product.ea) : null;
+  const ea = catalogueEa ?? Number(item.ea || product?.ea || product?.price);
   const barcode = text(item.barcode || item.unitBarcode || product?.barcode);
   if (!product || text(product.pointBaseStatus).toUpperCase() !== 'ACTIVE' || !barcode ||
       barcode !== text(line.barcode) || text(product.description || item.packingSize) !== text(line.packingSize) ||
       !Number.isSafeInteger(ea) || ea <= 0 || ea !== line.eaPerCtn) throw unavailable();
   const customer = await one(wixData.query('WixCustomers').eq('customerId', order.customerId));
   if (!customer) throw unavailable();
-  const [released] = await applyWebQuotations(customer, [{ ...item, id: selectionId, barcode, ea }]);
+  const [released] = await applyWebQuotations(customer, [{ ...item, id: selectionId, barcode, ea, catalogueEa }]);
   const currency = text(released.vipCurrency || order.currency).toUpperCase();
   const priceCents = Math.round(Number(released.vipPriceCtn || released.quotePerCtn || released.vipPrice) * 100);
   if (text(released.quoteStatus).toUpperCase() !== 'VIEW QUOTE' ||
