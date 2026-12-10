@@ -829,18 +829,19 @@
   #entry .history-receipt-photo:not(.history-receipt-photo-large) { width: 42px; }
   #entry .history-receipt-qty { min-width: 39px; }
   #entry .history-receipt-qty > span[aria-hidden] { font-size: 17px; }
-  .warehouse-stock-list #stock-rows > [data-stock-row]:has([aria-expanded="true"]) > td {
-    background: #d7e6f4;
-    border-bottom: 1px solid #b2c7d9;
+  .warehouse-stock-list main #stock-rows > [data-stock-row] > td { background: #fff; border-color: #cbd0d6; }
+  .warehouse-stock-list main #stock-rows > [data-stock-row]:has([aria-expanded="true"]) > td {
+    border-bottom: 1px solid #d3d6da;
   }
   .warehouse-stock-list #stock-rows > .warehouse-stock-child > td {
     padding: 10px 10px 11px 12px;
-    background: #fff;
+    border-color: #cbd0d6;
+    background: #f4f4f3;
   }
   .warehouse-stock-list main .warehouse-stock-detail {
     margin: 0 0 0 6px;
     padding: 1px 1px 1px 10px;
-    border-inline-start: 3px solid #789bbb;
+    border-inline-start: 3px solid #aeb5bd;
   }
   .warehouse-stock-list main .warehouse-stock-detail > strong {
     padding: 2px 0 6px;
@@ -849,5 +850,24 @@
   }
   .warehouse-stock-list .warehouse-stock-detail-line { align-items: baseline; padding-block: 7px; color: #27445c; }
   .warehouse-stock-list .warehouse-stock-detail-line > b { color: #173852; }
-  .warehouse-stock-list button.warehouse-stock-issue-action { border-color: #a8bfd2; background: #edf4f9; color: #173f60; }
+  .warehouse-stock-list button.warehouse-stock-issue-action { border-color: #a8bfd2; background: #fff; color: #173f60; }
+  .warehouse-stock-list .warehouse-stock-hold { margin-block: 4px; padding: 1px 8px 7px; border-radius: 5px; background: #fff2ef; color: #8f2726; }
+  .warehouse-stock-list .warehouse-stock-hold .warehouse-stock-detail-line,
+  .warehouse-stock-list .warehouse-stock-hold .warehouse-stock-detail-line > b,
+  .warehouse-stock-list .warehouse-stock-hold small { color: inherit; }
+  .warehouse-stock-list .warehouse-stock-hold > small { display: block; margin: 0; font-size: 12px; }
 }
+
+.warehouse-stock-list .warehouse-stock-table { --task-header-color: #e7e8ea; }
+.warehouse-stock-list main > .frame > .warehouse-stock-table > thead th,
+.warehouse-stock-list > dialog .frame th {
+  background: #e7e8ea;
+  border-bottom: 1px solid #cbd0d6;
+  color: #303a47;
+}
+.warehouse-stock-list > dialog:is(#source-dialog,#reservation-dialog,#opening-lots-dialog) .dialog-heading {
+  background: #fff;
+  border-bottom: 1px solid #d3d6da;
+}
+.warehouse-stock-list > dialog:is(#source-dialog,#opening-lots-dialog) footer { background: #f4f4f3; border-color: #d3d6da; }
+.warehouse-stock-list #source-summary span { background: #f4f4f3; }
