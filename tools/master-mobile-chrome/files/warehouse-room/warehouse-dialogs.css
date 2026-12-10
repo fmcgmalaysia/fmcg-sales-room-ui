@@ -858,8 +858,17 @@
   .warehouse-stock-list .warehouse-stock-hold > small { display: block; margin: 0; font-size: 12px; }
 }
 
-.warehouse-stock-list .warehouse-stock-table { --task-header-color: #e7e8ea; }
-.warehouse-stock-list main > .frame > .warehouse-stock-table > thead th,
+.warehouse-stock-list .warehouse-stock-table > thead {
+  --task-header-color: #30343a;
+  --task-text-color: #fff;
+  --task-header-meta-color: #fff;
+}
+.warehouse-stock-list .warehouse-stock-table > thead th small { color: #fff; }
+.warehouse-stock-list main > .frame > .warehouse-stock-table > thead th {
+  background: #30343a;
+  border-bottom: 1px solid #30343a;
+  color: #fff;
+}
 .warehouse-stock-list > dialog .frame th {
   background: #e7e8ea;
   border-bottom: 1px solid #cbd0d6;
@@ -871,3 +880,34 @@
 }
 .warehouse-stock-list > dialog:is(#source-dialog,#opening-lots-dialog) footer { background: #f4f4f3; border-color: #d3d6da; }
 .warehouse-stock-list #source-summary span { background: #f4f4f3; }
+.warehouse-stock-list #opening-lots-dialog [data-lot-product] { font-size: 16px; font-weight: 700; }
+.warehouse-stock-list #opening-lots-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #d3d6da;
+  border-radius: 6px;
+}
+.warehouse-stock-list #opening-lots-dialog legend { color: #39485a; font-size: 13px; }
+.warehouse-stock-list #opening-lots-dialog [role="status"]:empty { display: none; }
+.warehouse-stock-list #opening-lots-dialog .opening-lot-line:only-child [data-remove] { display: none; }
+@media (max-width: 700px) {
+  .warehouse-stock-list.warehouse-grouping-ready main > .tools {
+    display: block !important;
+    order: -1;
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .warehouse-stock-list.warehouse-grouping-ready main > .tools > :not(#search) { display: none !important; }
+  .warehouse-stock-list.warehouse-grouping-ready #search {
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+  .warehouse-stock-list #opening-lots-dialog .opening-lot-line label { font-size: 13px; }
+  .warehouse-stock-list #opening-lots-dialog .opening-lot-line input { min-width: 0; }
+}

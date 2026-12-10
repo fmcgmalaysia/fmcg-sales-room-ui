@@ -13,6 +13,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const showProductImages = !finance && Boolean($('stock-image-preview'));
   const mobileStock = showProductImages ? matchMedia('(max-width: 700px)') : null;
+  const batchDialog = params.get('embedded') === 'warehouse' ? $('opening-lots-dialog') : null;
   const categoryControl = document.querySelector('.warehouse-stock-categories');
   let stockCategory = '', categoryUnavailable = false, expandedProduct = null;
   const productImage = (row, phone = false) => /^https:\/\/[^\s<>"']+$/i.test(row.productImageUrl || '')
@@ -52,7 +53,7 @@
     continuationObserver.unobserve(continuation);
     if (canContinue()) continuationObserver.observe(continuation);
   }
-  const dialogOpen = () => $('source-dialog').open || Boolean($('reservation-dialog')?.open);
+  const dialogOpen = () => $('source-dialog').open || Boolean($('reservation-dialog')?.open || batchDialog?.open);
   const editing = () => document.querySelector('dialog[open]:not(#source-dialog):not(#reservation-dialog)')
     || document.activeElement?.matches('input,select,textarea,[contenteditable]');
   function layout() {
@@ -63,14 +64,22 @@
   function onDialogClose() { layout(); drainQueued(); }
   $('source-dialog').addEventListener('close', onDialogClose);
   $('reservation-dialog')?.addEventListener('close', onDialogClose);
+  batchDialog?.addEventListener('close', onDialogClose);
   function notice(message, error = false) { $('notice').textContent = message; $('notice').classList.toggle('error', error); }
-  const criteria = () => mobileStock?.matches && !categoryUnavailable
-    ? { search: '', filter: 'ON_HAND', warehouseStockCategory: stockCategory }
-    : { search: $('search').value.trim(), filter: $('filter').value };
+  const criteria = () => {
+    const search = $('search').value.trim();
+    const filter = $('filter').value;
+    if (!categoryControl) return { search, filter };
+    // Warehouse requests the same Pointbase order before pagination on all screen sizes.
+    return mobileStock?.matches && !categoryUnavailable
+      ? { search, filter: 'ON_HAND', warehouseStockCategory: stockCategory }
+      : { search, filter, warehouseStockCategory: '' };
+  };
   const sameCriteria = (first, second) => first?.search === second.search && first.filter === second.filter
     && (first.warehouseStockCategory || '') === (second.warehouseStockCategory || '');
   const hasCompleteWarehouseStock = () => mobileStock?.matches && data?.warehouseStockGrouping === true
-    && shownCriteria?.warehouseStockCategory === '' && data.offset === 0 && !data.nextCursor && data.items.length === data.total;
+    && shownCriteria?.warehouseStockCategory === '' && shownCriteria.search === $('search').value.trim()
+    && data.offset === 0 && !data.nextCursor && data.items.length === data.total;
   const matchesShownCriteria = () => {
     const current = criteria();
     return hasCompleteWarehouseStock() || sameCriteria(shownCriteria, current);
@@ -110,6 +119,14 @@
     if (dialogOpen()) { paging(); return true; }
     const next = queued; queued = null; request(next.cursor, next.previous); return true;
   }
+  const canOpenBatches = row => Boolean(batchDialog && /^\d{6,24}$/.test(row.barcode)
+    && row.sources.some(source => source.sourceType === 'OPENING_STOCK' && source.onHand > 0));
+  function openBatches(row) {
+    if (!row || !canOpenBatches(row) || !matchesShownCriteria()) return;
+    if ($('source-dialog').open) $('source-dialog').close();
+    batchDialog.dispatchEvent(new CustomEvent('open-stock-batches', { detail: row.barcode }));
+    layout();
+  }
   // Claims may exceed usable stock. Keep demand separate from confirmed physical stock.
   function mobileDetails(row) {
     const customers = new Map();
@@ -137,6 +154,8 @@
         : row.isolated !== 0 ? line(stockHoldLabel, row.isolated) : '')
       + (row.awaitingDisposal > 0 ? line('Awaiting disposal 待处置', row.awaitingDisposal) : '')
       + (row.reviewRequired ? '<small class="unknown">Review Required 待核对</small>' : '')
+      + (canOpenBatches(row) ? '<button type="button" class="warehouse-stock-issue-action" data-stock-batch-product="' + esc(row.key)
+        + '">Batch &amp; expiry 批号和到期日 <span aria-hidden="true">›</span></button>' : '')
       + (params.get('embedded') === 'warehouse' && row.sources.some(source => source.sourceTaskId)
         ? '<button type="button" class="warehouse-stock-issue-action" data-stock-issue-product="' + esc(row.key)
           + '">Stock Issues 库存异常 <span aria-hidden="true">›</span></button>' : '')
@@ -205,6 +224,7 @@
     dialog.dataset.stockKey = row.key;
     $('source-name').textContent = row.name;
     $('source-product').textContent = row.barcode + ' · ' + row.packing;
+    if ($('source-batches')) $('source-batches').hidden = !canOpenBatches(row);
     $('source-summary').innerHTML = [label('On Hand', '在仓') + ': ' + amount(row.onHand), label('Reserved', '已预留') + ': ' + amount(row.reservedUsable),
       label('Available', '可分配') + ': ' + amount(row.available), stockHoldLabel + ': ' + amount(row.isolated)].map(text => '<span>' + text + '</span>').join('');
     $('sources').innerHTML = row.sources.map(source => '<tr><td><b>' + esc(source.openingLot?.number || source.po || source.sourceTaskId) + '</b><small>' + esc(source.openingLot?.expiryDate || source.sourceTaskId) + '</small></td><td class="num">'
@@ -242,6 +262,7 @@
       if (id === 'source-dialog') {
         $('source-summary').replaceChildren();
         $('source-review').textContent = '';
+        if ($('source-batches')) $('source-batches').hidden = true;
       }
       $(rowsId).innerHTML = '<tr><td colspan="' + columns + '" class="empty">'
         + label('This product is outside the current stock results.', '此产品不在当前库存结果中。') + '</td></tr>';
@@ -264,6 +285,11 @@
     mobileStock?.addEventListener('change', () => { thumbnailPreview.hidden = true; });
   }
   $('stock-rows').onclick = event => {
+    const batches = event.target.closest('[data-stock-batch-product]');
+    if (batches) {
+      openBatches(data?.items.find(item => item.key === batches.dataset.stockBatchProduct));
+      return;
+    }
     const issue = event.target.closest('[data-stock-issue-product]');
     if (issue) {
       const product = data?.items.find(item => item.key === issue.dataset.stockIssueProduct);
@@ -300,6 +326,7 @@
     layout();
   };
   $('close-source').onclick = $('done-source').onclick = () => $('source-dialog').close();
+  if ($('source-batches')) $('source-batches').onclick = () => openBatches(data?.items.find(item => item.key === $('source-dialog').dataset.stockKey));
   function retryStockRead() {
     if (!failedRead || pending || dialogOpen()) return;
     const current = criteria();
@@ -440,7 +467,9 @@
     $('staff').textContent = result.staff?.staffName || ''; $('login').hidden = embedded || !!result.staff?.staffName;
     const at = new Date(result.readAt);
     $('read-at').textContent = Number.isFinite(at.getTime()) ? label('Updated', '更新时间') + ' ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(at) : '';
-    notice(''); render(appendFrom);
+    notice(categoryControl && result.warehouseStockGrouping !== true
+      ? 'Pointbase order unavailable. 库存排序暂未核对。' : '');
+    render(appendFrom);
     if (current.refresh) refreshDetails();
     layout();
   });

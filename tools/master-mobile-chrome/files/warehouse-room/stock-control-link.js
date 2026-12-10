@@ -12,7 +12,7 @@
       openingLotRequests.clear();
       frame = document.createElement('iframe');
       frame.title = 'Warehouse Stock List 库存清单';
-      frame.src = 'stock-control.html?v=20261210-warehouse-receipt-history-stock-v2&embedded=warehouse&company=' + company;
+      frame.src = 'stock-control.html?v=20261210-warehouse-receipt-history-stock-v3&embedded=warehouse&company=' + company;
       frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
       container.replaceChildren(frame);
     },
