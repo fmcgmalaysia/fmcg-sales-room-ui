@@ -50,6 +50,7 @@
     saveButton.disabled = busy || (adding && (!validCount || !field('countConfirmed').checked));
     saveButton.textContent = missingCost ? 'Confirm cost' : toAdd === null ? 'Post opening stock' :
       toAdd === 0 ? 'Record count' : 'Post ' + number(toAdd) + ' CTN';
+    dialog.querySelector('.opening-count-result').hidden = !adding;
     if (!preview) { detail.textContent = ''; summary.textContent = ''; return; }
     detail.textContent = [preview.name, preview.barcode, preview.packing].join(' · ');
     summary.textContent = 'On hand ' + number(preview.onHand) + ' CTN · Reserved ' + number(preview.reserved) +
@@ -92,7 +93,35 @@
     refreshForm();
   }
 
-  trigger.addEventListener('click', () => { reset(); dialog.showModal(); });
+  function openDialog(anchor, barcode = '') {
+    if (trigger.hidden || pending || dialog.open) return;
+    reset();
+    // Parent Finance expands this iframe to the full stock table. Anchor the
+    // dialog to the visible part of the frame instead of its document centre.
+    const anchorTop = anchor.getBoundingClientRect().top;
+    const frameTop = window.frameElement?.getBoundingClientRect().top ?? 0;
+    const viewportHeight = window.parent.innerHeight;
+    const visibleTop = Math.max(0, -frameTop);
+    const visibleBottom = Math.min(window.innerHeight, viewportHeight - frameTop);
+    const top = Math.max(visibleTop + 12, Math.min(anchorTop - 40, visibleBottom - 280));
+    dialog.style.setProperty('--opening-top', top + 'px');
+    dialog.style.setProperty('--opening-height', Math.max(220, visibleBottom - top - 12) + 'px');
+    dialog.showModal();
+    if (barcode && !unresolved) {
+      field('barcode').value = barcode;
+      previewButton.click();
+    }
+  }
+  trigger.addEventListener('click', () => openDialog(trigger));
+  document.getElementById('stock-rows').addEventListener('click', event => {
+    const button = event.target.closest('[data-opening-cost]');
+    if (button) openDialog(button, button.dataset.openingCost);
+  });
+  field('barcode').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    previewButton.click();
+  });
   field('close').addEventListener('click', () => { if (!pending) dialog.close(); });
   dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
   field('barcode').addEventListener('input', () => {

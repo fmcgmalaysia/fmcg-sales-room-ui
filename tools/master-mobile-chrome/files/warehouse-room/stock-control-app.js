@@ -8,7 +8,7 @@
   const readType = finance ? 'FINANCE_STOCK_LIST' : 'STOCK_CONTROL';
   const loginType = finance ? 'ACCOUNT' : 'WAREHOUSE';
   const money = value => Number.isSafeInteger(value) ? (value / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
-  const unitCost = value => Number.isFinite(value) ? value.toLocaleString('en-GB', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : '—';
+  const unitCost = (value, digits = 4) => Number.isFinite(value) ? value.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
   if (embedded) document.documentElement.classList.add('warehouse-embedded');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const showProductImages = !finance && Boolean($('stock-image-preview'));
@@ -196,7 +196,10 @@
       + (row.reviewRequired ? '<small class="unknown stock-row-note">' + label('Review Required', '待核对') + '</small>' : '') + '</td>'
       + [row.onHand, row.reservedUsable, row.available, row.isolated].map((value, index) => '<td class="num">'
         + ($('reservation-dialog') && !finance && index === 1 && row.sources.some(source => source.reservations.length) ? '<button type="button" class="stock-reserved" data-reserved="' + esc(row.key) + '" aria-label="View customer reservations for ' + esc(row.name) + '">' + amount(value) + '</button>' : amount(value)) + '</td>').join('')
-      + (finance ? '<td class="num">' + unitCost(row.valuation?.averageCost) + '</td><td class="num">' + money(row.valuation?.valueCents) + '</td><td><span class="stock-status ' + (row.valuation?.status === 'CONFIRMED' ? 'confirmed' : 'pending') + '">' + (row.valuation?.status === 'CONFIRMED' ? 'Confirmed' : 'Cost review') + '</span></td>' : '') + '</tr>';
+      + (finance ? '<td class="num">' + unitCost(row.valuation?.averageCost, 2) + '</td><td class="num">' + money(row.valuation?.valueCents) + '</td><td>'
+        + (row.openingCostPending === true ? '<button type="button" class="opening-cost-action" data-opening-cost="' + esc(row.barcode) + '">Add opening cost</button>'
+          : '<span class="stock-status ' + (row.valuation?.status === 'CONFIRMED' ? 'confirmed' : 'pending') + '">' + (row.valuation?.status === 'CONFIRMED' ? 'Confirmed' : 'Cost review') + '</span>')
+        + '</td>' : '') + '</tr>';
     }).join('')
       || '<tr><td colspan="' + (finance ? 8 : mobileStock?.matches ? 3 : showProductImages ? 6 : 5) + '" class="empty">' + (data ? label('No matching stock records', '没有符合条件的库存记录') : label('Waiting for verified stock data', '等待已确认的库存资料')) + '</td></tr>';
     if (appendFrom) $('stock-rows').insertAdjacentHTML('beforeend', rows);

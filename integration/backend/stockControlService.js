@@ -42,13 +42,14 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
   }));
   const quantityVersion = operationId('STOCK_CONTROL', context.company, items);
   if (extensions) items = items.map(extensions.item);
-  const version = warehouse ? operationId('WAREHOUSE_STOCK_LAYOUT', quantityVersion, warehouse.category, [...warehouse.products].sort()) : extensions ? operationId('STOCK_VALUATION', quantityVersion, items) : quantityVersion;
+  const version = warehouse ? operationId('WAREHOUSE_STOCK_LAYOUT', quantityVersion, warehouse.category, [...warehouse.products].sort()) : extensions ? operationId('STOCK_VALUATION', quantityVersion, items, ...(extensions.sortVersion ? [extensions.sortVersion] : [])) : quantityVersion;
   if (query.cursor && query.cursor.version !== version) throw Error('Stock changed while paging. Refresh the stock list.');
   const all = items.filter(row => !query.search || [row.barcode, row.name, row.packing].join(' ').toLowerCase().includes(query.search));
   let visible = all.filter(row => query.filter === 'ALL' || query.filter === 'ON_HAND' && present(row)
     || query.filter === 'AVAILABLE' && row.available !== null && row.available > 0
     || query.filter === 'ISOLATED' && (row.isolated === null || row.isolated > 0)
     || query.filter === 'REVIEW' && row.reviewRequired);
+  if (extensions?.compare) visible.sort(extensions.compare);
   if (warehouse) {
     const { products, category } = warehouse;
     if (category) visible = visible.filter(row => products.get(row.barcode)?.category === category);

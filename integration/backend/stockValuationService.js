@@ -21,6 +21,7 @@ export function sourceCost(task) {
   } catch (_) { return { status: 'COST_REQUIRES_REVIEW', unit: null }; }
 }
 const cents = value => Math.round(value * 100);
+const productOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 function totals(rows) {
   const sources = rows.flatMap(row => row.sources);
   return { currency: 'MYR', basis: 'REMAINING_SOURCE_NET_PURCHASE_COST',
@@ -35,6 +36,10 @@ function totals(rows) {
 export function projectStockValuationPage(context, input = {}, readAt = new Date().toISOString()) {
   const tasks = new Map(context.tasks.map(task => [task.id, task]));
   return projectStockControlPage(context, input, readAt, {
+    sortVersion: 'PRODUCT_NAME_ASC',
+    compare: (left, right) => productOrder.compare(left.name, right.name) ||
+      productOrder.compare(left.packing, right.packing) || left.barcode.localeCompare(right.barcode) ||
+      left.key.localeCompare(right.key),
     item(row) {
       const sources = row.sources.map(source => {
         const cost = sourceCost(tasks.get(source.sourceTaskId));
@@ -45,7 +50,9 @@ export function projectStockValuationPage(context, input = {}, readAt = new Date
       });
       const complete = sources.every(source => source.valuation.valueCents !== null);
       const knownValueCents = sources.reduce((sum, source) => sum + (source.valuation.valueCents ?? 0), 0);
-      return { ...row, sources, valuation: { status: complete ? 'CONFIRMED' : 'REQUIRES_REVIEW', currency: 'MYR',
+      const openingCostPending = sources.some(source => source.onHand > 0 && source.valuation.unitCost === null &&
+        tasks.get(source.sourceTaskId)?.openingStock === true);
+      return { ...row, sources, openingCostPending, valuation: { status: complete ? 'CONFIRMED' : 'REQUIRES_REVIEW', currency: 'MYR',
         averageCost: complete && row.onHand > 0 ? sources.reduce((sum, source) => sum + source.onHand * (source.valuation.unitCost ?? 0), 0) / row.onHand : null,
         valueCents: complete ? knownValueCents : null, knownValueCents } };
     },
