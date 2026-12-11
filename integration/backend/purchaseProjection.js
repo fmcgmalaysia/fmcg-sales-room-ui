@@ -4,7 +4,7 @@ import { projectPurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
 import { taskEditVersion, acceptedSpecialTask } from 'backend/purchaseTaskIdentity.js';
 import { readPurchasePlan, readPurchaseShares, confirmedPurchaseState } from 'backend/purchasePlan.js';
 import { readWarehouseTask } from 'backend/warehouseReceiving.js';
-import { readAllocations, allocationVersion } from 'backend/plannerAllocation.js';
+import { readAllocations, allocationVersion, useStockVersions } from 'backend/plannerAllocation.js';
 import { readShortage, shortageVersion } from 'backend/purchaseShortage.js';
 import { projectQuantityCases, quantityCasesVersion, customerCaseFeedback, customerShortfallRoute } from 'backend/purchaseQuantityCases.js';
 import { readCustomerShipments } from 'backend/customerShipmentLedger.js';
@@ -212,8 +212,10 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
   // A borrower may depend on this source even though it belongs to another customer.
   for(const source of allocations)if(pendingIds.has(source.sourceTaskId))for(const target of source.targets||[])pendingIds.add(target.taskId);
   for(const row of rows)if(pendingIds.has(row.id))row.procurementSavePending=true;
+  const version = allocationVersion({company,tasks:rows},activity);
+  const allocationContext = customerAllocationContext({company,tasks:rows},activity,allocations,version);
   return {
-    company, staff: { staffId: staff.staffId, staffName: staff.staffName, memberId:staff.memberId, canEditCustomerDemand:staff.role==='SUPER ADMIN' }, fetchedAt: new Date().toISOString(),sourcesVersion:purchaseSourcesVersion({company,tasks:rows}),allocationVersion:allocationVersion({company,tasks:rows},activity),allocations,creditTransfers:readCreditTransfers(activity),
+    company, staff: { staffId: staff.staffId, staffName: staff.staffName, memberId:staff.memberId, canEditCustomerDemand:staff.role==='SUPER ADMIN' }, fetchedAt: new Date().toISOString(),sourcesVersion:purchaseSourcesVersion({company,tasks:rows}),allocationVersion:version,allocations,creditTransfers:readCreditTransfers(activity),
     customers: [...customers.values()].sort((a, b) => a.name.localeCompare(b.name)), tasks: rows,quantityCasesVersion:quantityCasesVersion({company,tasks:rows},activity),
     suppliers: suppliers.map(row => ({ id: text(row.title), name: text(row.companyName), shortName: text(row.shortName), brands:Array.isArray(row.brands)?row.brands.filter(value=>typeof value==='string').map(text):[] }))
       .filter(row => row.id && row.name).sort((a, b) => a.name.localeCompare(b.name)),
@@ -222,6 +224,6 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
     paymentRequestsConnected: false,
     allocationOrigins:allocationOriginInfo(activity),
     deskDeliveries:projectDeskDeliverySummaries(activity),
-    allocationContext:customerAllocationContext({company,tasks:rows},activity,allocations,allocationVersion({company,tasks:rows},activity))
+    allocationContext:{...allocationContext,useStockVersions:useStockVersions(allocationContext,allocations)}
   };
 }

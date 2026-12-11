@@ -1,5 +1,5 @@
 {
-  "version": "20261211-purchase-confirmed-qty-v1",
+  "version": "20261211-purchase-use-stock-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -121,7 +121,7 @@
     "purchase-live/active-order-typography-20261125.css": "c681178a66618099d2b297f8f6f1c1a44ecacc82a5daf71e606618b9e4926f4b",
     "purchase-live/active-orders.css": "88968fdb2453c68abc6fe1ad8110c3ff113576351ed2e1329f0dabb737830a24",
     "purchase-live/app-20261124-receipt-compact-v1.js": "fe6dbf84cb347775e82c50ea8204289f30476c617b0324ad59e0d89626d9640b",
-    "purchase-live/app-20261125-dashboard-handle.js": "546c04c90a44d31bd629369808f19e9c06e604dada5ea7f226a059a16bece169",
+    "purchase-live/app-20261125-dashboard-handle.js": "c1294639276058d58e523a3efcd9669b73c28b950b91d7cac461f3d7387d7f55",
     "purchase-live/app-20261125-sourcing-handoff.js": "526edab623cc301c2bf460ede16ece32f97723ebb3fa0ec02a60333078924055",
     "purchase-live/app.js": "b6f253e626a81c45d7997e7df339af88ea1d112ba02e6640c8879d6dc6007d20",
     "purchase-live/customer-allocation-plan.js": "12afff4999d49d356a5f1e4d3a512a8de057126a0495ed10938e1f44ff1bed96",
@@ -130,7 +130,7 @@
     "purchase-live/dashboard.js": "7f58f63a3732eccc123c23781a2bbc2a7d1b5f72138d1e11e4255a72c49a375b",
     "purchase-live/display-rows.js": "cab2648b5bf0aa9272fc7c3aa6d37a565c7a8518dc52a6c109e3c03fd3bb49be",
     "purchase-live/header.css": "22482d3cd3bc7a1a5310f54dce0213aec6ac517b7a4fddc0a204f1ab15d46fb8",
-    "purchase-live/index-20261124-split-surplus.html": "f1c30b871193f91f998df371f72066e25bd678ffb26a7fbc9edfa2b3cd2745c7",
+    "purchase-live/index-20261124-split-surplus.html": "e6fdd00181ced68f41d01d3c5b168264d7abaeb02c163669bed39ee0218640fa",
     "purchase-live/index.html": "40d8475f0f24d9ddd4b87441328a7c55a20b5473f17b8a5d316b6a21e42f942b",
     "purchase-live/purchase-dialog-standard.css": "aa1a310f7c2aff67271e7318f63878fb55f6d2e71ea994498f04c162461523f7",
     "purchase-live/purchase-typography-20261125.css": "25725192d3fa4490c6437210799d7f833351a50be1122e3c476d5e2f1958cc8d",
@@ -145,7 +145,7 @@
     "purchase-live/supplier-allocation.js": "17d083e031078a5cec7f2ab0862fe07600885592cf9ca791f7f7c8b3c9661773",
     "purchase-live/task-chat-purchase-english-20261129.js": "3a2792c77f20e65fdf16612a7c50f7db206ed8f0a9d2aec778c5bf3847254684",
     "purchase-live/task-grid.css": "88cc78864b72980723d2820f6f86e771884b0c550b093febd9c8231dc2064041",
-    "purchase-live/task-grid.js": "66ca3055ed757be5e646e5fc5be162bdcc83a210f44eafa7a0e98b88b797855d",
+    "purchase-live/task-grid.js": "377c2f53c35df83b592092cd801a09c8bce442138c10621f34f0b9d4f96dcc1b",
     "purchase-live/task-info-20261124-receipt-compact-v1.js": "51f7df38f303554ee322c706c01d672a151a396fb5b1b6347c4b542220c75e52",
     "purchase-live/task-info.js": "3dfb1aa3b2251935e2f1aa8022e8df68c4ff152ec2b094bc2ff6883a47a7e185",
     "purchase-live/task-signals-purchase-english-20261129.js": "2db26291b890f1addd7abcf364c1e6c9ab5370217c9e892288bf6f390f0d55ab",
@@ -192,8 +192,7 @@
     "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179"
   },
   "overlay": {
-    "purchase-live/app-20261125-dashboard-handle.js": "c1294639276058d58e523a3efcd9669b73c28b950b91d7cac461f3d7387d7f55",
-    "purchase-live/index-20261124-split-surplus.html": "e6fdd00181ced68f41d01d3c5b168264d7abaeb02c163669bed39ee0218640fa",
-    "purchase-live/task-grid.js": "377c2f53c35df83b592092cd801a09c8bce442138c10621f34f0b9d4f96dcc1b"
+    "purchase-live/customer-allocation.js": "660ae18d5c964d6144d72afc779e791f0acef3b8376a62166664ee93f3fc6c4c",
+    "purchase-live/index-20261124-split-surplus.html": "2e643c03f13f7f05db766c4b6d80a2e997ccd32c31122b420ab3135b69b3eec9"
   }
 }

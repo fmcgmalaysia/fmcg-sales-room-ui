@@ -35,6 +35,39 @@ export function allocatedTo(taskId,activity,allocations=readAllocations(activity
 export function allocationVersion(workspace,activity){
   return packingGuardVersion({...workspace,activity},operationId(workspace.company,workspace.tasks.map(row=>[row.id,row.editVersion,row.ord,row.warehouse,row.salesInvoiceNumber,row.procurement,row.batchEntitlements,row.supplyAllocation]),readAllocations(activity),readCustomerShipments(activity),readStockExceptions(activity),readAllocationLoans(activity),readPhysicalOutflows(activity),activity.filter(row=>['CUSTOMER_SHIPMENT_PLAN_SAVED','SUPPORT_DESK_SAVED'].includes(row.action))));
 }
+// Use Stock adds free cartons. Borrowing and reallocations continue to use the
+// workroom version because they can change existing customer claims.
+export function useStockVersions(context,allocations){
+ const products=new Map(),productsByTask=new Map();
+ const productKey=row=>JSON.stringify([row.barcode,row.packing,row.ea]);
+ for(const task of context.tasks){
+  const key=productKey(task);
+  if(!products.has(key))products.set(key,{tasks:[],sources:[],loans:[]});
+  const product=products.get(key);
+  product.tasks.push(task);
+  productsByTask.set(task.id,product);
+ }
+ const revisions=new Map(allocations.map(row=>[row.sourceTaskId,row.revision]));
+ for(const source of context.sources){
+  const product=products.get(productKey(source));
+  if(product)product.sources.push({...source,allocationRevision:revisions.get(source.id)||''});
+ }
+ for(const loan of context.loans){
+  if(!loan.outstanding)continue;
+  const involved=new Set([productsByTask.get(loan.lenderTaskId),productsByTask.get(loan.borrowerTaskId)]);
+  for(const product of involved)if(product)product.loans.push(loan);
+ }
+ const byId=(a,b)=>a.id.localeCompare(b.id);
+ const versions=Object.create(null);
+ for(const [key,product] of products){
+  product.tasks.sort(byId);
+  product.sources.sort(byId);
+  product.loans.sort(byId);
+  const version=operationId('USE_STOCK_V1',context.company,key,canonical(product));
+  for(const task of product.tasks)versions[task.id]=version;
+ }
+ return versions;
+}
 function requireShortfallAllocation(workspace,input){
  const handoff=workspace.tasks.find(row=>row.id===input.taskId)?.customerShortfall;
  if(input.planMode!=='CUSTOMER'||handoff?.route!=='SUPPORT_SPLIT')return;
@@ -46,6 +79,17 @@ export function createPlannerAllocationOperations({store,names,readWorkspace,now
   return async({company,staff,requestId,input})=>{
     if(!names[company]||input?.action!=='ALLOCATE')throw Error('Select a receiving line to allocate.');
     const collection=names[company].activity;
+    const scoped=input.planMode==='CUSTOMER'&&input.borrow!==true&&input.borrowLot===undefined&&input.useStockVersion!==undefined;
+    async function readState(){
+      const workspace=await readWorkspace(company,staff,true);
+      // A version must describe the same activity rows as the projected stock.
+      const activity=workspace.activity??await store.all(collection);
+      const version=workspace.allocationVersion??allocationVersion(workspace,activity);
+      const allocations=workspace.allocations??readAllocations(activity);
+      const context=workspace.allocationContext??customerAllocationContext(workspace,activity,allocations,version);
+      const expectedVersion=scoped?(context.useStockVersions??useStockVersions(context,allocations))[input.taskId]:version;
+      return {workspace,allocations,context,expectedVersion};
+    }
     const recoverCompleted=async(plan,phase)=>{
       const event=plan.event,id=operationId(company,requestId,staff.memberId,'ALLOCATION');
       if(!event||event._id!==id||event.title!==id||event.action!=='PLANNER_ALLOCATION_SAVED'||event.result!=='SAVED'||event.details?.company!==company||event.initiatedByStaffId!==staff.staffId||event.initiatedByStaffName!==staff.staffName)return null;
@@ -53,29 +97,28 @@ export function createPlannerAllocationOperations({store,names,readWorkspace,now
       return {ok:true,company,requestId,sourceTaskId:event.imageAltText,savedAt:event.activityTime};
     };
     return journal({collection,scope:company+'/PURCHASE',requestId,staff,input:{allocation:input},recoverCompleted,prepare:async()=>{
-      const workspace=await readWorkspace(company,staff),activity=await store.all(collection),version=allocationVersion(workspace,activity);
+      const {workspace,allocations:prior,context,expectedVersion}=await readState();
       requireShortfallAllocation(workspace,input);
-      if(input.version!==version)throw Error('Stock or allocations changed. Refresh before allocating.');
+      if(!expectedVersion||(scoped?input.useStockVersion:input.version)!==expectedVersion)throw Error('Stock or allocations changed. Refresh before allocating.');
       if(input.planMode){
         if(!['CUSTOMER','REPAY','RETURN','RECONCILE'].includes(input.planMode))throw Error('Select a customer allocation action.');
-        const prior=readAllocations(activity),context=customerAllocationContext(workspace,activity,prior,version);
-        const result=input.planMode==='CUSTOMER'?planCustomerAllocation(context,input):input.planMode==='RETURN'?planCustomerReturn(context,input):input.planMode==='RECONCILE'?planCustomerReconciliation(context,input):planCustomerRepayment(context,input);
+        const result=input.planMode==='CUSTOMER'?planCustomerAllocation(context,scoped?{...input,version:context.version}:input):input.planMode==='RETURN'?planCustomerReturn(context,input):input.planMode==='RECONCILE'?planCustomerReconciliation(context,input):planCustomerRepayment(context,input);
         requireConfirmedProcurement(workspace,[input.taskId,...result.changes.flatMap(change=>[change.sourceTaskId,...change.targets.map(target=>target.taskId)])]);
         for(const change of result.changes){const source=context.sources.find(row=>row.id===change.sourceTaskId);if(!source||change.targets.reduce((n,target)=>n+target.quantity,0)>source.usableReceived)throw Error('Allocate no more than usable received stock.');for(const target of change.targets){const before=source.targets.find(row=>row.taskId===target.taskId);if(target.quantity<(before?.protectedQuantity||0))throw Error('Loaded or invoiced cartons cannot be removed.');}}
         const id=operationId(company,requestId,staff.memberId,'ALLOCATION'),at=now().toISOString();
         const changes=result.changes.map(change=>({...change,receivedTotalAtSave:context.sources.find(source=>source.id===change.sourceTaskId).receivedTotal,targets:change.targets.map(target=>{const task=workspace.tasks.find(row=>row.id===target.taskId),{protectedQuantity,...claim}=target;return {...claim,orderId:task.orderId,sourceLineId:task.sourceLineId,customerId:task.customerId};}),beforeRevision:prior.find(row=>row.sourceTaskId===change.sourceTaskId)?.revision||''}));
         const loan=result.loan?{...result.loan,id:result.loan.id||operationId(id,'BORROWING')}:null;
         const beforeLoan=loan&&context.loans.find(row=>row.id===loan.id);if(loan)delete loan.revision;
-        return {expectedVersion:version,event:{_id:id,title:id,description:input.taskId||loan?.borrowerTaskId,image:context.tasks.find(row=>row.id===(input.taskId||loan?.borrowerTaskId))?.customerId||'',action:'PLANNER_ALLOCATION_SAVED',result:'SAVED',actorType:'STAFF',initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,activityTime:at,message:input.planMode==='REPAY'?'Borrowed stock repaid':'Customer received stock allocated',details:{company,mode:input.planMode,allocations:changes,loanChanges:loan?[{id:loan.id,beforeRevision:beforeLoan?.revision||'',state:loan}]:[],reason:input.planMode==='RECONCILE'?String(input.reason).trim():input.planMode==='REPAY'?'Explicit received stock repayment':input.planMode==='RETURN'?'Unshipped borrowed stock returned':'Customer allocation confirmed',taskId:input.taskId,batchId:input.batchId}}};
+        return {expectedVersion,event:{_id:id,title:id,description:input.taskId||loan?.borrowerTaskId,image:context.tasks.find(row=>row.id===(input.taskId||loan?.borrowerTaskId))?.customerId||'',action:'PLANNER_ALLOCATION_SAVED',result:'SAVED',actorType:'STAFF',initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,activityTime:at,message:input.planMode==='REPAY'?'Borrowed stock repaid':'Customer received stock allocated',details:{company,mode:input.planMode,allocations:changes,loanChanges:loan?[{id:loan.id,beforeRevision:beforeLoan?.revision||'',state:loan}]:[],reason:input.planMode==='RECONCILE'?String(input.reason).trim():input.planMode==='REPAY'?'Explicit received stock repayment':input.planMode==='RETURN'?'Unshipped borrowed stock returned':'Customer allocation confirmed',taskId:input.taskId,batchId:input.batchId}}};
       }
       throw Error('Reload Purchase to use the customer allocation and borrowing workflow.');
     },apply:async plan=>{
       const existing=await store.read(collection,plan.event._id);
       if(!existing){
-        const workspace=await readWorkspace(company,staff),activity=await store.all(collection);
+        const {workspace,expectedVersion}=await readState();
         requireConfirmedProcurement(workspace,[plan.event.details.taskId,...plan.event.details.allocations.flatMap(change=>[change.sourceTaskId,...change.targets.map(target=>target.taskId)])]);
         requireShortfallAllocation(workspace,input);
-        if(allocationVersion(workspace,activity)!==plan.expectedVersion)return {ok:false,company,requestId,retryable:false,error:'Stock or allocations changed while saving. Review current stock before making a new allocation.'};
+        if(expectedVersion!==plan.expectedVersion)return {ok:false,company,requestId,retryable:false,error:'Stock or allocations changed while saving. Review current stock before making a new allocation.'};
         await store.insert(collection,{...plan.event,activityTime:new Date(plan.event.activityTime)});
       }else if(operationId(existing.details)!==operationId(plan.event.details))throw Error('Allocation receipt conflict.');
       return {ok:true,company,requestId,sourceTaskId:plan.event.imageAltText,savedAt:plan.event.activityTime};
