@@ -18,8 +18,8 @@ export function validateStockListInput(input) { criteria(input); }
 // Existing full-history replay is retained for correctness until a verified checkpoint
 // replaces it; pagination bounds product count, not historical query cost or
 // the number of sources within a single product.
-export function projectStockControlPage(context, input = {}, readAt = new Date().toISOString(), extensions = null) {
-  const query = criteria(input), projected = projectStockCard(context);
+export function projectStockControlPage(context, input = {}, readAt = new Date().toISOString(), extensions = null, warehouse = null) {
+  const query = criteria(input), projected = warehouse?.projected || projectStockCard(context);
   const customers = new Map((context.customers || []).map(row => [row.id, row.name]));
   const tasksById = new Map(context.tasks.map(task => [task.id, task]));
   let items = projected.items.map(row => ({
@@ -29,7 +29,8 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
     usableOnHand: row.usableOnHand, shortage: row.shortage, incoming: row.incoming, reviewRequired: row.reviewRequired,
     sources: row.sources.filter(source => source.onHand === null || source.onHand > 0 || source.shortage > 0 || source.awaitingDisposal > 0
       || source.issues.length > 0 || source.reservations.some(entry => entry.remaining > 0)).map(source => ({
-      sourceTaskId: source.sourceTaskId, po: source.po, onHand: source.onHand, usableOnHand: source.usableOnHand,
+      sourceTaskId: source.sourceTaskId, po: source.po, ...(source.sourceType ? { sourceType: source.sourceType } : {}),
+      onHand: source.onHand, usableOnHand: source.usableOnHand,
       reservedUsable: source.reservedUsable, available: source.available, isolated: source.isolated,
       awaitingDisposal: source.awaitingDisposal, physicalCustody: source.physicalCustody,
       shortage: source.shortage, ownershipBasis: source.ownershipBasis, issues: [...source.issues],
@@ -41,13 +42,22 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
   }));
   const quantityVersion = operationId('STOCK_CONTROL', context.company, items);
   if (extensions) items = items.map(extensions.item);
-  const version = extensions ? operationId('STOCK_VALUATION', quantityVersion, items) : quantityVersion;
+  const version = warehouse ? operationId('WAREHOUSE_STOCK_LAYOUT', quantityVersion, warehouse.category, [...warehouse.products].sort()) : extensions ? operationId('STOCK_VALUATION', quantityVersion, items) : quantityVersion;
   if (query.cursor && query.cursor.version !== version) throw Error('Stock changed while paging. Refresh the stock list.');
   const all = items.filter(row => !query.search || [row.barcode, row.name, row.packing].join(' ').toLowerCase().includes(query.search));
-  const visible = all.filter(row => query.filter === 'ALL' || query.filter === 'ON_HAND' && present(row)
+  let visible = all.filter(row => query.filter === 'ALL' || query.filter === 'ON_HAND' && present(row)
     || query.filter === 'AVAILABLE' && row.available !== null && row.available > 0
     || query.filter === 'ISOLATED' && (row.isolated === null || row.isolated > 0)
     || query.filter === 'REVIEW' && row.reviewRequired);
+  if (warehouse) {
+    const { products, category } = warehouse;
+    if (category) visible = visible.filter(row => products.get(row.barcode)?.category === category);
+    visible.sort((left, right) => {
+      const a = products.get(left.barcode)?.sortId, b = products.get(right.barcode)?.sortId;
+      if (a && b) return stockSortOrder.compare(a, b);
+      return Number(Boolean(b)) - Number(Boolean(a));
+    });
+  }
   const offset = query.cursor?.offset || 0;
   if (offset > visible.length) throw Error('Stock page changed. Refresh the stock list.');
   const projectedByKey = extensions ? null : new Map(projected.items.map(row => [row.key, row]));
@@ -57,7 +67,7 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
     const productImageUrl = sources.flatMap(source => [tasksById.get(source.sourceTaskId), tasksById.get(source.customerDemandTaskId)])
       .filter(task => task?.barcode === row.barcode && task.packing === row.packing && task.ea === row.ea)
       .map(task => task.productImageUrl).find(url => typeof url === 'string' && /^https:\/\/[^\s<>"']+$/i.test(url));
-    return productImageUrl ? { ...row, productImageUrl } : row;
+    return { ...row, ...(productImageUrl ? { productImageUrl } : {}), ...warehouse?.products.get(row.barcode) };
   });
   const summary = { products: visible.length };
   for (const field of ['onHand', 'reservedUsable', 'available', 'isolated']) {
@@ -70,6 +80,7 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
     counts: { onHandProducts: all.filter(present).length, availableProducts: all.filter(row => row.available > 0).length,
       isolatedProducts: all.filter(row => row.isolated === null || row.isolated > 0).length,
       reviewProducts: all.filter(row => row.reviewRequired).length },
+    ...(warehouse ? { warehouseStockGrouping: true, warehouseSortUpdatedAt: warehouse.refreshedAt } : {}),
     completeness: 'RECORDED_SOURCES_ONLY', permissions: { read: true, adjust: false, count: false } };
 }
 
@@ -85,4 +96,21 @@ export function createStockControlReader({ readMember, readStaffRecords, readCon
     const result = projectStockControlPage(context, input, now().toISOString());
     return { ...result, staff: { staffName: staff.staffName } };
   };
+}
+
+const stockSortOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+export async function projectWarehouseStockPage(context, input, readProducts, readAt) {
+  if (input?.warehouseStockCategory === undefined) return projectStockControlPage(context, input, readAt);
+  const category = input.warehouseStockCategory;
+  if (!['', 'FOOD', 'NON_FOOD'].includes(category)) throw Error('Choose Food or Non-food.');
+  const projected = projectStockCard(context);
+  const barcodes = [...new Set(projected.items.filter(present).map(row => row.barcode))];
+  try {
+    const { products, refreshedAt } = await readProducts(barcodes);
+    return projectStockControlPage(context, input, readAt, null, { projected, products, category, refreshedAt });
+  } catch (error) {
+    if (input.cursor) throw error;
+    if (category) throw Error('Product categories could not be loaded. The current stock list is retained.');
+    return projectStockControlPage(context, input, readAt);
+  }
 }
