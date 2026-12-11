@@ -1407,7 +1407,7 @@ const stages=[
     ];
     const badges=items.map(([type,label,tone])=>'<button class="po-doc-badge '+tone+'" data-po-docs="'+esc(row.id)+'" data-po-doc-type="'+type+'">'+label+'</button>').join('');
     const current=row.documentStates?.PO?.state==='AVAILABLE'&&purchaseCurrentDocuments(row).find(doc=>doc.type==='PO');
-    return '<div class="po-doc-badges">'+badges+'</div>'+(current?currentPoStatus(current):'')+(reissue?'<small class="po-reissue-notice">Reissue required</small>':'')+documentIssueNote(row)+'<div class="po-doc-actions"><button data-po-history="'+esc(row.id)+'">History</button></div>';
+    return '<div class="po-doc-badges">'+badges+'</div><div class="po-doc-meta"><div class="po-doc-actions"><button data-po-history="'+esc(row.id)+'">History</button></div>'+(current?currentPoStatus(current):'')+(reissue?'<small class="po-reissue-notice">Reissue required</small>':'')+'</div>'+documentIssueNote(row);
   }
   function purchaseCurrentDocuments(row){return (row.documents||[]).filter(doc=>doc.linked===true&&!doc.superseded&&doc.fileId&&(!doc.contentVersion||doc.contentVersion===row.contentVersion));}
   function paintVerifiedPurchaseOrders(){

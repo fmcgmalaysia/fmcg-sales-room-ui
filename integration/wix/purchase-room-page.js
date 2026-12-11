@@ -119,5 +119,5 @@ $w.onReady(() => {
         ok: false, identity, error: error?.message || 'Purchase data could not be loaded.' });
     }
   });
-  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/index-20261124-split-surplus.html?v=20261211-private-purchase-docs-v1';
+  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/index-20261124-split-surplus.html?v=20261211-purchase-docs-button-layout-v1';
 });
