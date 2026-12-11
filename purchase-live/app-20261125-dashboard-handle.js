@@ -42,15 +42,16 @@
     const editor=allocationUi();
     if(!editor||view!=='active')return;
     for(const row of app.querySelectorAll('#taskRows tr[data-id],#taskRows tr[data-split-parent]')){
-      const product=row.querySelector('.product-stack');
-      if(!product)continue;
       const taskId=row.dataset.id||row.dataset.splitParent;
       const entry=editor.taskStatus(taskId);
-      let label=product.querySelector('[data-allocation-task-status]');
+      let label=row.querySelector('[data-allocation-task-status]');
       if(!entry){label?.remove();continue;}
+      const cell=row.querySelector(entry.tone==='pending'?'.supplier-cell':'.product-stack');
+      if(!cell){label?.remove();continue;}
       const tag=entry.tone==='problem'?'BUTTON':'SPAN';
       if(label&&label.tagName!==tag){label.remove();label=null;}
-      if(!label){label=document.createElement(tag);label.dataset.allocationTaskStatus='';product.append(label);}
+      if(!label){label=document.createElement(tag);label.dataset.allocationTaskStatus='';}
+      if(label.parentElement!==cell)cell.append(label);
       if(tag==='BUTTON'){label.type='button';label.dataset.planTask=taskId;}
       else label.setAttribute('role','status');
       label.className='allocation-task-status '+entry.tone;
