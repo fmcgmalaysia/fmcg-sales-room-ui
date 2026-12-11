@@ -44,8 +44,11 @@ function commercialRows(row) {
     if (Math.round(Number(unitPrice) * paid * 100) === amount) break;
     if (decimals === 8) throw unavailable();
   }
-  const line = { title, barcode, packing, quantity: paid, unitPrice, amount, free: false };
-  return free ? [line, { ...line, quantity: free, unitPrice: '0.00', amount: 0, free: true }] : [line];
+  const percent = value => Number((value * 100).toFixed(10)) + '%';
+  const discount = exact == null ? '' : [disc1 && percent(disc1), disc2 && percent(disc2), disc3 && disc3.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 8 })].filter(Boolean).join(' + ');
+  const listUnitPrice = discount ? lpCtn.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 8 }) : unitPrice;
+  const line = { title, barcode, packing, quantity: paid, unitPrice, listUnitPrice, discount, amount, free: false };
+  return free ? [line, { ...line, quantity: free, unitPrice: '0.00', listUnitPrice: '0.00', discount: '', amount: 0, free: true }] : [line];
 }
 
 export function buildPurchaseIssue({ company, order, workspace, supplier, staff }) {
@@ -81,8 +84,8 @@ const [width, height] = PageSizes.A4;
 const margin = 32;
 const tableBottom = 68, lastTableBottom = 133;
 const paper = { plain: color('#ffffff'), line: color('#d7dce2'), cream: color('#f7f1df'), brown: color('#5b482b'), muted: color('#44536a') };
-const columns = [32, 62, 327, 423, 488, 563];
-const headings = [['No.'], ['Descriptions'], ['Barcode'], ['Qty','Ctn'], ['Price','MYR'], ['Total','MYR']];
+const columns = [37, 61, 286, 381, 452, 465, 558];
+const headings = [['No.'], ['Descriptions'], ['Barcode'], ['Qty','Ctn'], ['Price','MYR/CTN'], ['Discount','Fixed MYR/CTN'], ['Total','MYR']];
 
 export async function renderPurchaseIssue(model) {
   const pdf = await PDFDocument.create({ updateMetadata: false });
@@ -219,14 +222,16 @@ export async function renderPurchaseIssue(model) {
       line(y + 26, accent, 0.9);
     } else { line(y, accent, 1.05); line(y + 26, paper.line, 0.75); }
     headings.forEach((parts, i) => parts.forEach((label, j) =>
-      drawText(label, columns[i] + (i < 3 ? 5 : i === 3 ? 20 : i === 4 ? 23 : -5), y + (parts.length === 1 ? 8 : 2) + j * 11, j ? 7.5 : 9,
-        { bold: !j, color: ink, align: i < 3 ? 'left' : i === 3 ? 'center' : 'right' })));
+      drawText(label, columns[i], y + (parts.length === 1 ? 8 : 2) + j * 11, j ? 7.5 : 9,
+        { bold: !j, color: ink, align: i < 3 || i === 5 ? 'left' : i === 3 ? 'center' : 'right' })));
     y += 26;
   }
   const groups = model.groups.map(group => group.map(row => {
-    const title = wrap((row.free ? 'FOC ' : '') + row.title, 253, 9);
-    const packing = row.packing ? wrap(row.packing, 253, 8) : [];
-    return { ...row, titleLines: title, packingLines: packing, height: 10 + title.length * 11 + packing.length * 10 };
+    const title = wrap((row.free ? 'FOC ' : '') + row.title, 215, 9);
+    const packing = row.packing ? wrap(row.packing, 215, 8) : [];
+    const discount = row.discount ? wrap(row.discount, 59, 8) : [];
+    return { ...row, titleLines: title, packingLines: packing, discountLines: discount,
+      height: 10 + Math.max(title.length * 11 + packing.length * 10, discount.length * 10) };
   }));
   let index = 0;
   const footer = () => drawText('Page ' + pageNo, width - margin, height - 38, 8, { color: paper.muted, align: 'right' });
@@ -238,19 +243,20 @@ export async function renderPurchaseIssue(model) {
     if (y + required > limit) throw Error('Issue P.O.: A product group is too tall for one page.');
     for (const entry of group) {
       if (entry.free) rect(y, entry.height, paper.cream);
-      drawText(++index, columns[0] + 5, y + 6, 9);
+      drawText(++index, columns[0], y + 6, 9);
       entry.titleLines.forEach((value, rowIndex) => {
-        const x = columns[1] + 5, top = y + 6 + rowIndex * 11;
+        const x = columns[1], top = y + 6 + rowIndex * 11;
         if (entry.free && rowIndex === 0 && value.startsWith('FOC ')) {
           drawText('FOC', x, top, 9, { bold: true, color: paper.brown });
           drawText(value.slice(4), x + bold.widthOfTextAtSize('FOC ', 9) + 1.25, top, 9);
         } else drawText(value, x, top, 9);
       });
-      entry.packingLines.forEach((value, rowIndex) => drawText(value, columns[1] + 5, y + 6 + entry.titleLines.length * 11 + rowIndex * 10, 8, { color: paper.muted }));
-      drawText(entry.barcode, columns[2] + 5, y + 6, 8.5);
-      drawText(entry.quantity, columns[3] + 20, y + 6, 9, { align: 'center' });
-      drawText(entry.unitPrice, columns[4] + 23, y + 6, 9, { align: 'right' });
-      drawText(money(entry.amount), columns[5] - 5, y + 6, 9, { bold: true, align: 'right' });
+      entry.packingLines.forEach((value, rowIndex) => drawText(value, columns[1], y + 6 + entry.titleLines.length * 11 + rowIndex * 10, 8, { color: paper.muted }));
+      drawText(entry.barcode, columns[2], y + 6, 8.5);
+      drawText(entry.quantity, columns[3], y + 6, 9, { align: 'center' });
+      drawText(entry.listUnitPrice, columns[4], y + 6, 9, { align: 'right' });
+      entry.discountLines.forEach((value, index) => drawText(value, columns[5], y + 6 + index * 10, 8));
+      drawText(money(entry.amount), columns[6], y + 6, 9, { bold: true, align: 'right' });
       y += entry.height;
       line(y);
     }

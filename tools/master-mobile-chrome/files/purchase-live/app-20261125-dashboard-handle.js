@@ -782,8 +782,9 @@ const stages=[
     const description=entry=>(entry.free?'<strong class="issue-po-foc">FOC </strong>':'')+esc(entry.title)+(entry.packing?'<small>'+esc(entry.packing)+'</small>':'');
     const amount=cents=>num(cents/100);
     let index=0;
+    const hasDiscounts=model.groups.some(group=>group.some(entry=>entry.listUnitPrice!==undefined));
     const rows=model.groups.map(group=>'<tbody>'+group.map(entry=>
-      '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.unitPrice)+'</td><td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
+      '<tr'+(entry.free?' class="free"':'')+'><td>'+ ++index+'</td><td>'+description(entry)+'</td><td>'+esc(entry.barcode)+'</td><td>'+esc(entry.quantity)+'</td><td>'+esc(entry.listUnitPrice??entry.unitPrice)+'</td>'+(hasDiscounts?'<td>'+esc(entry.discount||'')+'</td>':'')+'<td>'+esc(amount(entry.amount))+'</td></tr>').join('')+'</tbody>').join('');
     const ghr=model.company==='GHR';
     const brand='<div class="issue-po-brand"><img alt="" src="data:image/png;base64,'+esc(model.logo)+'"><b>'+esc(model.issuer)+'</b></div>';
     const title='<strong class="issue-po-title">'+(ghr?'Purchase Order':'PURCHASE ORDER')+'</strong>';
@@ -801,8 +802,8 @@ const stages=[
       '<div class="issue-po-letterhead">'+brand+'<div class="issue-po-metadata">'+title+number+'</div></div>'+
       '<div class="issue-po-addresses"><div><b>Supplier</b>'+supplier+'</div><div>'+shippingLabel+shipping+'</div></div>';
     return '<article class="issue-po-sheet '+(ghr?'ghr':'nct')+'">'+heading+
-      '<div class="issue-po-scroll"><table aria-label="Purchase order items"><colgroup><col><col><col><col><col><col></colgroup>'+
-      '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR</small></th><th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
+      '<div class="issue-po-scroll"><table '+(hasDiscounts?'class="issue-po-with-discount" ':'')+'aria-label="Purchase order items"><colgroup><col><col><col><col><col><col>'+(hasDiscounts?'<col>':'')+'</colgroup>'+
+      '<thead><tr><th scope="col">No.</th><th scope="col">Descriptions</th><th scope="col">Barcode</th><th scope="col">Qty<small>Ctn</small></th><th scope="col">Price<small>MYR/CTN</small></th>'+(hasDiscounts?'<th scope="col">Discount<small>Fixed MYR/CTN</small></th>':'')+'<th scope="col">Total<small>MYR</small></th></tr></thead>'+rows+'</table></div>'+
       '<div class="issue-po-totals"><div><b>Prepared by: '+esc(model.preparedBy)+'</b><span>Purchasing contact: '+esc(model.email)+'</span><span>Quote this P.O. number on the delivery order and invoice.</span></div><div><span>Order total</span><strong>MYR '+esc(amount(model.total))+'</strong></div></div></article>';
   }
   async function mobilePurchaseIssuePreview(host,bytes,model){
@@ -975,7 +976,7 @@ const stages=[
   }
   function poDialog(id,editNumber=false){if(savePending){showStatus(saveDiagnostic(savePending,'请先核对原保存，新的 P.O. 操作尚未开始。'),true);return;}if(drafts.size||sequenceDraft){showStatus('请先保存或取消当前价格和排列修改。',true);return;}const chosen=data.tasks.find(row=>row.id===id);if(!chosen)return;if(chosen.po&&!editNumber){if(allocationUi()?.sourceDirty(id)){showStatus('此采购来源有未保存修改，请先保存该来源；其他草稿保留。',true);return;}return reviewPo(id);}if(selected.size&&!selected.has(id)){showStatus('请点击已勾选行的 P.O. 输入框，或先清除选择。',true);return;}const rows=selected.size?data.tasks.filter(row=>selected.has(row.id)):[chosen];if(editNumber&&selected.size===1&&!chosen.supplierId&&!chosen.po){const editor=allocationUi();return editor?editor.open(chosen.id):purchasePlanEditor(chosen.id);}if(rows.some(row=>allocationUi()?.sourceDirty(row.id))){showStatus('此采购来源有未保存修改，请先保存该来源；其他草稿保留。',true);return;}if(new Set(rows.map(row=>row.supplierId)).size!==1||rows.some(row=>!row.supplierId)){showStatus('一张 P.O. 可包含不同客户，但必须属于同一供应商。',true);return;}if(rows.some(row=>!Number.isSafeInteger(row.procurement?.totalCtn)||row.procurement.totalCtn<1||!Number.isFinite(row.netCostCtn)||row.netCostCtn<0)){showStatus('请先在 Supplier 弹窗保存采购数量及成本，再开 P.O.。',true);return;}const existingPo=[...new Set(rows.map(row=>row.po))],prefill=existingPo.length===1&&existingPo[0]?existingPo[0]:company+'-PO-';
     const count=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,total=window.purchaseTaskGrid.totals(rows).amount;
-    const automaticNumber=company==='GHR'&&rows.every(row=>!row.po);
+    const automaticNumber=rows.every(row=>!row.po);
     let poNumberField='<label for="poNumber">Our P.O. *</label><input id="poNumber" maxlength="80" value="'+esc(prefill)+'" placeholder="'+company+'-PO-000000" autocomplete="off">';
     if(automaticNumber){
       const transport=chosen.procurement?.transportMode;
