@@ -15,6 +15,7 @@
   const mobileStock = showProductImages ? matchMedia('(max-width: 700px)') : null;
   const batchDialog = params.get('embedded') === 'warehouse' ? $('opening-lots-dialog') : null;
   const categoryControl = document.querySelector('.warehouse-stock-categories');
+  const reservedFor = finance ? $('reserved-for') : null;
   let stockCategory = '', categoryUnavailable = false, expandedProduct = null;
   const productImage = (row, phone = false) => /^https:\/\/[^\s<>"']+$/i.test(row.productImageUrl || '')
     ? '<img class="stock-thumbnail" loading="lazy" referrerpolicy="no-referrer" src="' + esc(row.productImageUrl) + '" alt="">'
@@ -69,6 +70,7 @@
   const criteria = () => {
     const search = $('search').value.trim();
     const filter = $('filter').value;
+    if (reservedFor?.value) return { search, filter: 'ALL', reservedForCustomerId: reservedFor.value };
     if (!categoryControl) return { search, filter };
     // Warehouse requests the same Pointbase order before pagination on all screen sizes.
     return mobileStock?.matches && !categoryUnavailable
@@ -76,6 +78,7 @@
       : { search, filter, warehouseStockCategory: '' };
   };
   const sameCriteria = (first, second) => first?.search === second.search && first.filter === second.filter
+    && (first.reservedForCustomerId || '') === (second.reservedForCustomerId || '')
     && (first.warehouseStockCategory || '') === (second.warehouseStockCategory || '');
   const hasCompleteWarehouseStock = () => mobileStock?.matches && data?.warehouseStockGrouping === true
     && shownCriteria?.warehouseStockCategory === '' && shownCriteria.search === $('search').value.trim()
@@ -195,7 +198,11 @@
       + (row.awaitingDisposal > 0 ? '<small class="stock-row-note">' + label('Awaiting disposal', '待处置') + ': ' + amount(row.awaitingDisposal) + ' CTN</small>' : '')
       + (row.reviewRequired ? '<small class="unknown stock-row-note">' + label('Review Required', '待核对') + '</small>' : '') + '</td>'
       + [row.onHand, row.reservedUsable, row.available, row.isolated].map((value, index) => '<td class="num">'
-        + ($('reservation-dialog') && !finance && index === 1 && row.sources.some(source => source.reservations.length) ? '<button type="button" class="stock-reserved" data-reserved="' + esc(row.key) + '" aria-label="View customer reservations for ' + esc(row.name) + '">' + amount(value) + '</button>' : amount(value)) + '</td>').join('')
+        + (index === 1 && data?.reservedForCustomerId
+          ? amount(row.customerReserved.review && !row.customerReserved.quantity ? null : row.customerReserved.quantity)
+            + (row.customerReserved.review ? '<small class="unknown stock-row-note">'
+              + (row.customerReserved.quantity ? 'Partial · Review required' : 'Review required') + '</small>' : '')
+          : $('reservation-dialog') && !finance && index === 1 && row.sources.some(source => source.reservations.length) ? '<button type="button" class="stock-reserved" data-reserved="' + esc(row.key) + '" aria-label="View customer reservations for ' + esc(row.name) + '">' + amount(value) + '</button>' : amount(value)) + '</td>').join('')
       + (finance ? '<td class="num">' + unitCost(row.valuation?.averageCost, 2) + '</td><td class="num">' + money(row.valuation?.valueCents) + '</td><td>'
         + (row.openingCostPending === true ? '<button type="button" class="opening-cost-action" data-opening-cost="' + esc(row.barcode) + '">Add opening cost</button>'
           : '<span class="stock-status ' + (row.valuation?.status === 'CONFIRMED' ? 'confirmed' : 'pending') + '">' + (row.valuation?.status === 'CONFIRMED' ? 'Confirmed' : 'Cost review') + '</span>')
@@ -216,11 +223,37 @@
       $('stock-value').textContent = v ? 'MYR ' + money(v.knownValueCents) : '—';
       $('cost-coverage').textContent = v ? v.complete ? 'All shown stock valued' : 'Partial value · ' + v.unvaluedQuantity + ' CTN pending' + (v.unknownQuantitySources ? ' · unknown quantities' : '') : '';
     }
+    if (reservedFor) renderCustomerReservations();
     for (const button of document.querySelectorAll('[data-filter]')) {
       button.classList.toggle('active', button.dataset.filter === $('filter').value);
       if (button.dataset.filter === 'REVIEW') button.classList.toggle('has-issues', (counts?.reviewProducts || 0) > 0);
     }
     paging();
+  }
+  function renderCustomerReservations() {
+    const customers = data?.reservationCustomers || [], selectedId = data?.reservedForCustomerId || '';
+    const selection = reservedFor.value;
+    const options = Array.from(reservedFor.options).slice(1);
+    if (options.length !== customers.length || options.some((option, index) =>
+      option.value !== customers[index].id || option.text !== customers[index].name)) {
+      reservedFor.replaceChildren(new Option('All customers', ''),
+        ...customers.map(customer => new Option(customer.name, customer.id)));
+    }
+    reservedFor.value = customers.some(customer => customer.id === selection) ? selection : selectedId;
+    reservedFor.disabled = !customers.length;
+    $('filter').disabled = Boolean(reservedFor.value);
+    const name = customers.find(customer => customer.id === selectedId)?.name;
+    const label = name ? 'Reserved for ' + name : 'Reserved';
+    $('reserved-column-label').textContent = label;
+    $('reserved-total-label').textContent = label;
+    const count = $('count-review');
+    count.closest('.stock-summary').toggleAttribute('data-customer-reservations', Boolean(selectedId));
+    const summary = data?.summary?.customerReserved;
+    if (!summary) return;
+    count.textContent = summary.quantity.toLocaleString('en-GB');
+    count.nextElementSibling.textContent = summary.reviewProducts
+      ? 'CTN confirmed · ' + summary.reviewProducts + ' products need review'
+      : 'CTN · All matching products';
   }
   function showSources(row) {
     const dialog = $('source-dialog');
@@ -401,11 +434,18 @@
   $('previous').onclick = () => { if (matchesShownCriteria() && previous.length) request(previous[previous.length - 1], previous.slice(0, -1)); };
   $('search').oninput = () => { paging(); clearTimeout(searchTimer); searchTimer = setTimeout(() => request(), 400); };
   $('filter').onchange = () => { clearTimeout(searchTimer); request(); };
+  if (reservedFor) reservedFor.onchange = () => {
+    $('filter').disabled = Boolean(reservedFor.value);
+    clearTimeout(searchTimer);
+    request();
+  };
   document.querySelectorAll('[data-filter]').forEach(button => button.onclick = () => { $('filter').value = button.dataset.filter; request(); });
   $('company').onchange = () => { if (dialogOpen()) { $('company').value = company; return; }
     clearTimeout(timer); clearTimeout(searchTimer); pending = null; queued = null;
     company = $('company').value; lastRead = 0; data = null; cursor = null; previous = []; shownCriteria = null; $('staff').textContent = ''; $('read-at').textContent = '';
-    stockCategory = ''; $('search').value = ''; $('filter').value = 'ON_HAND'; $('login').hidden = embedded; render(); request(); };
+    stockCategory = ''; $('search').value = ''; $('filter').value = 'ON_HAND';
+    if (reservedFor) reservedFor.value = '';
+    $('login').hidden = embedded; render(); request(); };
   window.addEventListener('message', event => {
     if (event.source !== parent) return;
     const message = event.data || {};

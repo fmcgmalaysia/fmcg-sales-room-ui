@@ -1,5 +1,5 @@
 {
-  "version": "20261211-finance-inventory-compact-v1",
+  "version": "20261211-finance-inventory-reserved-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -194,10 +194,10 @@
     "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a"
   },
   "overlay": {
-    "account-room/index.html": "b4feb2c39c83c7522e068f94cdca3f910584c416f5355bbe183a646b18a482fe",
-    "account-room/stock-list-link.js": "9a7393418943b0a8da5b8643de24fff1fd098abde74f3c1daeb6d5c3ceb633ae",
-    "account-room/stock-list.html": "11c90da3abc148eb4b0d90ef9631336a7bbb0a7d8bc9c91493c701fb4d38d7f9",
+    "account-room/index.html": "837423575d4ae167d89bcfc9c9ccccfa56ce6112dfff33fbc1823415a46279b0",
+    "account-room/stock-list-link.js": "a23fe98497a5b183aa335b716f1615fd9f6c8a7bd548f4b2ebd0b4986c092f1a",
+    "account-room/stock-list.html": "52edad7173e13c422bae00ed28580f04599d7d4ba1521349f1baff683b170b28",
     "account-room/opening-stock-20261128.js": "baa697e53e8c32ad48d56b1c0e5764e44582898bf216f2ae080d95cb0c71e282",
-    "warehouse-room/stock-control-app.js": "9de20f25d5f3c077b52724e956e1f46dc09c14ddce4ac555f38c127706670b31"
+    "warehouse-room/stock-control-app.js": "343e9719b655924f8d3c538fa85b0093e9fee794916ce1da570707f45085b7ef"
   }
 }

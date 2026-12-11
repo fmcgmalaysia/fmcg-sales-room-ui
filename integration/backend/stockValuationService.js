@@ -33,13 +33,52 @@ function totals(rows) {
     unvaluedProducts: rows.filter(row => row.valuation.status !== 'CONFIRMED').length,
     complete: sources.every(source => source.valuation.valueCents !== null) };
 }
+function reservedFor(sources, customerId, tasks) {
+  let quantity = 0, review = false;
+  for (const source of sources) {
+    let selected = 0, total = 0;
+    for (const entry of source.reservations) {
+      total += entry.outstandingQuantity;
+      if (tasks.get(entry.taskId)?.customerId === customerId) selected += entry.outstandingQuantity;
+    }
+    if (!selected || source.reservedUsable === 0) continue;
+    // A short source shared by different customers has no confirmed split of usable cartons.
+    if (source.reservedUsable === total) quantity += selected;
+    else if (selected === total && Number.isSafeInteger(source.reservedUsable) &&
+      source.reservedUsable > 0 && source.reservedUsable < total) quantity += source.reservedUsable;
+    else review = true;
+  }
+  return { quantity, review };
+}
+
 export function projectStockValuationPage(context, input = {}, readAt = new Date().toISOString()) {
   const tasks = new Map(context.tasks.map(task => [task.id, task]));
-  return projectStockControlPage(context, input, readAt, {
-    sortVersion: 'PRODUCT_NAME_ASC',
+  const customers = new Map((context.customers || []).map(row => [row.id, row.shortName || row.name]));
+  const customerId = input.reservedForCustomerId ?? '';
+  if (typeof customerId !== 'string' || customerId.length > 128 || (customerId && !customers.has(customerId))) {
+    throw Error('Select a customer for this company.');
+  }
+  const query = customerId ? { ...input, filter: 'ALL' } : input;
+  return projectStockControlPage(context, query, readAt, {
+    sortVersion: ['PRODUCT_NAME_ASC', customerId, query.search ?? '', query.filter ?? 'ON_HAND', query.pageSize ?? 50],
     compare: (left, right) => productOrder.compare(left.name, right.name) ||
       productOrder.compare(left.packing, right.packing) || left.barcode.localeCompare(right.barcode) ||
       left.key.localeCompare(right.key),
+    select(all, visible) {
+      const options = new Set(customerId ? [customerId] : []);
+      for (const row of all) for (const source of row.sources) for (const entry of source.reservations) {
+        const id = tasks.get(entry.taskId)?.customerId;
+        if (customers.get(id)) options.add(id);
+      }
+      return {
+        rows: customerId ? visible.filter(row => row.customerReserved.quantity > 0 || row.customerReserved.review) : visible,
+        details: {
+          reservationCustomers: [...options].map(id => ({ id, name: customers.get(id) }))
+            .sort((a, b) => productOrder.compare(a.name, b.name) || a.id.localeCompare(b.id)),
+          reservedForCustomerId: customerId
+        }
+      };
+    },
     item(row) {
       const sources = row.sources.map(source => {
         const cost = sourceCost(tasks.get(source.sourceTaskId));
@@ -52,11 +91,19 @@ export function projectStockValuationPage(context, input = {}, readAt = new Date
       const knownValueCents = sources.reduce((sum, source) => sum + (source.valuation.valueCents ?? 0), 0);
       const openingCostPending = sources.some(source => source.onHand > 0 && source.valuation.unitCost === null &&
         tasks.get(source.sourceTaskId)?.openingStock === true);
-      return { ...row, sources, openingCostPending, valuation: { status: complete ? 'CONFIRMED' : 'REQUIRES_REVIEW', currency: 'MYR',
+      return { ...row, sources, openingCostPending,
+        customerReserved: customerId ? reservedFor(sources, customerId, tasks) : null,
+        valuation: { status: complete ? 'CONFIRMED' : 'REQUIRES_REVIEW', currency: 'MYR',
         averageCost: complete && row.onHand > 0 ? sources.reduce((sum, source) => sum + source.onHand * (source.valuation.unitCost ?? 0), 0) / row.onHand : null,
         valueCents: complete ? knownValueCents : null, knownValueCents } };
     },
-    summary: rows => ({ valuation: totals(rows) })
+    summary: rows => ({
+      valuation: totals(rows),
+      ...(customerId ? { customerReserved: {
+        quantity: rows.reduce((sum, row) => sum + row.customerReserved.quantity, 0),
+        reviewProducts: rows.filter(row => row.customerReserved.review).length
+      } } : {})
+    })
   });
 }
 export function createStockValuationReader({ readMember, readStaffRecords, readContext, now = () => new Date() }) {

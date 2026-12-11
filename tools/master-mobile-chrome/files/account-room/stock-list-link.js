@@ -10,7 +10,7 @@
    if (frame?.isConnected && company === selectedCompany) return true;
    company = selectedCompany; activeRequest = ''; busy = false; openingRequest = null;
    frame = document.createElement('iframe'); frame.title = 'Finance Stock List';
-   frame.src = 'stock-list.html?v=20261211-finance-inventory-compact-v1&embedded=account&company=' + company;
+   frame.src = 'stock-list.html?v=20261211-finance-inventory-reserved-v1&embedded=account&company=' + company;
    frame.style.cssText = 'display:block;width:100%;height:560px;border:0;background:transparent';
    document.getElementById('app').replaceChildren(frame); return true;
   },

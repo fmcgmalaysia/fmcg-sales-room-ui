@@ -49,6 +49,8 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
     || query.filter === 'AVAILABLE' && row.available !== null && row.available > 0
     || query.filter === 'ISOLATED' && (row.isolated === null || row.isolated > 0)
     || query.filter === 'REVIEW' && row.reviewRequired);
+  const extra = extensions?.select?.(items, visible);
+  if (extra) visible = extra.rows;
   if (extensions?.compare) visible.sort(extensions.compare);
   if (warehouse) {
     const { products, category } = warehouse;
@@ -81,6 +83,7 @@ export function projectStockControlPage(context, input = {}, readAt = new Date()
     counts: { onHandProducts: all.filter(present).length, availableProducts: all.filter(row => row.available > 0).length,
       isolatedProducts: all.filter(row => row.isolated === null || row.isolated > 0).length,
       reviewProducts: all.filter(row => row.reviewRequired).length },
+    ...extra?.details,
     ...(warehouse ? { warehouseStockGrouping: true, warehouseSortUpdatedAt: warehouse.refreshedAt } : {}),
     completeness: 'RECORDED_SOURCES_ONLY', permissions: { read: true, adjust: false, count: false } };
 }
