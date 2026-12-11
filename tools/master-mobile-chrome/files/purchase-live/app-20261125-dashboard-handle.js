@@ -47,7 +47,7 @@
       const taskId=row.dataset.id||row.dataset.splitParent;
       const entry=editor.taskStatus(taskId);
       let label=product.querySelector('[data-allocation-task-status]');
-      if(!entry){label?.remove();continue;}
+      if(!entry||entry.tone==='complete'){label?.remove();continue;}
       const tag=entry.tone==='problem'?'BUTTON':'SPAN';
       if(label&&label.tagName!==tag){label.remove();label=null;}
       if(!label){label=document.createElement(tag);label.dataset.allocationTaskStatus='';product.append(label);}
