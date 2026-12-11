@@ -1,3 +1,4 @@
+import { purchaseDocsStatus } from 'backend/purchaseDocsWorkflow.js';
 import { requireConfirmedProcurement } from 'backend/purchasePlan.js';
 import { operationId, createOperationJournal } from 'backend/purchaseOperationJournal.js';
 import { purchaseDocumentState } from 'backend/purchaseDocumentPolicy.js';
@@ -9,7 +10,7 @@ const text=value=>String(value??'').trim();
 const cents=value=>Number.isSafeInteger(value)&&value>=0&&value<=999999999999;
 const currentDocs=row=>row.documents.filter(doc=>doc.linked===true&&!doc.superseded&&doc.fileId);
 export function settlementVersion(row,finance){
-  return operationId(row.company,row.id,row.contentVersion,currentDocs(row).map(doc=>[doc.fileId,doc.type,doc.sha256,doc.date,doc.number]).sort(),row.warehouse,finance.amounts||[],finance.payments||[],...(finance.quantityClaims?.length?[finance.quantityClaims]:[]),row.shortageIssues||[],...(row.quantityCases?.length?[row.quantityCases]:[]),...(row.stockIssues?.length?[row.stockIssues]:[]),(row.creditTransfers||[]).filter(entry=>entry.targetId===row.id));
+  return operationId(row.company,row.id,row.contentVersion,currentDocs(row).map(doc=>[doc.fileId,doc.type,doc.sha256,doc.date,doc.number]).sort(),row.warehouse,finance.amounts||[],finance.payments||[],...(finance.quantityClaims?.length?[finance.quantityClaims]:[]),row.shortageIssues||[],...(row.quantityCases?.length?[row.quantityCases]:[]),...(row.stockIssues?.length?[row.stockIssues]:[]),(row.creditTransfers||[]).filter(entry=>entry.targetId===row.id),...(row.documentWorkflowV2?[row.docsWorkflow?.receipt?.version||null]:[]));
 }
 export function projectAccountSettlement(row,details){
   const finance=details.finance||{},documents=currentDocs(row),invoices=documents.filter(doc=>doc.type==='INV'),credits=documents.filter(doc=>doc.type==='CN');
@@ -25,7 +26,10 @@ export function projectAccountSettlement(row,details){
   const creditAppliedCents=(row.creditTransfers||[]).filter(entry=>entry.targetId===row.id).reduce((sum,entry)=>sum+entry.cents,0),creditUsedCents=(row.creditTransfers||[]).filter(entry=>entry.sourceId===row.id).reduce((sum,entry)=>sum+entry.cents,0);
   const paidCents=paymentRecordsValid?cashPaidCents-refundCents:null,originalBalance=payableCents!==null&&paidCents!==null?payableCents-paidCents-creditAppliedCents:null,balanceCents=originalBalance===null?null:originalBalance+creditUsedCents;
   const documentIssues=details.documentIssues||row.documentIssues||[],reviewVersion=settlementVersion(row,finance),credit=finance.creditRecognition;
-  const creditRecognized=Boolean(credits.length&&originalBalance<0&&credit?.reviewVersion===reviewVersion&&credit.cents===-originalBalance&&creditUsedCents<=credit.cents&&credit.byStaffId&&credit.at);
+  const docsWorkflow=row.documentWorkflowV2?purchaseDocsStatus(row,details):null;
+  const docsCurrent=docsWorkflow?.current&&docsWorkflow?.pi&&!docsWorkflow.discrepancy;
+  const creditCoverage=credits.reduce((total,doc)=>total+(amounts.find(entry=>entry.fileId===doc.fileId)?.treatment==='ALREADY_INCLUDED'?documentAmount(doc)||0:0),0);
+  const creditRecognized=Boolean(credits.length&&originalBalance<0&&credit?.reviewVersion===reviewVersion&&credit.cents===-originalBalance&&creditUsedCents<=credit.cents&&credit.byStaffId&&credit.at&&(!docsWorkflow||docsCurrent&&creditCoverage>=credit.cents));
   const supplierCreditCents=creditRecognized?credit.cents-creditUsedCents:0;
   const receiptResolved=row.warehouse?.complete&&!row.warehouse.issues||Array.isArray(row.receiptLines)&&row.receiptLines.length>0&&row.receiptLines.every(line=>line.hasReceipt&&(line.accepted===line.planned&&!line.issue||['REFUND','CREDIT'].includes(line.decision?.supplierDecision)&&line.decision?.customerDecision!=='PENDING'));
   const blockers=[];
@@ -35,7 +39,11 @@ export function projectAccountSettlement(row,details){
   if(row.stockIssues?.length)blockers.push('Resolve quarantined stock / 隔离库存需完成损耗或供应商索赔核对');
   if(!invoices.length)blockers.push('Final Invoice required / 缺最终发票');
   if(!amountComplete||payableCents===null||payableCents<0)blockers.push('Confirm INV / CN amounts / 请核对发票及贷项金额');
-  if(!documents.some(doc=>doc.type==='DO'))blockers.push('Supplier DO required / 缺送货单');
+  if(docsWorkflow){
+    if(!docsWorkflow.current)blockers.push('Current GRN required');
+    if(!docsWorkflow.pi)blockers.push('Enter confirmed supplier invoice carton quantities and amounts');
+    if(docsWorkflow.discrepancy)blockers.push('GRN and Purchase Invoice differ');
+  }else if(!documents.some(doc=>doc.type==='DO'))blockers.push('Supplier DO required / 缺送货单');
   if(!credits.length&&!(finance.cnNotApplicable?.enabled===true&&finance.cnNotApplicable.byStaffId&&finance.cnNotApplicable.at))blockers.push('Confirm CN or CN not applicable / 确认贷项单或不适用');
   if(!credits.length&&(row.receiptLines||[]).some(line=>['REFUND','CREDIT'].includes(line.decision?.supplierDecision)))blockers.push('Supplier CN required for the selected resolution / 已选择退款或贷项处理，需供应商 CN');
   if(!receiptResolved)blockers.push('Complete warehouse receiving / 仓库尚未完成收货或短缺处理');
@@ -53,7 +61,8 @@ export function projectAccountSettlement(row,details){
   const supplierAccount={closed,canClose:!closed&&closeBlockers.length===0,blockers:closeBlockers,closure:closure||null,reviewRequired:closed&&(closeBlockers.length>0||closure.reviewVersion!==reviewVersion)};
   const archiveBlockers=[...blockers,...(!paymentCompleted?['Complete supplier payment / 供应商款项未结清']:[]),...(!checked?['Finance Checked required / 财务尚未核对完成']:[]),...(!row.salesInvoiceComplete?['Customer Sales Invoice required / 客户销售发票未齐']:[])];
   if(!closure&&archiveBlockers.length===0){supplierAccount.closed=true;supplierAccount.canClose=false;supplierAccount.legacy=true;}
-  return {supplierAccount,invoiceChecked:checked,invoiceCheck:check||null,reviewRequired,canCheck:blockers.length===0,checkBlocker:blockers.join('; ')||(reviewRequired?'P.O. changed after the last check / 采购内容已修改，请重新核对':''),creditorActive:(invoices.length>0||cashPaidCents>0)&&!(paymentCompleted&&checked),prepaymentPending:cashPaidCents>0&&!invoices.length,financialRisk:documentIssues.some(issue=>issue.status!=='RESOLVED')||!checked&&(reviewRequired||cashPaidCents>0&&row.warehouse?.issues||balanceCents<0||Boolean(row.shortageIssues?.length)||Boolean(row.stockIssues?.length)),documentStatus:purchaseDocumentState(row.documents,checked),
+  return {supplierAccount,...(docsWorkflow?{docsWorkflow:{...docsWorkflow,overpaymentCents:docsWorkflow.current&&Number.isSafeInteger(paidCents)?Math.max(0,paidCents-docsWorkflow.grn.cents):0,
+    supplierCreditCents,overpaymentResolved:creditRecognized,reconciled:checked&&paymentCompleted,creditCoverage}}:{}),invoiceChecked:checked,invoiceCheck:check||null,reviewRequired,canCheck:blockers.length===0,checkBlocker:blockers.join('; ')||(reviewRequired?'P.O. changed after the last check / 采购内容已修改，请重新核对':''),creditorActive:(invoices.length>0||cashPaidCents>0)&&!(paymentCompleted&&checked),prepaymentPending:cashPaidCents>0&&!invoices.length,financialRisk:documentIssues.some(issue=>issue.status!=='RESOLVED')||!checked&&(reviewRequired||cashPaidCents>0&&row.warehouse?.issues||balanceCents<0||Boolean(row.shortageIssues?.length)||Boolean(row.stockIssues?.length)),documentStatus:purchaseDocumentState(row.documents,checked),
     documentIssues,finance:{plan:finance.plan||[],receiptResolved:Boolean(receiptResolved),stockLossCents:(row.stockCases||[]).reduce((sum,item)=>{const approval=item.resolution?.financeApproval;return sum+(approval?.outcome==='LOSS'?approval.cents:approval?.unrecoveredCents||0);},0),amounts,quantityClaims:finance.quantityClaims||[],payments:validPayments,cnNotApplicable:finance.cnNotApplicable||null,payableCents,cashPaidCents,refundCents,paidCents,balanceCents,creditAppliedCents,creditUsedCents,supplierCreditCents,creditRecognition:credit||null,paymentCompleted,reviewVersion},
     paymentCompleted,status:paymentCompleted?(checked?'Completed':'Paid W/T Inv'):paidCents>0&&!invoices.length?'Paid W/T Inv':'Pending Payment',canArchive:archiveBlockers.length===0,archiveBlockers,state:archiveBlockers.length===0?'HISTORY':'ACTIVE',completedAt:archiveBlockers.length===0?check.at:null};
 }
@@ -84,7 +93,7 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
     }});
     let uploadBase64=null,journalInput=input,extraFiles=[];
     if(input.action==='DOCUMENT_UPLOAD'){
-      if(!documentService||!['DO','PAYMENT'].includes(input.type))throw Error('Select a supplier DO or payment proof.');
+      if(!documentService||!['DO','PAYMENT','CN'].includes(input.type))throw Error('Select a supplier DO or payment proof.');
       if(typeof input.base64!=='string'||input.base64.length>4194304||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.base64))throw Error('Select a PDF up to 3 MiB.');
       const bytes=Buffer.from(input.base64,'base64');
       if(bytes.length<5||bytes.length>3*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-'||bytes.toString('base64')!==input.base64)throw Error('Select a valid PDF up to 3 MiB.');
@@ -100,12 +109,14 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
     return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,input:{settlement:journalInput},prepare:async()=>{
       const row=(await listOrders(company,staff)).find(row=>row.id===input.id);requireConfirmedProcurement(row);
       if(!row||row.version!==input.version)throw Error('Purchase order changed. Refresh before saving; your input is retained.');
-      if(input.action==='DOCUMENT_UPLOAD'&&input.type==='PAYMENT'&&!currentDocs(row).some(doc=>doc.type==='PO'))throw Error('Upload the P.O. before uploading a pay slip.');
+      if(input.action==='DOCUMENT_UPLOAD'&&input.type==='PAYMENT'&&!row.procurementHandoff?.submission?.paymentRequest?.documentWorkflowV2&&!currentDocs(row).some(doc=>doc.type==='PO'))throw Error('Upload the P.O. before uploading a pay slip.');
+      if(input.action==='DOCUMENT_UPLOAD'&&input.type==='PAYMENT'&&!input.paymentId&&input.direction!=='REFUND'&&row.procurementHandoff?.submission?.paymentRequest?.documentWorkflowV2&&
+        (!['PROCESSING','UNKNOWN'].includes(row.procurementHandoff.stage)||row.procurementHandoff.stale))throw Error('Procurement handoff requires a current Finance payment instruction.');
       const record=await store.read('PurchaseOrders',row.id),details=record?.details||{},finance={...(details.finance||{})},at=now().toISOString(),reason=text(input.reason)||(input.action==='PLAN'?'Payment plan updated':'')||(input.action==='DOCUMENT_UPLOAD'&&input.type==='PAYMENT'?'Payment recorded':'');
       if(!reason||reason.length>2000)throw Error('Enter a reason or reconciliation note.');
       const audit={id:operationId(company,requestId,staff.memberId,'FINANCE'),action:'ACCOUNT_'+input.action,time:at,actor:staff.staffName,actorStaffId:staff.staffId,result:'SAVED',message:reason,changes:{}};
       const identity={at,by:staff.staffName,byStaffId:staff.staffId};
-      let upload=null,document=null,handoff=null,procurement=null,extraUploads=[],issuePatch=null;
+      let upload=null,document=null,handoff=null,procurement=null,extraUploads=[],issuePatch=null,replacedCn=null;
       if(projectAccountSettlement(row,details).supplierAccount.closed&&input.action!=='REOPEN_ACCOUNT')throw Error('Select Reopen account before changing a closed supplier account.');
       if(input.action==='CLOSE_ACCOUNT'||input.action==='REOPEN_ACCOUNT'){
         const state=projectAccountSettlement(row,details),closing=input.action==='CLOSE_ACCOUNT';
@@ -139,7 +150,7 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
       }else if(input.action==='DOCUMENT_UPLOAD'){
         if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date||'')||!Number.isFinite(Date.parse(input.date))||new Date(input.date).toISOString().slice(0,10)!==input.date)throw Error('Enter a valid document date.');
         const number=text(input.number);if((!number&&input.type!=='PAYMENT')||number.length>120)throw Error('Enter the document or payment reference.');
-        if(input.type==='PAYMENT'&&!input.paymentId&&input.direction!=='REFUND'&&row.documentStates?.PO?.state==='PROBLEM')throw Error('Supplier PO requires replacement before payment.');
+        if(input.type==='PAYMENT'&&!input.paymentId&&input.direction!=='REFUND'&&!row.procurementHandoff?.submission?.paymentRequest?.documentWorkflowV2&&row.documentStates?.PO?.state==='PROBLEM')throw Error('Supplier PO requires replacement before payment.');
         if(input.type==='PAYMENT'&&!input.paymentId&&input.direction!=='REFUND'&&row.documentReviewRequired?.length)throw Error('Supplier documents require confirmation against the current PO in Payment Review.');
         if(input.type==='PAYMENT'&&!input.paymentId&&(!cents(input.cents)||input.cents===0))throw Error('Enter a valid paid amount.');
         if(input.direction!==undefined&&!['PAYMENT','REFUND'].includes(input.direction))throw Error('Select payment or received refund.');
@@ -150,10 +161,19 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
         if(input.type==='PAYMENT'&&!input.paymentId&&number&&(finance.payments||[]).some(entry=>entry.reference===number&&entry.date===input.date))throw Error('This payment reference is already recorded for this purchase order.');
         if(input.type==='PAYMENT'&&(finance.payments||[]).some(entry=>(entry.proofs||[entry.proof]).some(proof=>proof?.sha256===journalInput.sha256)))throw Error('This payment proof is already recorded for this purchase order.');
         if(input.type==='DO'&&currentDocs(row).some(doc=>doc.type==='DO'&&doc.sha256===journalInput.sha256))throw Error('This DO is already linked to the purchase order.');
+        if(input.type==='CN'){
+          const notes=currentDocs(row).filter(doc=>doc.type==='CN');
+          replacedCn=input.replaceCn?notes.find(doc=>doc.fileId===input.replaceCn):null;
+          if(!row.documentWorkflowV2||!cents(input.cents)||input.cents===0||notes.some(doc=>doc.sha256===journalInput.sha256||doc.fileId!==replacedCn?.fileId&&doc.number===number))throw Error('Enter a unique Credit Note number and amount.');
+          if(input.replaceCn&&(!replacedCn||row.finance?.creditUsedCents>0||
+             (finance.quantityClaims||[]).some(claim=>claim.cnAllocations?.some(entry=>entry.fileId===replacedCn.fileId))||
+             (row.stockCases||[]).some(item=>item.resolution?.financeApproval?.cnAllocations?.some(entry=>entry.fileId===replacedCn.fileId))))throw Error('Select an unallocated Credit Note for replacement.');
+        }
+        if(input.type==='DO'&&row.documentWorkflowV2)throw Error('Select the current Goods Received Note in Purchase.');
         const clean=value=>text(value).replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').slice(0,120),name=`${input.date} ${clean(row.supplierShortName)} ${input.type} ${clean(number)}.pdf`;
         const allocated=await documentService({action:'ALLOCATE',company});
         upload={action:'UPLOAD',company,poId:row.id,fileId:allocated.fileId,type:input.type,name,sha256:journalInput.sha256,...(input.type==='PAYMENT'?{department:'ACCOUNT'}:{})};
-        document={fileId:upload.fileId,type:input.type,name,sha256:upload.sha256,size:journalInput.size,number,date:input.date,linked:true,uploadedAt:at,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId};
+        document={fileId:upload.fileId,type:input.type,name,sha256:upload.sha256,size:journalInput.size,number,date:input.date,linked:true,uploadedAt:at,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId,...(input.type==='CN'?{declaredCents:input.cents}:{})};
         if(input.type==='PAYMENT'){
           let recipientBank=null;
           if(!input.paymentId&&input.direction!=='REFUND'){
@@ -185,7 +205,7 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
       }else if(input.action==='AMOUNTS'){
         const docs=currentDocs(row).filter(doc=>['INV','CN'].includes(doc.type));
         if(!docs.length||!Array.isArray(input.amounts)||input.amounts.length!==docs.length||new Set(input.amounts.map(entry=>entry.fileId)).size!==docs.length)throw Error('Enter the amount for every current INV and CN.');
-        finance.amounts=input.amounts.map(entry=>{const doc=docs.find(doc=>doc.fileId===entry.fileId);if(!doc||!cents(entry.cents)||(doc.type==='INV'&&entry.cents===0))throw Error('Enter valid MYR document amounts.');if(doc.type==='CN'&&!['DEDUCT','ALREADY_INCLUDED'].includes(entry.treatment))throw Error('Select whether the CN is already included in the final invoice.');return {fileId:doc.fileId,sha256:doc.sha256,cents:entry.cents,...(doc.type==='CN'?{treatment:entry.treatment}:{}),...identity};});
+        finance.amounts=input.amounts.map(entry=>{const doc=docs.find(doc=>doc.fileId===entry.fileId);if(!doc||!cents(entry.cents)||(doc.type==='INV'&&entry.cents===0))throw Error('Enter valid MYR document amounts.');if(doc.type==='CN'&&!['DEDUCT','ALREADY_INCLUDED'].includes(entry.treatment))throw Error('Select whether the CN is already included in the final invoice.');if(row.documentWorkflowV2&&doc.type==='INV'&&(!Number.isSafeInteger(entry.quantity)||entry.quantity<=0))throw Error('Enter the confirmed invoice carton quantity.');return {fileId:doc.fileId,sha256:doc.sha256,cents:entry.cents,...(doc.type==='CN'?{treatment:entry.treatment}:row.documentWorkflowV2?{quantity:entry.quantity}:{}),...identity};});
         if(docs.filter(doc=>doc.type==='CN').reduce((n,doc)=>{const entry=finance.amounts.find(entry=>entry.fileId===doc.fileId);return n+(entry.treatment==='ALREADY_INCLUDED'?0:entry.cents);},0)>docs.filter(doc=>doc.type==='INV').reduce((n,doc)=>n+finance.amounts.find(entry=>entry.fileId===doc.fileId).cents,0))throw Error('CN total exceeds the invoice total.');
         audit.changes={before:details.finance?.amounts||[],after:finance.amounts};
       }else if(input.action==='PAYMENT_REVIEW'){
@@ -204,6 +224,8 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
         const state=projectAccountSettlement(row,details);
         if(!currentDocs(row).some(doc=>doc.type==='CN')||!Number.isSafeInteger(state.finance.balanceCents)||state.finance.balanceCents>=0)throw Error('Verified CN and an actual supplier credit balance are required.');
         if(input.cents!==-state.finance.balanceCents)throw Error('Supplier credit amount changed. Refresh before confirming.');
+        if(row.documentWorkflowV2&&(!state.docsWorkflow.current||!state.docsWorkflow.pi||state.docsWorkflow.discrepancy||state.docsWorkflow.creditCoverage<input.cents))
+          throw Error('Select a matching GRN and Purchase Invoice, and confirm CN sufficient to cover the overpayment without deducting it again.');
         finance.creditRecognition={cents:input.cents,reviewVersion:state.finance.reviewVersion,...identity,reason};audit.changes={before:details.finance?.creditRecognition||null,after:finance.creditRecognition};
       }else if(input.action==='CN_NOT_APPLICABLE'){
         if(typeof input.enabled!=='boolean'||(input.enabled&&currentDocs(row).some(doc=>doc.type==='CN')))throw Error('Review the existing CN instead of selecting not applicable.');
@@ -216,13 +238,13 @@ export function createAccountSettlementOperations({store,names,listOrders,docume
         finance.check={enabled:input.enabled,reviewVersion:state.finance.reviewVersion,...identity,reason};audit.changes={before:state.invoiceChecked,after:input.enabled,reviewVersion:state.finance.reviewVersion};
       }
       if(!procurement&&!['CLOSE_ACCOUNT','REOPEN_ACCOUNT','CHECK','PAYMENT_REVIEW','PLAN'].includes(input.action))finance.check={...(finance.check||{}),enabled:false};
-      return {expected:record?operationId(record):null,expectedVersion:row.version,...(procurement||handoff?{expectedBasis:procurementSubmissionVersion(row)}:{}),record:{...(record||{}),_id:row.id,title:row.id,company,details:{...details,taskIds:row.taskIds,createdAt:row.createdAt,createdBy:row.createdBy,finance,...(procurement?{procurementHandoff:procurement}:{}),...(handoff?{paymentHandoff:handoff,chasePayment:false}:{}),...(document&&input.type==='PAYMENT'&&input.direction!=='REFUND'?{chasePayment:false}:{}),...(document&&input.type==='DO'?{documents:[...(details.documents||[]),document]}:{}),...(issuePatch||{}),updatedAt:at,audit:[...(details.audit||[]),audit]}},audit,upload,extraUploads};
+      return {expected:record?operationId(record):null,expectedVersion:row.version,...(procurement||handoff?{expectedBasis:procurementSubmissionVersion(row)}:{}),record:{...(record||{}),_id:row.id,title:row.id,company,details:{...details,taskIds:row.taskIds,createdAt:row.createdAt,createdBy:row.createdBy,finance,...(procurement?{procurementHandoff:procurement}:{}),...(handoff?{paymentHandoff:handoff,chasePayment:false}:{}),...(document&&input.type==='PAYMENT'&&input.direction!=='REFUND'?{chasePayment:false}:{}),...(document&&['DO','CN'].includes(input.type)?{documents:[...(details.documents||[]).map(doc=>replacedCn&&doc.fileId===replacedCn.fileId?{...doc,superseded:true,supersededBy:document.fileId}:doc),document]}:{}),...(issuePatch||{}),updatedAt:at,audit:[...(details.audit||[]),audit]}},audit,upload,extraUploads};
     },apply:async plan=>{
       const current=await store.read('PurchaseOrders',plan.record._id);
       if(!current?.details?.audit?.some(event=>event.id===plan.audit.id)){
         const row=(await listOrders(company,staff)).find(row=>row.id===plan.record._id);requireConfirmedProcurement(row);
         if((current?operationId(current):null)!==plan.expected||row?.version!==plan.expectedVersion||plan.expectedBasis&&procurementSubmissionVersion(row)!==plan.expectedBasis)throw Error('Purchase order changed while saving.');
-        if(plan.upload?.type==='PAYMENT'&&!currentDocs(row).some(doc=>doc.type==='PO'))throw Error('Upload the P.O. before uploading a pay slip.');
+        if(plan.upload?.type==='PAYMENT'&&!row.procurementHandoff?.submission?.paymentRequest?.documentWorkflowV2&&!currentDocs(row).some(doc=>doc.type==='PO'))throw Error('Upload the P.O. before uploading a pay slip.');
         if(plan.upload){
           const receipt=await documentService({...plan.upload,base64:uploadBase64});
           if(receipt?.ok!==true||receipt.fileId!==plan.upload.fileId||receipt.sha256!==plan.upload.sha256||receipt.company!==company||receipt.poId!==plan.record._id||receipt.name!==plan.upload.name)throw Error('Document upload receipt mismatch.');

@@ -1,5 +1,5 @@
 {
-  "version": "20261211-finance-opening-stock-count-reset-v2",
+  "version": "20261211-private-purchase-docs-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -16,13 +16,13 @@
     "account-room/index.html": "f739665c6d6691179ec71e7342e8e46aedee51030711a8b2661c6eccceda47c0",
     "account-room/inventory-outlook.css": "807a1bc091a755c23c44cf03b3dc9f03e48180660e96f48a9f88be2a3f1af915",
     "account-room/inventory-outlook.js": "48255869ff180b6c5dc9838d5cde3b1f0c0eb8ef08d29695ba3c376bfc3c1d86",
-    "account-room/opening-stock-20261128.js": "85b2b43cd52f0957b16642518a30bd89b262057efc7f921e6b51a4652612b1d0",
+    "account-room/opening-stock-20261128.js": "65a9086dacca8549b954c8e85fc25c73880e0d6ffe5f2aa5657bee9fc6ec8b8e",
     "account-room/payment-layout.css": "82006111952e1af5ca05c8cd31d7e8847f9fe27e99136aae46eca6c4f4c52914",
     "account-room/payment-layout.js": "481f1b04ac0648c39c7c88f3e420031e011a39c0dbb981ab5631b3269d2c8fb4",
     "account-room/purchase-payments.js": "0d509d9fbe8ce878df9ff380f9c26011e0de202709cfc1dbc766ca3ffa4e4bd3",
     "account-room/settlement.js": "8e675923764ed2c73d90beb7f7a539e20ed98091e1239a7e40f62cc0c5828775",
     "account-room/stock-list-link.js": "592d87d7c85a2ebe34012bdd69f81bebb45bbdd79b5ae47205e1bf51d5be4aac",
-    "account-room/stock-list.html": "d39772248dede494b50d43f907a230ab3bfa0f509510f654f4b988029d9d2dfa",
+    "account-room/stock-list.html": "88d83424362399f67996a8ef815ca8d7e2c4ca9f9116a91e8be19ebe59ba8222",
     "account-room/style.css": "05dd0dd5aa77feb93045c29fed243d35444f3f5693ed047059440b47c075c8f9",
     "assets/banner-global-shipping.webp": "e9f04efd09b09a2b0e7d4af10d58a5930d078461185e310185212a2a1a1ed368",
     "assets/banner-mixed-container.webp": "6f10bf0bb159c89d1d51038e07124b729e228ea9ce563a12aa2997af617d9d46",
@@ -193,7 +193,12 @@
     "account-room/stock-adjustment-20261211.js": "a5dab92b1849835830c9da5ffca282acc11c1f6a3cbf288fd39c44554137ad23"
   },
   "overlay": {
-    "account-room/opening-stock-20261128.js": "65a9086dacca8549b954c8e85fc25c73880e0d6ffe5f2aa5657bee9fc6ec8b8e",
-    "account-room/stock-list.html": "88d83424362399f67996a8ef815ca8d7e2c4ca9f9116a91e8be19ebe59ba8222"
+    "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a",
+    "purchase-live/index-20261124-split-surplus.html": "6f096563e5ee1cb394193df636b8c4874d3f6d394c014b94897c550a119b3d68",
+    "account-room/index.html": "dae3da95791c15656f7b36ab37a7aa774f916e233af6bd9bfcfb62851dd836c5",
+    "purchase-live/app-20261125-dashboard-handle.js": "4af551d5f79dbc7ccb16fe9ca297d8565ebe2ad2ef54e45e0dbbe1e2601128a2",
+    "account-room/payment-layout.js": "0f4ba50f5ecc1de841d050ef6392b81afb0ac402054bdbd4dd18124f2560748a",
+    "account-room/purchase-payments.js": "70d0e3aa09bcab78b04dbb6a19cfbce761645990243a14675f12a6b637d8ede8",
+    "account-room/settlement.js": "21e3d69ec3e24428088c758cce5d1c4d3fc2928a1a084c38485df26eaa3de815"
   }
 }

@@ -1,3 +1,4 @@
+import { getPrivatePurchasePdf } from 'backend/privatePurchasePdf.web';
 import { connectWorkroomAccount } from 'public/wix-workroom-account.js';
 import { getStockSaveStatus } from 'backend/stockExceptions.web';
 import { handleTaskChat } from 'public/taskChatBridge.js';
@@ -33,6 +34,17 @@ $w.onReady(() => {
   connectWorkroomAccount(room, 'finance');
   room.onMessage(async event=>{
     const message=event.data||{};
+    if(message.type==='PRIVATE_PURCHASE_PDF_REQUEST'){
+      if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||
+        !/^[a-f0-9]{32}$/i.test(message.poId||'')||!/^[A-Za-z0-9_-]{10,200}$/.test(message.fileId||'')||
+        message.paymentId!=null&&!/^[A-Za-z0-9_-]{1,160}$/.test(message.paymentId))return;
+      const reply={type:'PRIVATE_PURCHASE_PDF_RESULT',company:message.company,requestId:message.requestId};
+      try{
+        const result=await getPrivatePurchasePdf(message.company,'ACCOUNT',{poId:message.poId,fileId:message.fileId,paymentId:message.paymentId});
+        room.postMessage({...reply,ok:true,result});
+      }catch(_){room.postMessage({...reply,ok:false});}
+      return;
+    }
     const openingKind = /^FINANCE_OPENING_STOCK_(ACCESS|PREVIEW|SAVE)_REQUEST$/.exec(message.type || '')?.[1];
     if(openingKind){
       const { company, requestId, input } = message;
@@ -40,7 +52,7 @@ $w.onReady(() => {
       const type = 'FINANCE_OPENING_STOCK_' + openingKind + '_RESULT';
       try {
         const result = openingKind === 'ACCESS' ? await getOpeningStockAccess(company) : openingKind === 'PREVIEW'
-          ? await previewOpeningStock(company, input?.barcode, input?.stockAdjustment === true) : await postOpeningStock(company, requestId, input);
+          ? await previewOpeningStock(company, input?.barcode) : await postOpeningStock(company, requestId, input);
         room.postMessage({ type, company, requestId, ok:result.ok !== false, result, error:result.error });
       } catch (_) {
         const error = openingKind === 'SAVE' ? 'Receipt unconfirmed. Retry the same save.' : 'Opening Stock is unavailable. Check Finance access or try again.';
@@ -133,5 +145,5 @@ $w.onReady(() => {
   });
   const maintenanceAction=String(wixLocationFrontend.query.accountIndexAction||'').toUpperCase(),maintenanceCompany=String(wixLocationFrontend.query.accountIndexCompany||'').toUpperCase(),maintenanceGeneration=String(wixLocationFrontend.query.accountIndexGeneration||'').toLowerCase();
   const maintenance=['PLAN','STAGE','ACTIVATE'].includes(maintenanceAction)&&['NCT','GHR'].includes(maintenanceCompany)?`&accountIndexAction=${maintenanceAction}&accountIndexCompany=${maintenanceCompany}${maintenanceAction==='ACTIVATE'&&/^[a-f0-9]{32}$/.test(maintenanceGeneration)?`&accountIndexGeneration=${maintenanceGeneration}`:''}`:'';
-  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/account-room/?v=20261129-finance-outlook-layout-v1'+maintenance;
+  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/account-room/?v=20261211-private-purchase-docs-v1'+maintenance;
 });

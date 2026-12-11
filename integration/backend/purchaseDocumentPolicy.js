@@ -2,7 +2,7 @@ export const PURCHASE_DOCUMENT_ROOTS=Object.freeze({
   NCT:'12gCZmqioYGZyRmgW3CsWyobBBcUnCFUS',
   GHR:'18w4I96N3PSCTv2Qxs_mycy-PMu-lth9w'
 });
-export const PURCHASE_DOCUMENT_TYPES=Object.freeze(['PO','INV','CN','SO','PI','DO']);
+export const PURCHASE_DOCUMENT_TYPES=Object.freeze(['PO','INV','CN','SO','PI','DO','GRN','REBATE']);
 export function effectivePurchaseDocuments(documents,revision,contentVersion,history){
  const linked=documents.filter(doc=>doc.linked===true);
  const projected=linked.map(doc=>{

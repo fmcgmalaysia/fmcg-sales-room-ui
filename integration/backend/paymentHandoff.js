@@ -15,7 +15,7 @@ export function paymentRequestQuote(row,creditNotes=[]){
  const invoices=docs.filter(doc=>doc.type==='INV'),bases=invoices.length?invoices:docs.filter(doc=>['PI','SO'].includes(doc.type));
  const valid=value=>Number.isSafeInteger(value)&&value>=0&&value<=999999999999;
  const amount=doc=>{const confirmed=(row.finance?.amounts||[]).filter(entry=>entry.fileId===doc.fileId&&entry.sha256===doc.sha256);return confirmed.length===1?confirmed[0].cents:doc.declaredCents;};
- if(!docs.some(doc=>doc.type==='PO')||!bases.length)throw Error('Payment request requires Our PO and supplier PI or Invoice.');
+ if((!row.documentWorkflowV2&&!docs.some(doc=>doc.type==='PO'))||!bases.length)throw Error('Payment request requires Our PO and supplier PI or Invoice.');
  if(new Set(docs.map(doc=>doc.fileId)).size!==docs.length||new Set(bases.filter(doc=>doc.sha256).map(doc=>doc.sha256)).size!==bases.filter(doc=>doc.sha256).length)throw Error('Payment request contains duplicate documents.');
  if(!invoices.length&&bases.length!==1)throw Error('Payment request requires one current PI or SO; supersede replaced versions first.');
  if(bases.some(doc=>!valid(amount(doc))||amount(doc)===0))throw Error('Payment request requires the recorded amount of every supporting document.');
@@ -61,7 +61,7 @@ export function transitionProcurementHandoff(row,details,input,identity,departme
   if(!['FULL','DEPOSIT','PART','BALANCE'].includes(input.purpose)||![0,7,14,30,45,60,90].includes(input.termDays))throw Error('Payment request purpose or terms are invalid.');
   const quote=paymentRequestQuote(row,input.creditNotes||[]);
   if(!quote.documents.some(doc=>doc.fileId===input.basisFileId)||!Number.isSafeInteger(input.requestedCents)||input.requestedCents<=0||input.requestedCents>quote.availableCents||['FULL','BALANCE'].includes(input.purpose)&&input.requestedCents!==quote.availableCents)throw Error('Payment request amount must match the available balance or a valid partial amount.');
-  const paymentRequest={...quote,requestedCents:input.requestedCents,purpose:input.purpose,basisFileId:input.basisFileId,termDays:input.termDays};
+  const paymentRequest={...quote,...(row.documentWorkflowV2?{documentWorkflowV2:true}:{}),requestedCents:input.requestedCents,purpose:input.purpose,basisFileId:input.basisFileId,termDays:input.termDays};
   next={schema:1,stage:'SUBMITTED',submission:{version:procurementSubmissionVersion(row),amountCents:Math.round(row.amount*100),paymentRequest,...identity},previousSubmission:current.submission||null};
  }else if(action==='SUBMIT_FINANCE'){
   if(!['LEGACY','WITHDRAWN','RETURNED'].includes(stage))throw Error('Procurement handoff is already submitted.');
@@ -82,7 +82,7 @@ export function transitionProcurementHandoff(row,details,input,identity,departme
   if(!['OWNED','RETURN_REQUESTED'].includes(stage)||input.bankClear!==true)throw Error('Procurement handoff requires Finance to confirm no unresolved bank operation before return.');
   next={...details.procurementHandoff,stage:'RETURNED',bankClear:{...identity,reason:input.reason}};
  }else if(action==='PAYMENT_PROCESSING'){
-  if(row.documentStates?.PO?.state==='PROBLEM')throw Error('Procurement handoff requires the current PO before payment processing.');
+  if(!current.submission?.paymentRequest?.documentWorkflowV2&&row.documentStates?.PO?.state==='PROBLEM')throw Error('Procurement handoff requires the current PO before payment processing.');
   if(stage!=='OWNED'||current.stale||input.bankClear!==true)throw Error('Procurement handoff requires a current Finance-owned instruction and no unresolved bank operation.');
   if(current.submission?.paymentRequest){const request=current.submission.paymentRequest,quote=paymentRequestQuote(row,request.creditNotes);if(quote.cnPending||quote.availableCents<Math.max(0,request.requestedCents-(quote.paidCents-request.paidCents)-(quote.creditAppliedCents-request.creditAppliedCents)))throw Error('Payment request CN or available balance requires Account reconciliation.');}
   const review=details.paymentHandoff?.review;

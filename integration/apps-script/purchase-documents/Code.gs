@@ -16,6 +16,7 @@ function doPost(e) {
     else if(input.action==='UPLOAD')result=uploadPurchasePdf_(input);
     else if(input.action==='DELIVER_CUSTOMER_DOCUMENT')result=deliverCustomerPdf_(input);
     else if(input.action==='TRASH')result=trashPurchasePdf_(input);
+    else if(input.action==='READ_PRIVATE_PO_PDF')result=readPrivatePoPdf_(input);
     else if(input.action==='PHOTO_UPLOAD')result=uploadWarehousePhoto_(input);
     else if(['CHAT_OPERATION','CHAT_SUMMARIES'].includes(input.action))result=taskChatService_(input);
     else throw Error('INVALID_ACTION');
@@ -29,7 +30,7 @@ function doPost(e) {
 function uploadPurchasePdf_(input) {
   const sales=SALES_TYPES.includes(input.type),support=SUPPORT_TYPES.includes(input.type);
   let folder=(sales&&input.department==='SALES'||support&&input.department==='SUPPORT')?SALES_ROOTS[input.company]:input.type==='PAYMENT'&&input.department==='ACCOUNT'?ACCOUNT_ROOTS[input.company]:PURCHASE_ROOTS[input.company];
-  if(!/^[A-Za-z0-9_-]{10,200}$/.test(input.fileId||'')||!/^\w{32}$/.test(input.poId||'')||!/^\w{64}$/.test(input.sha256||'')||(!['PO','INV','CN','SO','PI','DO','PAYMENT'].includes(input.type)&&!sales&&!support)||(sales&&input.department!=='SALES')||(support&&input.department!=='SUPPORT')||(input.type==='PAYMENT'&&input.department!=='ACCOUNT')||typeof input.name!=='string'||!input.name.endsWith('.pdf')||input.name.length>300||typeof input.base64!=='string'||input.base64.length>4200000)throw Error('INVALID_DOCUMENT');
+  if(!/^[A-Za-z0-9_-]{10,200}$/.test(input.fileId||'')||!/^\w{32}$/.test(input.poId||'')||!/^\w{64}$/.test(input.sha256||'')||(!['PO','INV','CN','SO','PI','DO','PAYMENT','GRN','REBATE'].includes(input.type)&&!sales&&!support)||(sales&&input.department!=='SALES')||(support&&input.department!=='SUPPORT')||(input.type==='PAYMENT'&&input.department!=='ACCOUNT')||typeof input.name!=='string'||!input.name.endsWith('.pdf')||input.name.length>300||typeof input.base64!=='string'||input.base64.length>4200000)throw Error('INVALID_DOCUMENT');
   const bytes=Utilities.base64Decode(input.base64);
   if(bytes.length<5||bytes.length>3*1024*1024||bytes.slice(0,5).map(n=>String.fromCharCode(n)).join('')!=='%PDF-')throw Error('INVALID_PDF');
   const hash=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes).map(n=>('0'+((n+256)%256).toString(16)).slice(-2)).join('');
@@ -52,7 +53,7 @@ function uploadPurchasePdf_(input) {
 
 function trashPurchasePdf_(input) {
   const payment=input.type==='PAYMENT'&&input.department==='ACCOUNT',folder=payment?ACCOUNT_ROOTS[input.company]:PURCHASE_ROOTS[input.company];
-  if(!/^[A-Za-z0-9_-]{10,200}$/.test(input.fileId||'')||!/^\w{32}$/.test(input.poId||'')||!/^\w{64}$/.test(input.sha256||'')||(!['PO','INV','CN','SO','PI','DO'].includes(input.type)&&!payment)||typeof input.name!=='string'||input.name.length>300)throw Error('INVALID_DOCUMENT');
+  if(!/^[A-Za-z0-9_-]{10,200}$/.test(input.fileId||'')||!/^\w{32}$/.test(input.poId||'')||!/^\w{64}$/.test(input.sha256||'')||(!['PO','INV','CN','SO','PI','DO','GRN','REBATE'].includes(input.type)&&!payment)||typeof input.name!=='string'||input.name.length>300)throw Error('INVALID_DOCUMENT');
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try {
     let file=Drive.Files.get(input.fileId,{fields:FILE_FIELDS});
@@ -112,4 +113,23 @@ function deliverCustomerPdf_(input){
     if(file.trashed||file.mimeType!=='application/pdf'||file.name!==input.name||!Number.isSafeInteger(Number(file.size))||Number(file.size)<5||Number(file.size)>3*1024*1024||Object.keys(props).some(k=>file.appProperties?.[k]!==props[k]))throw Error('FILE_IDENTITY_CONFLICT');
     file=finishCustomerFile_(file,input,customerDestination_(input));return {ok:true,fileId:file.id,name:file.name,size:Number(file.size),sha256:input.sha256,company:input.company,poId:input.poId,customerId:input.customerId,customerLinkReady:true,url:file.webViewLink||'https://drive.google.com/file/d/'+file.id+'/view'};
   }finally{lock.releaseLock();}
+}
+
+// Private PDFs are fetched by the authenticated MASTER backend; no Drive links or permissions are issued.
+function readPrivatePoPdf_(input) {
+  const {company,poId,fileId,sha256,name,type}=input;
+  if(!/^[A-Za-z0-9_-]{10,200}$/.test(fileId||'')||!/^[a-f0-9]{32}$/i.test(poId||'')||
+     !/^[a-f0-9]{64}$/.test(sha256||'')||typeof name!=='string'||!name.endsWith('.pdf')||
+     name.length>300||!['PO','PI','SO','INV','CN','DO','PAYMENT','GRN','REBATE'].includes(type))throw Error('INVALID_DOCUMENT');
+  const file=Drive.Files.get(fileId,{fields:FILE_FIELDS}),size=Number(file.size);
+  const roots=type==='PAYMENT'?[ACCOUNT_ROOTS[company]]:type==='DO'?[PURCHASE_ROOTS[company],ACCOUNT_ROOTS[company]]:[PURCHASE_ROOTS[company]];
+  const props={company,poId,sha256,type};
+  if(file.id!==fileId||file.trashed||file.mimeType!=='application/pdf'||file.name!==name||
+     !Number.isSafeInteger(size)||size<5||size>3*1024*1024||file.parents?.length!==1||!roots.includes(file.parents[0])||
+     Object.keys(props).some(key=>file.appProperties?.[key]!==props[key])||
+     customerPermissions_(fileId).some(permission=>permission.role!=='owner'))throw Error('FILE_IDENTITY_CONFLICT');
+  const bytes=DriveApp.getFileById(fileId).getBlob().getBytes();
+  const actual=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes).map(n=>('0'+((n+256)%256).toString(16)).slice(-2)).join('');
+  if(bytes.length!==size||actual!==sha256)throw Error('FILE_IDENTITY_CONFLICT');
+  return {ok:true,company,poId,fileId,sha256,name,type,base64:Utilities.base64Encode(bytes)};
 }

@@ -1,3 +1,4 @@
+import { getPrivatePurchasePdf } from 'backend/privatePurchasePdf.web';
 import { connectWorkroomAccount } from 'public/wix-workroom-account.js';
 import { getStockSaveStatus } from 'backend/stockExceptions.web';
 import { handleTaskChat } from 'public/taskChatBridge.js';
@@ -13,6 +14,17 @@ $w.onReady(() => {
   connectWorkroomAccount(room, 'purchase');
   room.onMessage(async event => {
     const message = event.data || {};
+    if(message.type==='PRIVATE_PURCHASE_PDF_REQUEST'){
+      if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||
+        !/^[a-f0-9]{32}$/i.test(message.poId||'')||!/^[A-Za-z0-9_-]{10,200}$/.test(message.fileId||'')||
+        message.paymentId!=null&&!/^[A-Za-z0-9_-]{1,160}$/.test(message.paymentId))return;
+      const reply={type:'PRIVATE_PURCHASE_PDF_RESULT',company:message.company,requestId:message.requestId};
+      try{
+        const result=await getPrivatePurchasePdf(message.company,'PURCHASE',{poId:message.poId,fileId:message.fileId,paymentId:message.paymentId});
+        room.postMessage({...reply,ok:true,result});
+      }catch(_){room.postMessage({...reply,ok:false});}
+      return;
+    }
     if(['TASK_CHAT_LIST_REQUEST','TASK_CHAT_PAGE_REQUEST','TASK_CHAT_SAVE_REQUEST'].includes(message.type)&&await handleTaskChat(message,'PURCHASE',result=>room.postMessage(result)))return;
     if(message.type==='PURCHASE_PAID_HISTORY_REQUEST'){
       if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||message.requestId.length>100||
@@ -107,5 +119,5 @@ $w.onReady(() => {
         ok: false, identity, error: error?.message || 'Purchase data could not be loaded.' });
     }
   });
-  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/index-20261124-split-surplus.html?v=20261211-purchase-use-stock-v2';
+  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/index-20261124-split-surplus.html?v=20261211-private-purchase-docs-v1';
 });

@@ -1,3 +1,4 @@
+import { receiptDocumentSnapshot, purchaseDocsStatus } from 'backend/purchaseDocsWorkflow.js';
 import { requireConfirmedProcurement } from 'backend/purchasePlan.js';
 import { canonical, operationId, createOperationJournal } from 'backend/purchaseOperationJournal.js';
 import { createHash } from 'crypto';
@@ -69,12 +70,13 @@ export function projectPurchaseOrders({company,workspace,records,now=new Date()}
       itemCount:new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,amount,salesInvoiceComplete:rows.every(row=>row.salesFulfilment?.sourceInvoicedQty>0?row.salesFulfilment.sourceInvoicedQty===(row.warehouse?.stock?.usableReceived??row.warehouse?.accepted):Boolean(text(row.salesInvoiceNumber))&&row.salesInvoiceLocked===true),
       receiptLines:rows.map(row=>({taskId:row.id,hasReceipt:Boolean(row.warehouse)&&row.warehouse.hasPhysicalReceipt!==false,planned:row.procurement?.totalCtn,accepted:row.warehouse?.accepted||0,issue:row.warehouse?.issue===true,decision:row.shortage||null})),
       warehouse:{connected:true,receivedCtn:rows.reduce((sum,row)=>sum+(row.warehouse?.accepted||0),0),complete:rows.every(row=>row.warehouse&&row.warehouse.accepted===row.procurement?.totalCtn&&!row.warehouse.issue),issues:rows.some(row=>row.warehouse?.issue===true)},
-      termDays,invoiceDate,dueDate:purchaseInvoiceDueDate(invoiceDate,termDays),
+      termDays,invoiceDate,dueDate:purchaseInvoiceDueDate(invoiceDate||(details.documentWorkflowV2?documents.find(doc=>doc.fileId===details.procurementHandoff?.submission?.paymentRequest?.basisFileId)?.date:null),termDays),
       chasePayment:details.chasePayment===true,state:'ACTIVE',documents,documentStatus:purchaseDocumentState(documents,details.finalInvoiceComplete===true),
       status:'Awaiting payment records',canArchive:false,archiveBlockers:['Warehouse receipt closure','Completed supplier payment','Final Account verification'],
       history:[...history,...(details.audit||[])].sort((a,b)=>String(a.time).localeCompare(String(b.time))),
       updatedAt:date(details.updatedAt),readAt:now.toISOString()};
-    const settlement={...projected,...projectInvoiceReview(projected,details)};
+    const order={...projected,documentWorkflowV2:details.documentWorkflowV2===true,docsWorkflow:purchaseDocsStatus(projected,details)};
+    const settlement={...order,...projectInvoiceReview(order,details)};
     const payment=projectPaymentHandoff(settlement,details,now),reviewed=payment.paymentHandoff.review?.confirmCurrentProcurement===true;
     const documentReviewRequired=reviewed?[]:purchaseDocumentReview(documents,procurementRevision,commercialEvents);
     const reviewedDocuments=documents.map(doc=>({...doc,requiresProcurementReview:documentReviewRequired.includes(doc.fileId)}));
@@ -187,7 +189,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
       const bytes=Buffer.from(input.base64,'base64');
       if(bytes.length<5||bytes.length>3*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-'||bytes.toString('base64')!==input.base64)throw Error('Select a valid PDF up to 3 MiB.');
       payload=input.base64;
-      journalInput={id:input.id,version:input.version,action:'DOCUMENT',type:input.type,date:input.date,number:text(input.number),reason:text(input.reason),declaredCents:input.declaredCents,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,...(input.type==='CN'?{cnReason:text(input.cnReason),receiptCaseId:text(input.receiptCaseId),receiptCaseSignature:text(input.receiptCaseSignature),receiptDecisionRevision:text(input.receiptDecisionRevision)}:{}),...(input.issueId?{issueId:input.issueId}:{})};
+      journalInput={id:input.id,version:input.version,action:'DOCUMENT',type:input.type,date:input.date,number:text(input.number),reason:text(input.reason),declaredCents:input.declaredCents,...(input.type==='GRN'?{receiptQuantity:input.receiptQuantity,receiptVersion:input.receiptVersion}:{}),sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,...(input.type==='CN'?{cnReason:text(input.cnReason),receiptCaseId:text(input.receiptCaseId),receiptCaseSignature:text(input.receiptCaseSignature),receiptDecisionRevision:text(input.receiptDecisionRevision)}:{}),...(input.issueId?{issueId:input.issueId}:{})};
     }
     return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,recoverCompleted:undefined,input:{purchaseOrder:journalInput},prepare:async()=>{
       const workspace=issuing?await readWorkspace(company,staff):null;
@@ -224,16 +226,20 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
       }else if(input.action==='REQUEST_PAYMENT'){
         const credits=row.documents.filter(doc=>doc.type==='CN'&&!doc.superseded);
         if(rows.some(other=>other.id!==row.id&&other.documents.some(doc=>doc.type==='CN'&&!doc.superseded&&credits.some(credit=>credit.fileId===doc.fileId||credit.sha256&&credit.sha256===doc.sha256))))throw Error('Payment request CN is also linked to another PO. Account must resolve its allocation.');
-        const requestedRow={...row,termDays:input.termDays,paymentRequestRevision:requestId};
-        patch={termDays:input.termDays,paymentRequestRevision:requestId,procurementHandoff:transitionProcurementHandoff(requestedRow,before,input,{at:now().toISOString(),by:staff.staffName,byStaffId:staff.staffId},'PURCHASE'),paymentHandoff:{...(before.paymentHandoff||{}),review:null}};
+        const requestedRow={...row,documentWorkflowV2:true,termDays:input.termDays,paymentRequestRevision:requestId};
+        patch={documentWorkflowV2:true,termDays:input.termDays,paymentRequestRevision:requestId,procurementHandoff:transitionProcurementHandoff(requestedRow,before,input,{at:now().toISOString(),by:staff.staffName,byStaffId:staff.staffId},'PURCHASE'),paymentHandoff:{...(before.paymentHandoff||{}),review:null}};
       }else if(['SUBMIT_FINANCE','WITHDRAW_FINANCE','REQUEST_RETURN'].includes(input.action)){
         patch={procurementHandoff:transitionProcurementHandoff(row,before,input,{at:now().toISOString(),by:staff.staffName,byStaffId:staff.staffId},'PURCHASE'),...(input.action==='SUBMIT_FINANCE'?{chasePayment:input.urgent===true}:{})};
       }else if(input.action==='DOCUMENT'||issuing){
         if(!row.supplierId)throw Error('Select a supplier before uploading documents.');
+        if(!issuing&&row.documentWorkflowV2&&['DO','CN'].includes(documentInput.type))throw Error('Select the current document workflow. Finance records the supplier Credit Note.');
+        const receipt=documentInput.type==='GRN'?receiptDocumentSnapshot(row):null;
+        if(documentInput.type==='GRN'&&(!receipt||documentInput.receiptVersion!==receipt.version||documentInput.receiptQuantity!==receipt.quantity))throw Error('Purchase order changed. Confirm the actual Warehouse receipt before uploading GRN.');
+        if(documentInput.type==='GRN'&&row.invoiceChecked)throw Error('Purchase order changed. Ask Finance to reopen the reconciliation before replacing GRN.');
         if(documentInput.type==='PO'&&procurementContentLock(before))throw Error(procurementContentLock(before));
         const issue=documentInput.issueId?(before.documentIssues||[]).find(item=>item.id===documentInput.issueId):null;
         if(documentInput.issueId&&(row.state==='HISTORY'||!issue||issue.status!=='OPEN'||issue.type!==documentInput.type||!row.documents.some(doc=>doc.fileId===issue.fileId&&doc.sha256===issue.sha256&&!doc.superseded)))throw Error('Purchase order changed. Select an open issue for this document type.');
-        if(['INV','CN'].includes(documentInput.type)&&(!Number.isSafeInteger(documentInput.declaredCents)||documentInput.declaredCents<=0||documentInput.declaredCents>999999999999))throw Error('Enter the supplier document amount in MYR.');
+        if(['INV','CN','GRN','REBATE'].includes(documentInput.type)&&(!Number.isSafeInteger(documentInput.declaredCents)||documentInput.declaredCents<=0||documentInput.declaredCents>999999999999))throw Error('Enter the supplier document amount in MYR.');
         let cnMetadata={};
         if(documentInput.type==='CN'){
           if(!['DISCOUNT_REBATE','SHORT_DELIVERY','GOODS_DAMAGED','GOODS_EXPIRED'].includes(documentInput.cnReason))throw Error('Purchase order changed. Select one CN reason.');
@@ -246,16 +252,16 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
         }
         const uploadDate=now().toISOString();
         const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(uploadDate));
-        const documentDate=['year','month','day'].map(type=>localDate.find(part=>part.type===type).value).join('-');
+        const documentDate=documentInput.date||['year','month','day'].map(type=>localDate.find(part=>part.type===type).value).join('-');
         const name=purchaseDocumentName({date:documentDate,supplierShortName:row.supplierShortName,type:documentInput.type,number:documentInput.number});
         if(row.documents.some(doc=>doc.linked&&!doc.superseded&&doc.sha256===documentDigest.sha256&&doc.type===documentInput.type&&doc.number===text(documentInput.number)))throw Error('This document is already linked to the purchase order.');
         const allocated=await documentService({action:'ALLOCATE',company});
         upload={action:'UPLOAD',company,poId:row.id,fileId:allocated.fileId,name,type:documentInput.type,sha256:documentDigest.sha256};
-        const document={fileId:allocated.fileId,name,type:documentInput.type,number:text(documentInput.number),date:documentDate,...cnMetadata,size:documentDigest.size,sha256:documentDigest.sha256,linked:true,...(Number.isSafeInteger(documentInput.declaredCents)?{declaredCents:documentInput.declaredCents}:{}),uploadedAt:uploadDate,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId,...(issuing?{systemIssued:true}:{}),
+        const document={fileId:allocated.fileId,name,type:documentInput.type,number:text(documentInput.number),date:documentDate,...cnMetadata,size:documentDigest.size,sha256:documentDigest.sha256,linked:true,...(receipt?{receiptQuantity:receipt.quantity,receiptVersion:receipt.version}:{}),...(Number.isSafeInteger(documentInput.declaredCents)?{declaredCents:documentInput.declaredCents}:{}),uploadedAt:uploadDate,uploadedBy:staff.staffName,uploadedByStaffId:staff.staffId,...(issuing?{systemIssued:true}:{}),
           ...(['PO','PI','SO','INV','CN'].includes(documentInput.type)?{procurementRevision:row.procurementRevision}:{}),
           ...(documentInput.type==='PO'?{contentVersion:row.contentVersion}:{}),
           ...(issue?{superseded:true,pendingIssueId:issue.id}:{})};
-        patch={documents:[...(before.documents||[]).map(doc=>documentInput.type==='PO'&&!issue&&doc.type==='PO'&&doc.linked?{...doc,superseded:true,supersededBy:document.fileId}:doc),document],...(documentInput.type==='INV'?{finalInvoiceComplete:true}:{}),...(issue?{documentIssues:before.documentIssues.map(item=>item.id===issue.id?{...item,status:'AWAITING_REVIEW',response:{reason,fileId:document.fileId,sha256:document.sha256,at:document.uploadedAt,by:staff.staffName,byStaffId:staff.staffId}}:item)}:{})};
+        patch={...(receipt?{documentWorkflowV2:true}:{}),documents:[...(before.documents||[]).map(doc=>['PO','GRN'].includes(documentInput.type)&&!issue&&doc.type===documentInput.type&&doc.linked?{...doc,superseded:true,supersededBy:document.fileId}:doc),document],...(documentInput.type==='INV'?{finalInvoiceComplete:true}:{}),...(issue?{documentIssues:before.documentIssues.map(item=>item.id===issue.id?{...item,status:'AWAITING_REVIEW',response:{reason,fileId:document.fileId,sha256:document.sha256,at:document.uploadedAt,by:staff.staffName,byStaffId:staff.staffId}}:item)}:{})};
       } else if(input.action==='ACK_PAYMENT'){
         const payment=row.finance.payments.find(payment=>payment.id===input.paymentId&&payment.confirmed&&payment.direction!=='REFUND'&&payment.proof?.linked);
         if(!payment)throw Error('Select an actual payment notification.');
