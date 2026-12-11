@@ -1,5 +1,5 @@
 {
-  "version": "20261211-support-desk-bulk-layout-v1",
+  "version": "20261211-purchase-quiet-split-save-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -164,8 +164,8 @@
     "support-room/packing-workbench.html": "ea35e59475415b560d9fdd1807e8ac83f041b5a2bd84957157268306ef54379d",
     "support-room/workroom-20261125-sourcing-handoff.js": "2d77d6ab2b081b3e8f2944461f5bee52330e5fd19d7f109fc48f8c2dae325e69",
     "support-room/workroom-model.js": "4ea636b94695e856bed385c4d1366fe4e218070bd12def612df3f8195f699ec6",
-    "support-room/workroom.css": "6d1a0aa98c2233acfcee8d913bb4ae7a1c8bdf9abef37a90a43263ea85273a0e",
-    "support-room/workroom.html": "175e1ec5f4a3e903ef00391f59fddb16a49fb788daf8285512a43b332a8a59b0",
+    "support-room/workroom.css": "75a444d6cb25990259fb88838b130cc23c898ca33e53dcf665c6df9268130b1a",
+    "support-room/workroom.html": "b479ab174159daecc2685d485548ccc149a9faa016a46183183c562ec6d8ebf1",
     "support-room/workroom.js": "2641e7d0dfc02d159e079a8d29e37e09d3de34d850c3d757ea13a23faa4111ae",
     "warehouse-desk-workflow-release.json": "0669981b074a1832d0624876b6b06544839366452e9a349155eb8740d6ca49a5",
     "warehouse-room/app.js": "09618bd61e8d85ab8736ac34dd4f7d913633810488c3364264da82f8a19c5403",
@@ -194,7 +194,7 @@
     "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a"
   },
   "overlay": {
-    "support-room/workroom.css": "75a444d6cb25990259fb88838b130cc23c898ca33e53dcf665c6df9268130b1a",
-    "support-room/workroom.html": "b479ab174159daecc2685d485548ccc149a9faa016a46183183c562ec6d8ebf1"
+    "purchase-live/app-20261125-dashboard-handle.js": "94df268cd75ddf2e4d85d76795a553e9b0baf95d7d37a6a99e97c092357b9183",
+    "purchase-live/index-20261124-split-surplus.html": "22c591b4e9eb4bbc201193e0724fef843c444c64cf13934449adfaf9743acd9e"
   }
 }
