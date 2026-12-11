@@ -207,6 +207,19 @@ test('NCT and GHR purchase and finance writers process a prepayment, GRN, invoic
     const invoice=row.documents.find(d=>d.type==='INV'),cn=row.documents.find(d=>d.type==='CN');
     const amounts=[{fileId:invoice.fileId,cents:900000,quantity:90},{fileId:cn.fileId,cents:100000,treatment:'ALREADY_INCLUDED'}];
     await submit(finance,accountant,'AMOUNTS',{amounts});
+    row=await read();
+    const beforeUnchanged=[...records.entries()];
+    const unchanged=await finance.save({company,staff:accountant,requestId:randomUUID(),input:{
+      id:row.id,version:row.version,action:'AMOUNTS',reason:'QA recheck',amounts
+    }});
+    assert.equal(unchanged.noChange,true);
+    assert.deepEqual([...records.entries()],beforeUnchanged);
+    const revised=[{...amounts[0],quantity:89},amounts[1]];
+    await submit(finance,accountant,'AMOUNTS',{amounts:revised});
+    row=await read();
+    assert.equal(row.docsWorkflow.pi.quantity,89);
+    assert.equal(row.docsWorkflow.discrepancy,true);
+    await submit(finance,accountant,'AMOUNTS',{amounts});
     await submit(finance,accountant,'SHORTAGE_CLAIM',{caseId:'shortage',signature:'current',quantity:10,outcome:'CREDIT',cents:100000,cnAllocations:[{fileId:cn.fileId,cents:100000}]});
     await submit(finance,accountant,'RECOGNIZE_CREDIT',{cents:100000});
     await submit(finance,accountant,'CHECK',{enabled:true});
@@ -218,4 +231,23 @@ test('NCT and GHR purchase and finance writers process a prepayment, GRN, invoic
     assert.equal(uploads.size,5);
     assert.equal([...records.values()].some(record=>JSON.stringify(record).includes(base64)),false);
   }
+});
+
+test('the Finance page keeps the original stock adjustment preview switch',async()=>{
+  const page=fs.readFileSync(path.resolve(__dirname,'../wix/account-department-page.js'),'utf8');
+  const start=page.indexOf('const openingKind = ');
+  const end=page.indexOf("if(message.type==='FINANCE_INVENTORY_OUTLOOK_REQUEST')",start);
+  assert(start>=0&&end>start);
+  const previews=[],responses=[];
+  const handle=vm.runInNewContext('(async message=>{'+page.slice(start,end)+'})',{
+    previewOpeningStock:async(...args)=>{previews.push(args);return {ok:true};},
+    room:{postMessage:message=>responses.push(message)}
+  });
+  for(const [company,stockAdjustment] of [['NCT',true],['GHR',undefined]]){
+    await handle({type:'FINANCE_OPENING_STOCK_PREVIEW_REQUEST',company,requestId:randomUUID(),input:{barcode:'QA SKU',stockAdjustment}});
+  }
+  assert.deepEqual(previews,[['NCT','QA SKU',true],['GHR','QA SKU',false]]);
+  assert.deepEqual(responses.map(reply=>reply.type),[
+    'FINANCE_OPENING_STOCK_PREVIEW_RESULT','FINANCE_OPENING_STOCK_PREVIEW_RESULT'
+  ]);
 });

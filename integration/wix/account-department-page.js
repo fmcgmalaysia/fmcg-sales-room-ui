@@ -52,7 +52,7 @@ $w.onReady(() => {
       const type = 'FINANCE_OPENING_STOCK_' + openingKind + '_RESULT';
       try {
         const result = openingKind === 'ACCESS' ? await getOpeningStockAccess(company) : openingKind === 'PREVIEW'
-          ? await previewOpeningStock(company, input?.barcode) : await postOpeningStock(company, requestId, input);
+          ? await previewOpeningStock(company, input?.barcode, input?.stockAdjustment === true) : await postOpeningStock(company, requestId, input);
         room.postMessage({ type, company, requestId, ok:result.ok !== false, result, error:result.error });
       } catch (_) {
         const error = openingKind === 'SAVE' ? 'Receipt unconfirmed. Retry the same save.' : 'Opening Stock is unavailable. Check Finance access or try again.';
