@@ -69,7 +69,7 @@ export function createSettledPurchaseReferenceReader({ readRecentRecords, readWo
 // Receives the existing server-side Purchase and Finance projections after staff access checks.
 // Products are exact identities from selected quote or purchase lines, never display names.
 export function projectSettledPurchaseReferences({ company, purchases, lines, products, asOf, verifiedCosting,
-  includePurchaseDetails = false }) {
+  includePurchaseDetails = false, includeSplitInputs = false }) {
   if (!companyIds.has(company)) throw Error('Invalid company.');
   const timestamp = new Date(asOf).getTime();
   const cutoff = malaysiaCutoff(asOf);
@@ -84,6 +84,7 @@ export function projectSettledPurchaseReferences({ company, purchases, lines, pr
     if (purchase.company !== company || purchase.currency !== 'MYR' || !purchase.number || !purchase.supplierId ||
         !purchase.id || purchase.procurementSavePending === true) continue;
     if (purchase.procurementContentLocked !== true || !(purchase.finance?.cashPaidCents > 0)) continue;
+    if (includeSplitInputs && Number.isFinite(purchase.finance.paidCents) && purchase.finance.paidCents <= 0) continue;
     const payment = confirmedSupplierPayment(purchase.finance);
     if (!payment) continue;
     const at = paymentTime(payment);
@@ -102,6 +103,12 @@ export function projectSettledPurchaseReferences({ company, purchases, lines, pr
         supplierName: purchase.supplierName, purchaseOrderNo: purchase.number, currency: purchase.currency,
         netCostCtn: cost.averageCostCtn, boughtCtn: cost.totalCtn, paidCtn: cost.paidCtn, freeCtn: cost.freeCtn,
         lockedAt: new Date(at).toISOString(),
+        ...(includeSplitInputs ? {
+          purchaseDate: purchase.createdAt || null,
+          prices: cost.moneySource === 'PRICES' ? splitPrices(cost.prices) : null,
+          transportMode: ['SELF_COLLECT', 'SUPPLIER_DELIVER'].includes(line.procurement.transportMode)
+            ? line.procurement.transportMode : ''
+        } : {}),
         ...(includePurchaseDetails ? {
           sourceTaskId: id,
           purchaseDate: purchase.createdAt || null,
@@ -115,6 +122,55 @@ export function projectSettledPurchaseReferences({ company, purchases, lines, pr
   }
   return [...results.values()].sort((a, b) => b.lockedAt.localeCompare(a.lockedAt) ||
     a.purchaseOrderNo.localeCompare(b.purchaseOrderNo));
+}
+
+const splitPriceFields = ['lpPc', 'lpCtn', 'disc1', 'disc2', 'disc3'];
+function splitPrices(record) {
+  if (!record || splitPriceFields.some(key => !Number.isFinite(record[key]) || record[key] < 0) ||
+      record.disc1 > 1 || record.disc2 > 1 || record.lpCtn * (1 - record.disc1) * (1 - record.disc2) - record.disc3 <= 0) return null;
+  return Object.fromEntries(splitPriceFields.map(key => [key, record[key]]));
+}
+
+export function projectSupplierSplitDefaults({ company, workspace, purchases, storedTasks, asOf, verifiedCosting }) {
+  const targets = workspace.tasks.filter(row => !row.archived && !row.procurementSource && !row.specialPurchase &&
+    !row.openingStock && !row.procurementSavePending && !row.po && !row.supplierId && !row.salesInvoiceLocked &&
+    !row.salesInvoiceNumber && !row.procurement?.revision && !row.procurement?.totalCtn && !row.manualCostField?.length &&
+    typeof row.barcode === 'string' && /^[0-9]{6,22}$/.test(row.barcode) && row.packing && Number.isSafeInteger(row.ea) && row.ea > 0);
+  if (!targets.length) return new Map();
+  const keyFor = row => productKey(row.barcode, row.ea, row.packing);
+  const products = new Map(targets.map(row => [keyFor(row), row]));
+  const suppliers = new Set(workspace.suppliers.map(row => row.id));
+  const history = projectSettledPurchaseReferences({ company, purchases,
+    lines: workspace.tasks.filter(row => row.po && products.has(keyFor(row))).map(row => ({ ...row, company })),
+    products: [...products.values()], asOf, verifiedCosting, includeSplitInputs: true });
+  const latest = new Map();
+  for (const entry of history) {
+    const key = keyFor(entry), current = latest.get(key);
+    const at = Date.parse(entry.purchaseDate) || Date.parse(entry.lockedAt);
+    const terms = JSON.stringify([entry.supplierId, entry.prices, entry.transportMode]);
+    if (!current || at > current.at) latest.set(key, { entry, at, terms, conflicting: false });
+    else if (at === current.at && terms !== current.terms) current.conflicting = true;
+  }
+  const storedById = new Map(storedTasks.map(row => [row.title, row]));
+  const defaults = new Map();
+  for (const row of targets) {
+    const best = latest.get(keyFor(row));
+    if (best && !best.conflicting && best.entry.prices && suppliers.has(best.entry.supplierId)) {
+      const { supplierId, supplierName, prices, transportMode, purchaseDate, lockedAt } = best.entry;
+      defaults.set(row.id, { source: 'PAID_PURCHASE', supplierId, supplierName, prices, transportMode, at: purchaseDate || lockedAt });
+      continue;
+    }
+    const stored = storedById.get(row.id);
+    const snapshot = stored?.latestCostReference || stored?.originalCostSnapshot;
+    const prices = splitPrices(snapshot);
+    if (prices && snapshot.unitBarcode === row.barcode && snapshot.costCurrency === 'MYR' &&
+        Number.isFinite(Date.parse(snapshot.capturedAt)) && (snapshot.costStatus === 'CAPTURED' ||
+        (snapshot.costStatus === 'ERROR' && snapshot.productStatus === 'ACTIVE' && Array.isArray(snapshot.costIssues) && snapshot.costIssues.length &&
+          snapshot.costIssues.every(issue => issue === 'UNAVAILABLE_CBMPERCTN')))) {
+      defaults.set(row.id, { source: 'POINTBASE', prices, at: snapshot.capturedAt });
+    } else defaults.set(row.id, null);
+  }
+  return defaults;
 }
 
 export function projectPurchaseReferenceCustomers(workspace, shipments, sourceIds) {

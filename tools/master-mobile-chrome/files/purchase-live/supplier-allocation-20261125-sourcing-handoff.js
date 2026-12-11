@@ -101,6 +101,27 @@
       if(left>0&&!empty){empty={...rowDraft(null,'draft-'+(++state.counter)),qty:String(left),auto:true};state.rows.push(empty);}
       if(empty){empty.qty=String(left);empty.hidden=left===0;}
     }
+    function prefill(root) {
+      if (!Object.hasOwn(root, 'splitPriceDefault') || state.rows.filter(row => row.taskId).length !== 1) return;
+      const row = state.rows[0];
+      if (rowLocked(row) || Number(row.qty) <= 0) return;
+      const suggested = root.splitPriceDefault;
+      const usable = suggested && (suggested.source !== 'PAID_PURCHASE' ||
+        workspace().suppliers.some(supplier => supplier.id === suggested.supplierId));
+      row.priceOrigin = usable ? suggested.source : 'WAITING';
+      for (const key of priceKeys) {
+        const price = usable ? suggested.prices[key] : null;
+        row.raw[key] = row.originalRaw[key] = displayPrice(price, key);
+        row.originalPrices[key] = price;
+      }
+      if (!usable) return;
+      row.reference = { source: suggested.source, at: suggested.at };
+      if (suggested.source === 'PAID_PURCHASE') {
+        row.supplierId = suggested.supplierId;
+        row.transportMode = suggested.transportMode;
+        row.priceOriginDetail = [suggested.supplierName || suggested.supplierId, dateOrDash(suggested.at)].join(' · ');
+      }
+    }
     function open(id,batchId=''){
       const data=workspace(),source=data.tasks.find(row=>row.id===id),root=source?.procurementSource?data.tasks.find(row=>row.id===source.customerDemandTaskId):source;
       if(!root)return;
@@ -115,9 +136,10 @@
         state=parkedDrafts.get(key)||null;parkedDrafts.delete(key);
       }
       if(!state&&parkedDrafts.has(key)){state=parkedDrafts.get(key);parkedDrafts.delete(key);}
-      if(!state||draftKey(state)!==key||!state.dirty&&!state.running){const sources=[root,...data.tasks.filter(row=>row.customerDemandTaskId===root.id)];state={company:data.company,rootId:root.id,batchId,batchVersion:root.batchAllocationVersion,counter:0,reason:'',rows:sources.map(row=>rowDraft(row,row.id)),dirty:false,running:false,current:null,issue:'',reopen:true};if(batchId){for(const row of state.rows){const saved=data.tasks.find(task=>task.id===row.taskId);if(saved?.procurement?.totalCtn>0)row.status='saved';else {row.qty=String(pendingBatch());row.paid=row.qty;}}}}
+      const fresh = !state || draftKey(state) !== key || !state.dirty && !state.running;
+      if(fresh){const sources=[root,...data.tasks.filter(row=>row.customerDemandTaskId===root.id)];state={company:data.company,rootId:root.id,batchId,batchVersion:root.batchAllocationVersion,counter:0,reason:'',rows:sources.map(row=>rowDraft(row,row.id)),dirty:false,running:false,current:null,issue:'',reopen:true};if(batchId){for(const row of state.rows){const saved=data.tasks.find(task=>task.id===row.taskId);if(saved?.procurement?.totalCtn>0)row.status='saved';else {row.qty=String(pendingBatch());row.paid=row.qty;}}}}
       referenceSession={};caughtRows.clear();if(state.issue==='Refreshing cost. Please wait.…'){state.issue='';state.issueTone='';}
-      state.rowLabel=api.rowLabel?.(root.id)||state.rowLabel||'';state.reopen=true;remainingRow();render(true);api.cache();
+      state.rowLabel=api.rowLabel?.(root.id)||state.rowLabel||'';state.reopen=true;remainingRow();if(fresh)prefill(root);render(true);api.cache();
     }
     function render(explicitOpen=false){
       if(!explicitOpen&&(!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog')))return;
@@ -195,11 +217,27 @@
       const quantity='<div class="allocation-number"><input type="text" inputmode="numeric" data-allocation-field="qty" value="'+esc(row.qty)+'" '+(locked?'disabled':'')+' '+(!row.supplierId||row.mode==='FOC'||receiptQuantityLocked(saved)?'readonly':'')+' aria-label="Supplier '+(index+1)+' quantity"></div>';
       const revisionCount=saved?.procurement?.amendmentCount;
       const referenceAction=saved?.po?'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()||sourceLocked(row)||row.amending?'disabled':'')+' aria-label="Amend P.O."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(Number.isSafeInteger(revisionCount)&&revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>':'<button type="button" class="allocation-hand" data-allocation-catch="'+esc(row.key)+'" '+(locked?'disabled':'')+' aria-label="Catch Cost reference '+(index+1)+'" aria-description="Refresh reference cost">'+api.handIcon()+'</button>';
-      const prices=row.supplierId||row.taskId===state.rootId?priceKeys.map(key=>'<td><div class="allocation-number"><input type="text" inputmode="decimal" placeholder="—" data-allocation-field="'+key+'" value="'+esc(row.raw[key])+'" '+(locked||!row.supplierId?'disabled':'')+' aria-label="Supplier '+(index+1)+' '+key+'">'+(['disc1','disc2'].includes(key)?'<span>%</span>':'')+'</div></td>').join('')+'<td class="amount"><b data-allocation-net>—</b></td><td class="allocation-catch">'+referenceAction+'</td><td class="amount"><b data-allocation-amount>—</b></td>':'<td colspan="8" class="allocation-waiting-space"></td>';
+      const prices=row.supplierId||row.taskId===state.rootId?priceKeys.map(key=>'<td><div class="allocation-number"><input type="text" inputmode="decimal" placeholder="—" data-allocation-field="'+key+'" value="'+esc(row.raw[key])+'" '+(locked||!row.supplierId?'disabled':'')+' aria-label="Supplier '+(index+1)+' '+key+'">'+(['disc1','disc2'].includes(key)?'<span>%</span>':'')+'</div>'+(key==='lpCtn'?'<small data-allocation-price-origin hidden></small>':'')+'</td>').join('')+'<td class="amount"><b data-allocation-net>—</b></td><td class="allocation-catch">'+referenceAction+'</td><td class="amount"><b data-allocation-amount>—</b></td>':'<td colspan="8" class="allocation-waiting-space"></td>';
       const input=(field,value,label)=>'<label>'+label+'<input type="text" inputmode="'+(field==='amount'?'decimal':'numeric')+'" data-allocation-field="'+field+'" value="'+esc(field==='amount'?(value||'0.00'):value)+'" '+(locked||quantityLocked&&['paid','free'].includes(field)?'disabled':'')+'></label>';
       const detail=row.supplierId&&(row.mode==='FOC'||row.moneySource==='TOTAL')?'<tr data-allocation-row="'+esc(row.key)+'" class="allocation-detail"><td></td><td colspan="13"><div class="allocation-detail-fields">'+(row.mode==='FOC'?input('paid',row.paid,'Paid CTN')+'<span>＋</span>'+input('free',row.free,'FOC CTN')+'<span data-allocation-total>= '+esc(row.qty)+' CTN</span>':'')+(row.moneySource==='TOTAL'?input('amount',row.amount,'Actual total MYR'):'')+'</div></td></tr>':'';
       const remove=removableDraft(row,saved)?'<button type="button" class="allocation-hand" data-allocation-remove-draft="'+esc(row.key)+'" '+(locked||state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Remove unsaved supplier '+(index+1)+'" title="Remove unsaved supplier">×</button>':'';
       return '<tr data-allocation-row="'+esc(row.key)+'" class="'+(!row.supplierId?'allocation-waiting':'')+'" '+(row.hidden?'hidden':'')+'><td>'+person+'</td><td>'+supplier+'</td><td>'+method+'</td><td>'+quantity+'</td>'+prices+'<td class="allocation-transport">'+transport+purpose+'</td><td class="allocation-po-cell">'+savedPoLabel(saved)+savedStatus+failure+remove+'</td></tr>'+detail;
+    }
+    function paintPriceOrigin(row, element) {
+      const label = element.querySelector('[data-allocation-price-origin]');
+      if (!label) return;
+      const captions = {
+        PAID_PURCHASE: 'Last paid purchase 已付款采购',
+        POINTBASE: 'Pointbase reference 参考成本',
+        MANUAL: 'Manually edited 手动修改',
+        WAITING: 'Price needed 待取价'
+      };
+      label.hidden = !captions[row.priceOrigin];
+      if (label.hidden) return;
+      label.dataset.origin = row.priceOrigin;
+      label.textContent = captions[row.priceOrigin];
+      if (row.priceOrigin === 'PAID_PURCHASE' && row.priceOriginDetail) label.title = row.priceOriginDetail;
+      else label.removeAttribute('title');
     }
     function renderRows(){
       document.querySelector('#allocationRows').innerHTML=state.rows.map(rowMarkup).join('');
@@ -242,6 +280,7 @@
         const amountLabel=element.querySelector('[data-allocation-amount]');if(amountLabel)amountLabel.textContent=money(Number.isFinite(cost)?calc.amountCents/100:null);
         if(row.supplierId){assigned+=Number.isSafeInteger(quantity)?quantity:0;if(Number.isFinite(cost))amount+=calc.amountCents/100;else known=false;}
         const qtyField=element.querySelector('[data-allocation-field="qty"]');if(row.auto&&qtyField&&document.activeElement!==qtyField)qtyField.value=row.qty;
+        paintPriceOrigin(row, element);
         element.hidden=Boolean(row.hidden);
       }
       paintReferences();
@@ -267,7 +306,7 @@
       const row=state.rows.find(item=>item.key===key);if(!row)return false;
       if(rowLocked(row))return true;
       const name=field.dataset.allocationField;if(['qty','paid','free','mode'].includes(name)&&receiptQuantityLocked(workspace().tasks.find(item=>item.id===row.taskId)))return true;if(name)row.pendingReference=null;
-      if(name==='supplierId'){const retainInitial=row.taskId===state.rootId&&!row.supplierId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.revision;row.supplierId=field.value;if(!retainInitial){row.reference=null;row.manual=[];row.edited=[];for(const price of priceKeys){row.raw[price]='';row.originalRaw[price]='';row.originalPrices[price]=null;}}row.mode='NORMAL';row.moneySource='PRICES';row.free='0';row.amount='';}
+      if(name==='supplierId'){const retainInitial=row.taskId===state.rootId&&!row.supplierId&&!workspace().tasks.find(task=>task.id===row.taskId)?.procurement?.revision;row.supplierId=field.value;if(!retainInitial){if(row.priceOrigin==='PAID_PURCHASE')row.transportMode='';row.priceOrigin=row.priceOrigin?'WAITING':undefined;row.reference=null;row.manual=[];row.edited=[];for(const price of priceKeys){row.raw[price]='';row.originalRaw[price]='';row.originalPrices[price]=null;}}row.mode='NORMAL';row.moneySource='PRICES';row.free='0';row.amount='';}
       else if(name==='supplyPurpose')row.supplyPurpose=field.value;
       else if(name==='transportMode')row.transportMode=field.value;
       else if(name==='qty'){row.qty=field.value;row.auto=false;}
@@ -277,6 +316,9 @@
       else if(name==='amount')row.amount=field.value;
       else if(priceKeys.includes(name)){row.raw[name]=field.value;row.edited=row.edited||[];if(!row.manual.includes(name))row.manual.push(name);if(!row.edited.includes(name))row.edited.push(name);if(['lpPc','lpCtn'].includes(name)){const ea=rootTask().ea,paired=name==='lpPc'?'lpCtn':'lpPc';if(ea>0){const precise=name==='lpPc'?Number(field.value)*ea:Number(field.value)/ea;row.raw[paired]=displayPrice(precise,paired);row.originalRaw[paired]=row.raw[paired];row.originalPrices[paired]=precise;row.manual.push(paired);row.edited.push(paired);const pairedField=document.querySelector('[data-allocation-row="'+row.key+'"] [data-allocation-field="'+paired+'"]');if(pairedField)pairedField.value=Number(row.raw[paired]).toFixed(2);}}}
       else if(field.dataset.allocationExtraKind)row.extraKind=field.value;
+      if (priceKeys.includes(name) || name === 'amount' || name === 'moneySource' && row.moneySource === 'TOTAL') {
+        row.priceOrigin = 'MANUAL';
+      }
       row.status='draft';state.dirty=true;const count=state.rows.length;remainingRow();if(['supplierId','mode','moneySource','transportMode','supplyPurpose'].includes(name)){renderRows();api.cache();return true;}if(state.rows.length!==count){document.querySelector('#allocationRows').insertAdjacentHTML('beforeend',rowMarkup(state.rows.at(-1),state.rows.length-1));}const totalField=document.querySelector('[data-allocation-row="'+row.key+'"] [data-allocation-field="qty"]');if(row.mode==='FOC'&&totalField)totalField.value=row.qty;update();api.cache();return true;
     }
     function format(event){
@@ -465,16 +507,19 @@
       }
       if(state&&current?.allocationRootId===state.rootId){state.running=false;state.issueTone=definite?'problem':'pending';const line=state.rows.findIndex(row=>row.key===current.allocationRowKey)+1;state.issue=(line>0?'Supplier line '+line+' · ':'')+message;state.reopen=true;if(definite)state.current=null;api.cache();if(definite&&api.modal().classList.contains('supplier-allocation-dialog'))render();}}
     const referenceContext=row=>JSON.stringify([row.supplierId,row.raw,row.version,row.mode,row.moneySource,row.qty,row.paid,row.free,row.amount]);
+    function canCatchCost(row) {
+      return row.supplierId || (row.taskId === state.rootId && row.priceOrigin === 'WAITING');
+    }
     function paintReferences(){
       if(!state||!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog'))return;
       for(const row of state.rows){if(workspace().tasks.find(item=>item.id===row.taskId)?.po)continue;const button=document.querySelector('[data-allocation-catch="'+row.key+'"]');if(!button)continue;const done=caughtRows.has(row.key),loading=referenceRequest?.session===referenceSession&&referenceRequest.key===row.key;
-        button.disabled=state.running||Boolean(state.current)||api.savePending()||rowLocked(row)||!row.supplierId||Boolean(referenceRequest)||done;
+        button.disabled=state.running||Boolean(state.current)||api.savePending()||rowLocked(row)||!canCatchCost(row)||Boolean(referenceRequest)||done;
         button.className='allocation-hand'+(loading?' loading':done?' complete':'');button.ariaDescription=loading?'Refreshing cost…':done?'Cost updated in the calculator':'Catch Cost';button.setAttribute?.('aria-busy',loading?'true':'false');
         button.innerHTML=loading?'<span class="allocation-cost-spinner" aria-hidden="true"></span>':done?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H3V10zM7 10l5-7c1-1 3 0 3 2l-1 5h5a2 2 0 0 1 2 2l-2 7a3 3 0 0 1-3 2H7"/></svg>':api.handIcon();
       }
     }
     function reference(key){
-      const row=state?.rows.find(item=>item.key===key);if(!row||state.running||state.current||api.savePending()||referenceRequest||caughtRows.has(key)||rowLocked(row)||workspace().tasks.find(item=>item.id===row.taskId)?.po||!row.supplierId||!api.modal().open)return;
+      const row=state?.rows.find(item=>item.key===key);if(!row||state.running||state.current||api.savePending()||referenceRequest||caughtRows.has(key)||rowLocked(row)||workspace().tasks.find(item=>item.id===row.taskId)?.po||!canCatchCost(row)||!api.modal().open)return;
       const context=state,session=referenceSession,manual=referenceContext(row),before=calculation(row).averageCostCtn,request={key,session};referenceRequest=request;state.issueTone='pending';state.issue='Refreshing cost. Please wait.…';
       const showIssue=()=>{const node=document.querySelector('#allocationIssue');if(node){node.className='allocation-issue '+state.issueTone;node.textContent=state.issue;}api.status(state.issue,state.issueTone==='problem');};
       showIssue();paintReferences();
@@ -656,7 +701,7 @@
       show();
     }
 
-    function applyReference(row){const ref=row.pendingReference;if(!ref||ref.context!==referenceContext(row)||rowLocked(row))return;for(const name of priceKeys){row.raw[name]=displayPrice(ref.prices[name],name);row.originalRaw[name]=row.raw[name];row.originalPrices[name]=ref.prices[name];}row.moneySource='PRICES';row.reference={at:ref.at,source:ref.source};row.pendingReference=null;row.manual=[];row.edited=[];row.status='draft';state.dirty=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))renderRows();}
+    function applyReference(row){const ref=row.pendingReference;if(!ref||ref.context!==referenceContext(row)||rowLocked(row))return;for(const name of priceKeys){row.raw[name]=displayPrice(ref.prices[name],name);row.originalRaw[name]=row.raw[name];row.originalPrices[name]=ref.prices[name];}row.moneySource='PRICES';row.reference={at:ref.at,source:ref.source};row.priceOrigin=ref.source;row.pendingReference=null;row.manual=[];row.edited=[];row.status='draft';state.dirty=true;api.cache();if(api.modal().classList.contains('supplier-allocation-dialog'))renderRows();}
     function click(control){
       if(control.dataset.allocationRemoveDraft){
         if(!state||state.running||state.current||api.savePending())return true;

@@ -12,6 +12,8 @@ import { operationId } from 'backend/purchaseOperationJournal.js';
 import { indexWarehouseCbm, warehouseCbm } from 'backend/warehouseCbm.js';
 import { projectPurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
 import { purchaseDeskDates } from 'backend/purchaseDeskDates.js';
+import { calculatePlanCosting } from 'backend/purchasePlan.js';
+import { projectSupplierSplitDefaults } from 'backend/settledPurchaseReference.js';
 const options = { suppressAuth: true, consistentRead: true };
 async function all(query) {
   let page = await query.limit(1000).find(options), rows = [...page.items];
@@ -125,5 +127,10 @@ export const getPurchaseWorkspace = webMethod(Permissions.SiteMember, async comp
   let dates;
   try { dates = purchaseDeskDates(display, activity); }
   catch (error) { console.warn('Purchase Desk dates unavailable',error.message); }
-  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: sortPurchaseCustomerTasks(display.tasks, tasks).map(row => ({ ...row, purchaseDeskDates: dates ? (dates.has(row.id) ? dates.get(row.id) : []) : null, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null })) };
+  let splitDefaults = new Map();
+  try {
+    splitDefaults = projectSupplierSplitDefaults({ company, workspace: display, purchases: purchaseOrders,
+      storedTasks: tasks, asOf: new Date(), verifiedCosting: calculatePlanCosting });
+  } catch (error) { console.warn('Supplier split recommendation unavailable', error.message); }
+  return { ...display, customerNamesError, purchaseOrders:purchaseOrdersResult, tasks: sortPurchaseCustomerTasks(display.tasks, tasks).map(row => ({ ...row, purchaseDeskDates: dates ? (dates.has(row.id) ? dates.get(row.id) : []) : null, ...(!row.archived&&!row.procurementSource&&!row.specialPurchase&&cbmEvidence.has(row.id)?{cbmPerCtn:warehouseCbm(company,row,cbmEvidence)}:{}), receiptHistory: receiptInfo.get(row.id) || [], gp: margins.get(row.id) ?? null, sourceGp: margins.get('SOURCE:'+row.id) ?? null, ...(splitDefaults.has(row.id) ? { splitPriceDefault: splitDefaults.get(row.id) } : {}) })) };
 });
