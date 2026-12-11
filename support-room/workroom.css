@@ -167,7 +167,10 @@ body.support-workroom .desk-task-table.has-bulk-desk .order-tasks{min-width:922p
 .desk-all-check{gap:2px;font-size:10px;line-height:12px}
 .desk-grid input[type=checkbox]{width:16px;height:16px;margin:0;padding:0;accent-color:#2563eb}
 .desk-assignee{display:block;margin-top:3px;color:#4f6780;font:500 10px/13px var(--master-font);white-space:normal;overflow-wrap:anywhere}
-.desk-bulk-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
+.shipment-task-count:has(>.desk-bulk-toolbar>button:not([hidden])){justify-content:flex-start}
+.desk-bulk-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.desk-bulk-toolbar:not(:has(>button:not([hidden]))){display:none}
+#desk-bulk-assign{order:-1}
 .desk-bulk-toolbar button{min-height:32px;padding:4px 8px;white-space:nowrap}
 .desk-bulk-toolbar [hidden]{display:none}
 @media(max-width:600px){.shipment-task-count:has(.desk-bulk-toolbar){flex-wrap:wrap;gap:6px}}
@@ -175,6 +178,12 @@ body.support-workroom .desk-task-table.has-bulk-desk .order-tasks{min-width:922p
 .desk-bulk-form select{min-height:38px;padding:4px 8px;width:100%}
 .desk-bulk-footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .desk-bulk-footer button{min-height:36px}
+#information:has(> #information-body > #desk-bulk-form){box-sizing:border-box;width:min(235px,calc(100% - 24px));min-width:0}
+#information:has(> #information-body > #desk-bulk-form)>footer{display:none}
+#information-body #desk-bulk-status:empty{display:none}
+.desk-bulk-form select{box-sizing:border-box}
+.desk-bulk-footer{margin-top:8px}
+.desk-bulk-footer button[type=submit]{min-width:0;max-width:100%;white-space:normal}
 .desk-cell :is(select,button).unassigned{background:#f58a00;color:#fff;border-color:#f58a00}.desk-cell :is(select,button).unassigned:disabled{background:#fff0d6;color:#825300;border-color:#f7dfb9}
 .has-bulk-desk .desk-cell select.unassigned:not(:disabled){appearance:none;padding-inline-end:17px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 5px center}
 #invoice-review{width:520px;max-width:calc(100vw - 28px)}#invoice-review #invoice-fields{margin:0 0 12px}#invoice-number{width:100%}
