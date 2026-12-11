@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261031-stock-list-purchase-v1"><title>Stock List · Finance</title><meta name="stock-adjustment-build" content="20261211-finance-stock-adjustment-v1"><link rel="stylesheet" href="../warehouse-room/stock-control.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../warehouse-room/stock-control-embedded.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/stock-list.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="opening-stock-build" content="20261206-finance-opening-stock-clarity-v1"><link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261031-stock-list-purchase-v1"><title>Stock List · Finance</title><meta name="stock-adjustment-build" content="20261211-finance-stock-adjustment-v1"><link rel="stylesheet" href="../warehouse-room/stock-control.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../warehouse-room/stock-control-embedded.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/stock-list.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="opening-stock-build" content="20261211-finance-opening-stock-count-reset-v2"><link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
 <link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
 <script defer src="../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1"></script>
 <script type="module">
@@ -43,7 +43,7 @@
           <div>To add<strong data-to-add>—</strong></div>
         </div>
         <div class="tools">
-          <label>Total counted (CTN) <input name="counted" type="number" min="0" max="999999" step="1" required></label>
+          <label>Total counted (CTN) <input name="counted" type="number" value="0" min="0" max="999999" step="1" required></label>
           <label>Counted at (MYT) <input name="countedAt" type="datetime-local" required></label>
         </div>
       </fieldset>
@@ -88,4 +88,4 @@
     <footer><button type="button" name="retry" hidden>Retry same adjustment</button><button type="submit" class="primary" name="save" disabled>Save adjustment</button></footer>
   </form>
 </dialog>
-<script src="opening-stock-20261128.js?v=20261211-finance-stock-adjustment-v1"></script><script src="stock-adjustment-20261211.js?v=20261211-finance-stock-adjustment-v1"></script></body></html>
+<script src="opening-stock-20261128.js?v=20261211-finance-opening-stock-count-reset-v2"></script><script src="stock-adjustment-20261211.js?v=20261211-finance-stock-adjustment-v1"></script></body></html>

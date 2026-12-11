@@ -96,11 +96,11 @@
   field('close').addEventListener('click', () => { if (!pending) dialog.close(); });
   dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
   field('barcode').addEventListener('input', () => {
-    if (preview) {
-      for (const name of ['counted', 'unitCost', 'reference']) field(name).value = '';
-      field('countConfirmed').checked = false;
-      status('');
-    }
+    field('counted').value = field('counted').defaultValue;
+    field('unitCost').value = '';
+    field('reference').value = '';
+    field('countConfirmed').checked = false;
+    status('');
     preview = null;
     refreshForm();
   });

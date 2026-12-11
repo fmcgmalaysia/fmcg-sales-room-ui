@@ -1,5 +1,5 @@
 {
-  "version": "20261211-finance-stock-adjustment-v1",
+  "version": "20261211-finance-opening-stock-count-reset-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -16,13 +16,13 @@
     "account-room/index.html": "f739665c6d6691179ec71e7342e8e46aedee51030711a8b2661c6eccceda47c0",
     "account-room/inventory-outlook.css": "807a1bc091a755c23c44cf03b3dc9f03e48180660e96f48a9f88be2a3f1af915",
     "account-room/inventory-outlook.js": "48255869ff180b6c5dc9838d5cde3b1f0c0eb8ef08d29695ba3c376bfc3c1d86",
-    "account-room/opening-stock-20261128.js": "fed362fd816f660c4947c0dcf5663517515f8a64978705c99b824ea3c4d463cc",
+    "account-room/opening-stock-20261128.js": "85b2b43cd52f0957b16642518a30bd89b262057efc7f921e6b51a4652612b1d0",
     "account-room/payment-layout.css": "82006111952e1af5ca05c8cd31d7e8847f9fe27e99136aae46eca6c4f4c52914",
     "account-room/payment-layout.js": "481f1b04ac0648c39c7c88f3e420031e011a39c0dbb981ab5631b3269d2c8fb4",
     "account-room/purchase-payments.js": "0d509d9fbe8ce878df9ff380f9c26011e0de202709cfc1dbc766ca3ffa4e4bd3",
     "account-room/settlement.js": "8e675923764ed2c73d90beb7f7a539e20ed98091e1239a7e40f62cc0c5828775",
     "account-room/stock-list-link.js": "592d87d7c85a2ebe34012bdd69f81bebb45bbdd79b5ae47205e1bf51d5be4aac",
-    "account-room/stock-list.html": "06f5d4c353097f8adbdbe3a64e0392663d56ae9a69cd8478ce8f2f9cd0208d7f",
+    "account-room/stock-list.html": "d39772248dede494b50d43f907a230ab3bfa0f509510f654f4b988029d9d2dfa",
     "account-room/style.css": "05dd0dd5aa77feb93045c29fed243d35444f3f5693ed047059440b47c075c8f9",
     "assets/banner-global-shipping.webp": "e9f04efd09b09a2b0e7d4af10d58a5930d078461185e310185212a2a1a1ed368",
     "assets/banner-mixed-container.webp": "6f10bf0bb159c89d1d51038e07124b729e228ea9ce563a12aa2997af617d9d46",
@@ -189,11 +189,11 @@
     "master-shared/workroom-back-to-top.js": "528e4420dd8e9ce6d289693bbec6c6b62776ac083046f06c9125e876b1bf5ce9",
     "purchase-live/pdfjs-5.6.205/LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
     "purchase-live/pdfjs-5.6.205/pdf.min.mjs": "0d29c4871eff0b72f3896825f2673ddf7dfbccf815a7095a5d14f5aa68fab0e5",
-    "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179"
+    "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179",
+    "account-room/stock-adjustment-20261211.js": "a5dab92b1849835830c9da5ffca282acc11c1f6a3cbf288fd39c44554137ad23"
   },
   "overlay": {
-    "account-room/opening-stock-20261128.js": "85b2b43cd52f0957b16642518a30bd89b262057efc7f921e6b51a4652612b1d0",
-    "account-room/stock-list.html": "d39772248dede494b50d43f907a230ab3bfa0f509510f654f4b988029d9d2dfa",
-    "account-room/stock-adjustment-20261211.js": "a5dab92b1849835830c9da5ffca282acc11c1f6a3cbf288fd39c44554137ad23"
+    "account-room/opening-stock-20261128.js": "65a9086dacca8549b954c8e85fc25c73880e0d6ffe5f2aa5657bee9fc6ec8b8e",
+    "account-room/stock-list.html": "88d83424362399f67996a8ef815ca8d7e2c4ca9f9116a91e8be19ebe59ba8222"
   }
 }
