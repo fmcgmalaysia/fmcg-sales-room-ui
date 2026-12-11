@@ -12,6 +12,32 @@ const RECEIPT_QTY_LOCK='P.O. quantity is locked after the first physical receipt
 const physicalReceipt=(id,activity)=>activity.some(e=>e.action==='WAREHOUSE_RECEIPT_SAVED'&&e.result==='SAVED'&&e.details?.lines?.some(line=>line.taskId===id&&(line.accepted>0||line.rejected>0)));
 const prices=['lpPc','lpCtn','disc1','disc2','disc3'];
 const commercialSnapshot=(task,plan,order)=>({poNumber:task.ourPoNumber||'',quantity:plan.totalCtn??null,costing:copy(plan.costing),prices:Object.fromEntries(prices.map(key=>[key,task[key]??null])),cbmPerCtn:Number.isFinite(order.cbmCtn)?order.cbmCtn:null,amountCents:plan.costing?.amountCents??(Number.isSafeInteger(plan.totalCtn)&&prices.slice(1).every(key=>Number.isFinite(task[key]))?Math.round(plan.totalCtn*(task.lpCtn*(1-task.disc1)*(1-task.disc2)-task.disc3)*100):null)});
+const normalizePoNumber=value=>String(value||'').trim().toUpperCase();
+const ghrSequenceFormat=/^GHR-PO-\d{4}([3-9]\d{2})$/;
+function nextGhrPoNumber(tasks,activity,savedOrders,at){
+  const month=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',year:'2-digit',month:'2-digit'}).formatToParts(at);
+  const prefix='GHR-PO-'+month.find(part=>part.type==='year').value+month.find(part=>part.type==='month').value;
+  let last=300;
+  const use=value=>{
+    const number=normalizePoNumber(value);
+    if(number.startsWith(prefix)&&ghrSequenceFormat.test(number))last=Math.max(last,Number(number.slice(-3)));
+  };
+  for(const task of tasks)use(task.ourPoNumber);
+  for(const row of activity){
+    if(row.action==='PURCHASE_OPERATION_PREPARED')use(row.details?.plan?.automaticPoNumber);
+    if(row.action==='PURCHASE_PO_ASSIGNED'&&row.result==='SAVED'){use(row.details?.before);use(row.details?.after);}
+  }
+  for(const order of savedOrders){
+    use(order.number);use(order.details?.number);
+    for(const doc of order.details?.documents||[])if(doc.type==='PO')use(doc.number);
+  }
+  if(last===999)throw Error('GHR monthly P.O. numbers are exhausted.');
+  return prefix+String(last+1);
+}
+function requireGhrPoAttachment(workspace,number){
+  const destination=workspace.tasks.filter(row=>normalizePoNumber(row.po)===number);
+  if(!destination.length||destination.some(row=>row.archived||row.warehouse?.hasPhysicalReceipt))throw Error('This P.O. is unavailable for adding products.');
+}
 export function createPurchaseOperations({store,now=()=>new Date()}) {
   const journal=createOperationJournal({store,now});
   async function state(company,staff,recoveringPoRequestId='') {
@@ -57,7 +83,7 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         const [tasks,orders,activity]=await Promise.all([store.all(names.tasks),store.all(names.orders),store.all(names.activity)]);
         for(const change of plan.updates){
           const task=tasks.find(row=>row._id===change.id),order=orders.find(row=>row.title===change.orderId&&row.sourceLineId===change.lineId),event=plan.events.find(row=>row.taskId===change.id&&row.action==='PURCHASE_PO_ASSIGNED');
-          if(!task||!order||order.salesInvoiceNumber||task.title!==change.id||task.description!==change.orderId||task.imageAltText!==change.lineId||!event||event.after!==String(input.poNumber||'').trim().toUpperCase()||Object.keys(change.patch).some(key=>!['ourPoNumber','purchaseStage'].includes(key))||Object.entries(change.patch).some(([key,value])=>task[key]!==value))return null;
+          if(!task||!order||order.salesInvoiceNumber||task.title!==change.id||task.description!==change.orderId||task.imageAltText!==change.lineId||!event||event.after!==(plan.automaticPoNumber||normalizePoNumber(input.poNumber))||Object.keys(change.patch).some(key=>!['ourPoNumber','purchaseStage'].includes(key))||Object.entries(change.patch).some(([key,value])=>task[key]!==value))return null;
           if(!(event.before===''?['',null]:[event.before]).some(before=>[task.purchaseStage,'NEW_INCOMING','WAITING_FOR_PO'].some(stage=>taskEditVersion({...task,ourPoNumber:before,purchaseStage:stage})===change.expected)))return null;
           const lock=activity.find(row=>row._id===operationId(company,change.id,'COST_LOCK'));
           if(lock&&(lock.details?.requestId!==requestId||lock.details?.actorMemberId!==staff.memberId))return null;
@@ -67,11 +93,11 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
           if(!change||!['PURCHASE_PO_ASSIGNED','PURCHASE_PLAN_SAVED'].includes(event.action)||!saved||saved.action!==event.action||saved.result!=='SAVED'||saved.description!==change.orderId||saved.imageAltText!==change.id||saved.initiatedByStaffId!==staff.staffId||saved.details?.requestId!==requestId||Object.entries(event).some(([key,value])=>JSON.stringify(saved.details[key])!==JSON.stringify(value)))return null;
         }
       }
-      return {ok:true,company,requestId,operation,savedAt:plan.time,taskIds:ids};
+      return {ok:true,company,requestId,operation,savedAt:plan.time,taskIds:ids,...(plan.automaticPoNumber?{poNumber:plan.automaticPoNumber}:{})};
     }:undefined;
     let preparedWorkspace;
     return journal({collection:names.activity,scope:company+'/PURCHASE',requestId,staff,input:{operation,input},recoverCompleted,prepare:async()=>{
-      const s=await state(company,staff),updates=[],events=[];let displayOrder;preparedWorkspace=s.workspace;
+      const s=await state(company,staff),updates=[],events=[];let displayOrder,automaticPoNumber,attachToPo;preparedWorkspace=s.workspace;
       const verified=id=>{requireConfirmedProcurement(s.workspace,[id]);const row=s.workspace.tasks.find(row=>row.id===id);if(!row||row.archived)throw Error('Active accepted task required.');
         const task=s.tasks.find(task=>task.title===id);if(!task)throw Error('Task missing.');
         const order=s.orders.find(order=>order.title===task.description&&order.sourceLineId===task.imageAltText);if(!order||order.salesInvoiceNumber)throw Error('Customer invoice has locked this transaction.');return {row,task,order};};
@@ -185,15 +211,33 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         edit(task,{purchaseQtyInCtn:input.quantity});
         events.push({taskId:task.title,action:'PURCHASE_QTY_REDUCED',before:task.purchaseQtyInCtn,after:input.quantity,reason,supplierId:task.supplierId,originalQty:order.orderQtyInCtn,authorizedRole:staff.role});
       } else if(operation==='PO') {
-        const po=String(input.poNumber||'').trim().toUpperCase();if(!po||po.length>80||!Array.isArray(input.taskIds)||!input.taskIds.length||input.taskIds.length>100||new Set(input.taskIds).size!==input.taskIds.length)throw Error('P.O. number and distinct tasks are required.');
-        if(/^(NCT|GHR)-PO-?$/.test(po))throw Error('Enter the P.O. number after the company prefix.');
+        const requestedPo=normalizePoNumber(input.poNumber),auto=input.autoPoNumber===true;
+        if(auto&&(company!=='GHR'||requestedPo))throw Error('Automatic P.O. numbers are only assigned to new GHR orders.');
+        if((!auto&&!requestedPo)||requestedPo.length>80||!Array.isArray(input.taskIds)||!input.taskIds.length||input.taskIds.length>100||new Set(input.taskIds).size!==input.taskIds.length)throw Error('P.O. number and distinct tasks are required.');
+        if(/^(NCT|GHR)-PO-?$/.test(requestedPo))throw Error('Enter the P.O. number after the company prefix.');
         const chosen=input.taskIds.map(verified),first=chosen[0];
         if(!first.task.supplierId||chosen.some(({task})=>task.supplierId!==first.task.supplierId))throw Error('One P.O. must belong to one supplier.');
         if(!s.suppliers.some(row=>row.title===first.task.supplierId))throw Error('Supplier profile is missing. Select a registered supplier.');
-        if(chosen.every(({task})=>task.ourPoNumber===po&&!['NEW_INCOMING','WAITING_FOR_PO'].includes(task.purchaseStage)))throw Error('P.O. number has not changed.');
-        const used=s.workspace.tasks.filter(row=>typeof row.po==='string'&&row.po.trim().toUpperCase()===po);
-        if(used.some(row=>row.supplierId!==first.task.supplierId))throw Error('This P.O. is already assigned to another supplier.');
+        if(auto&&chosen.some(({task})=>task.ourPoNumber))throw Error('Automatic P.O. numbers are only assigned to new GHR orders.');
         const savedOrders=(await store.all('PurchaseOrders',{company})).filter(row=>row.company===company);
+        if(auto)automaticPoNumber=nextGhrPoNumber(s.tasks,s.activity,savedOrders,now());
+        const po=automaticPoNumber||requestedPo;
+        if(chosen.every(({task})=>task.ourPoNumber===po&&!['NEW_INCOMING','WAITING_FOR_PO'].includes(task.purchaseStage)))throw Error('P.O. number has not changed.');
+        const used=s.workspace.tasks.filter(row=>typeof row.po==='string'&&normalizePoNumber(row.po)===po);
+        if(used.some(row=>row.supplierId!==first.task.supplierId))throw Error('This P.O. is already assigned to another supplier.');
+        if(company==='GHR'&&!auto){
+          const originals=new Set(chosen.map(({task})=>normalizePoNumber(task.ourPoNumber)).filter(Boolean));
+          const moving=[...originals].filter(number=>number!==po);
+          if(s.activity.some(row=>row.action==='PURCHASE_OPERATION_PREPARED'&&moving.includes(row.details?.plan?.automaticPoNumber)))throw Error('An automatically numbered P.O. keeps its number.');
+          if(!used.length&&(chosen.some(({task})=>!task.ourPoNumber)||ghrSequenceFormat.test(po)))throw Error('Confirm a new GHR P.O. to assign its number automatically.');
+          if(used.length&&chosen.some(({task})=>!task.ourPoNumber)){
+            if(moving.length)throw Error('This P.O. is unavailable for adding products.');
+            requireGhrPoAttachment(s.workspace,po);
+            attachToPo=po;
+            const modes=new Set([...used,...chosen.map(({row})=>row)].map(row=>row.procurement?.transportMode).filter(Boolean));
+            if(modes.size>1)throw Error('Select a P.O. with the same delivery method.');
+          }
+        }
         const proposed=s.workspace.tasks.map(row=>({...row,po:input.taskIds.includes(row.id)?po:row.po}));
         for(const saved of savedOrders){
           const members=proposed.filter(row=>saved.details?.taskIds?.includes(row.id));
@@ -232,13 +276,17 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         event.commercialChanged=JSON.stringify(event.commercialBefore)!==JSON.stringify(event.commercialAfter);event.amendment=Boolean(task.ourPoNumber)&&event.commercialChanged;
       }
       await requireEditablePurchaseChanges(company,updates);
-      return {operation,updates,events,...(displayOrder?{displayOrder}:{}),time:now().toISOString()};
+      return {operation,updates,events,...(displayOrder?{displayOrder}:{}),...(automaticPoNumber?{automaticPoNumber}:{}),...(attachToPo?{attachToPo}:{}),time:now().toISOString()};
     },apply:async plan=>{
       const held=[],checkedEvents=new Map();
       // Event IDs are immutable and request-specific. Reuse only this apply's
       // existence checks; every recovery attempt starts with a fresh map.
       const readEvent=async id=>{if(!checkedEvents.has(id))checkedEvents.set(id,await store.read(names.activity,id));return checkedEvents.get(id);};
-      if(plan.operation!=='PLAN')requireConfirmedProcurement(preparedWorkspace||(await state(company,staff,plan.operation==='PO'?requestId:'')).workspace,plan.updates.map(change=>change.id));
+      if(plan.operation!=='PLAN'){
+        const workspace=preparedWorkspace||(await state(company,staff,plan.operation==='PO'?requestId:'')).workspace;
+        requireConfirmedProcurement(workspace,plan.updates.map(change=>change.id));
+        if(plan.attachToPo)requireGhrPoAttachment(workspace,plan.attachToPo);
+      }
       if(plan.displayOrder){const current=(await state(company,staff)).workspace.purchaseDisplayOrder?.[plan.displayOrder.customerId];if(current?.version!==plan.displayOrder.beforeVersion)throw Error('Shipment row order changed while this save was pending. Refresh and review the retained draft.');}
       const started=now().getTime();
       const stillOwned=async taskId=>{const id=operationId(company,taskId,'COST_LOCK'),lock=await store.read(names.activity,id);if(started+90000<=now().getTime()||lock?.details?.requestId!==requestId||lock.details.actorMemberId!==staff.memberId)throw Error('Save time limit reached. Refresh and retry this same save.');};
@@ -276,7 +324,7 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
             activityTime:new Date(plan.time),actorType:'STAFF',initiatedByStaffId:staff.staffId,initiatedByStaffName:staff.staffName,result:'SAVED',message:event.action.replaceAll('_',' '),details:{requestId,...event}});
             checkedEvents.set(id,saved);}
         });
-        return {ok:true,company,requestId,operation,savedAt:plan.time,taskIds:plan.updates.map(change=>change.id)};
+        return {ok:true,company,requestId,operation,savedAt:plan.time,taskIds:plan.updates.map(change=>change.id),...(plan.automaticPoNumber?{poNumber:plan.automaticPoNumber}:{})};
       } finally {await each(held,async id=>{const lock=await store.read(names.activity,id);if(lock?.details?.requestId===requestId&&lock.details.actorMemberId===staff.memberId)await store.remove(names.activity,id);},true);}
     }});
   };
