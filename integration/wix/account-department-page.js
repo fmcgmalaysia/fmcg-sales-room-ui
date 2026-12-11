@@ -24,13 +24,49 @@ async function stockReadStatus(error) {
   }
 }
 import wixLocationFrontend from 'wix-location-frontend';
+import { readFinanceInventoryOutlook, readFinanceMonthEnd, previewFinanceMonthEnd, saveFinanceMonthEnd } from 'backend/financeInventoryOutlook.web';
 import { getFinanceStockList } from 'backend/stockValuation.web';
+import { getOpeningStockAccess, previewOpeningStock, postOpeningStock } from 'backend/openingStock.web';
 // PO read and final-Invoice review; payment ledger and Warehouse closure remain unconnected.
 $w.onReady(() => {
   const room=$w('#html1');
   connectWorkroomAccount(room, 'finance');
   room.onMessage(async event=>{
     const message=event.data||{};
+    const openingKind = /^FINANCE_OPENING_STOCK_(ACCESS|PREVIEW|SAVE)_REQUEST$/.exec(message.type || '')?.[1];
+    if(openingKind){
+      const { company, requestId, input } = message;
+      if(!['NCT','GHR'].includes(company) || !/^[a-f0-9-]{36}$/i.test(requestId || '') || JSON.stringify(message).length > 2000) return;
+      const type = 'FINANCE_OPENING_STOCK_' + openingKind + '_RESULT';
+      try {
+        const result = openingKind === 'ACCESS' ? await getOpeningStockAccess(company) : openingKind === 'PREVIEW'
+          ? await previewOpeningStock(company, input?.barcode, input?.stockAdjustment === true) : await postOpeningStock(company, requestId, input);
+        room.postMessage({ type, company, requestId, ok:result.ok !== false, result, error:result.error });
+      } catch (_) {
+        const error = openingKind === 'SAVE' ? 'Receipt unconfirmed. Retry the same save.' : 'Opening Stock is unavailable. Check Finance access or try again.';
+        room.postMessage({ type, company, requestId, ok:false, error });
+      }
+      return;
+    }
+    if(message.type==='FINANCE_INVENTORY_OUTLOOK_REQUEST'){
+      const {company,requestId,asOf,month,kind,revision}=message;
+      if(!['NCT','GHR'].includes(company)||!/^[a-f0-9-]{36}$/i.test(requestId||'')||JSON.stringify(message).length>500)return;
+      const base={company,requestId,type:'FINANCE_INVENTORY_OUTLOOK_RESULT'};
+      try {
+        let result;
+        switch(kind) {
+          case 'READ': result=await readFinanceInventoryOutlook(company,asOf,month);break;
+          case 'ORIGINAL': result=await readFinanceMonthEnd(company,asOf);break;
+          case 'PREVIEW': result=await previewFinanceMonthEnd(company,asOf);break;
+          case 'SAVE': result=await saveFinanceMonthEnd(company,asOf,revision);break;
+          default:return;
+        }
+        room.postMessage({...base,ok:true,result});
+      } catch(error) {
+        room.postMessage({...base,ok:false,review:/requires review|requires reconciliation|reconcile stock|closing balance changed/i.test(error?.message||'')});
+      }
+      return;
+    }
     if(message.type==='FINANCE_STOCK_LIST_READ_REQUEST'){
       if(!['NCT','GHR'].includes(message.company)||typeof message.requestId!=='string'||!message.requestId||message.requestId.length>100||JSON.stringify(message).length>2000)return;
       try{const result=await getFinanceStockList(message.company,message.input||{});room.postMessage({type:'FINANCE_STOCK_LIST_READ_RESULT',company:message.company,requestId:message.requestId,ok:true,result});}
@@ -97,5 +133,5 @@ $w.onReady(() => {
   });
   const maintenanceAction=String(wixLocationFrontend.query.accountIndexAction||'').toUpperCase(),maintenanceCompany=String(wixLocationFrontend.query.accountIndexCompany||'').toUpperCase(),maintenanceGeneration=String(wixLocationFrontend.query.accountIndexGeneration||'').toLowerCase();
   const maintenance=['PLAN','STAGE','ACTIVATE'].includes(maintenanceAction)&&['NCT','GHR'].includes(maintenanceCompany)?`&accountIndexAction=${maintenanceAction}&accountIndexCompany=${maintenanceCompany}${maintenanceAction==='ACTIVATE'&&/^[a-f0-9]{32}$/.test(maintenanceGeneration)?`&accountIndexGeneration=${maintenanceGeneration}`:''}`:'';
-  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/account-room/?v=20261117-mobile-menu-icon-v1'+maintenance;
+  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/account-room/?v=20261129-finance-outlook-layout-v1'+maintenance;
 });

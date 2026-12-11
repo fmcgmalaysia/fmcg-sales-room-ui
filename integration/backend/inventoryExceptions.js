@@ -1,4 +1,5 @@
 import { operationId, createOperationJournal } from 'backend/purchaseOperationJournal.js';
+import { readStockAdjustments, stockAdjustmentReduction } from 'backend/stockAdjustmentState.js';
 import { readCustomerShipments } from 'backend/customerShipmentLedger.js';
 import { readStockResolutions } from 'backend/stockExceptionState.js';
 import { physicalOutflowQuantity, physicalOutflowVersion } from 'backend/physicalOutflow.js';
@@ -26,10 +27,12 @@ export function stockPosition(sourceTaskId,received,activity){
  const replacementReceived=cases.reduce((sum,row)=>sum+(row.resolution?.replacements||[]).reduce((n,entry)=>n+entry.quantity,0),0);
  const held=cases.filter(row=>row.status!=='RESOLVED').reduce((sum,row)=>sum+row.quantity-(row.resolution?.returns||[]).reduce((n,entry)=>n+entry.quantity,0),0);
  const shipped=physicalOutflowQuantity(activity,{sourceTaskId});
- if(!Number.isSafeInteger(received)||received<0||excluded+shipped>received+replacementReceived)throw Error('Stock exception exceeds unshipped physical stock.');
- return {received,held,excluded,replacementReceived,shipped,usableReceived:received-excluded+replacementReceived,availablePhysical:received-excluded+replacementReceived-shipped,cases};
+ const adjustedOut=stockAdjustmentReduction(sourceTaskId,activity);
+ const usableReceived=received-excluded+replacementReceived-adjustedOut;
+ if(!Number.isSafeInteger(received)||received<0||shipped>usableReceived)throw Error('Stock exception exceeds unshipped physical stock.');
+ return {received,held,excluded,replacementReceived,shipped,usableReceived,availablePhysical:usableReceived-shipped,cases};
 }
-export function stockExceptionVersion(context){return operationId(context.company,context.tasks.map(row=>[row.id,row.warehouse?.accepted]),readStockExceptions(context.activity),readCustomerShipments(context.activity),physicalOutflowVersion(context.activity));}
+export function stockExceptionVersion(context){return operationId(context.company,context.tasks.map(row=>[row.id,row.warehouse?.accepted]),readStockExceptions(context.activity),readCustomerShipments(context.activity),physicalOutflowVersion(context.activity),...readStockAdjustments(context.activity).map(row=>row.title));}
 export function createStockExceptionOperations({store,names,readContext,now=()=>new Date()}){
  const journal=createOperationJournal({store,now});
  return async({company,staff,requestId,input})=>{
@@ -38,7 +41,9 @@ export function createStockExceptionOperations({store,names,readContext,now=()=>
    const context=await readContext(company,staff);
    if(context.company!==company||input.version!==stockExceptionVersion(context))throw Error('Stock changed. Refresh before reporting.');
    const source=context.tasks.find(row=>row.id===input.sourceTaskId),reason=text(input.reason);
-   if(!source?.warehouse||source.warehouse.hasPhysicalReceipt===false||!source.po||!source.supplierId)throw Error('Select a physically received supplier line.');
+   const opening=source?.openingStock===true&&source.warehouse?.hasPhysicalReceipt===true;
+   if(!opening&&(!source?.warehouse||source.warehouse.hasPhysicalReceipt===false||!source.po||!source.supplierId))throw Error('Select a physically received supplier line or opening stock.');
+   if(opening&&input.kind!=='INTERNAL_DAMAGE')throw Error('Select Internal damage for opening stock.');
    if(!quantity(input.quantity)||!['INTERNAL_DAMAGE','WRONG_ITEM','SHORT_EXPIRY'].includes(input.kind)||!reason||reason.length>2000)throw Error('Enter affected cartons, issue type and internal reason.');
    const stock=stockPosition(source.id,source.warehouse.accepted,context.activity);
    if(input.quantity>stock.availablePhysical)throw Error('Cannot quarantine more than the unshipped physical stock.');

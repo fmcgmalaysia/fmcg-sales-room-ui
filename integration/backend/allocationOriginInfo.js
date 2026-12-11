@@ -1,9 +1,11 @@
+import { STOCK_ADJUSTMENT_SAVED } from 'backend/stockAdjustmentState.js';
+
 // Read-only provenance for Purchase Info. Never used for stock, availability or save validation.
 export function allocationOriginInfo(activity){
  const snapshots=new Map(),steps=[],usedReturns=new Map(),states=new Map();
  for(const event of activity){
   if(event.result!=='SAVED')continue;
-  if(['PLANNER_ALLOCATION_SAVED','SALES_ORDER_ADJUSTMENT_SAVED','DESK_SHORTLOAD_RESOLVED'].includes(event.action)){
+  if(['PLANNER_ALLOCATION_SAVED','SALES_ORDER_ADJUSTMENT_SAVED','DESK_SHORTLOAD_RESOLVED',STOCK_ADJUSTMENT_SAVED].includes(event.action)){
    const grouped=Array.isArray(event.details?.allocations),changes=grouped?event.details.allocations:event.action==='PLANNER_ALLOCATION_SAVED'?[{...event.details,sourceTaskId:event.imageAltText}]:[];
    for(const change of changes)snapshots.set(grouped?event.title+'|'+change.sourceTaskId:event.title,change);
   }
