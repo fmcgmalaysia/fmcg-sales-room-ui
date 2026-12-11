@@ -796,7 +796,7 @@ body #app>.active-order-heading{min-height:0;margin-bottom:12px}
 .supplier-form #supplierWarehouseAddress:read-only{background:#edf3f8}
 
 @media(max-width:600px){
-  #modal:has(.po-confirm-overview):not(:has(input#poNumber)){max-width:calc(100vw - 12px)}
+  #modal:has(.po-confirm-overview):not(:has(input#poNumber)){max-width:calc(100% - 12px)}
   #modal:has(.po-confirm-overview):not(:has(input#poNumber)) .dialogbody{padding-inline:9px}
   #modal:has(.po-confirm-overview):not(:has(input#poNumber)) .po-items :is(th,td){padding-inline:3px}
   #modal:has(.po-confirm-overview):not(:has(input#poNumber)) .po-items th:nth-child(1){width:13%}
