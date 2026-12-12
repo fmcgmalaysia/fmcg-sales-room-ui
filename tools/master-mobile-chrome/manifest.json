@@ -1,5 +1,5 @@
 {
-  "version": "20261212-purchase-mobile-workroom-v7",
+  "version": "20261212-purchase-mobile-workroom-v8",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -222,10 +222,13 @@
     "purchase-live/supplier-allocation-mobile-workroom-20261212-v5.js": "4e8a55a36875d16bf0a0e20309880ddd28147f24ad16aa5d1009e5555b2d0379",
     "purchase-live/workroom-mobile-20261212-v5.html": "e72814866e67441adeeadb5a3e8b3390358b8e6ddbfc6cbc05b32982a30a9d19",
     "purchase-live/task-grid-mobile-workroom-20261212-v6.js": "e30422c18cd7cc38b89bdd4ae6f48874fc1f3ce727317d288160cd3ffe258bfb",
-    "purchase-live/workroom-mobile-20261212-v6.html": "66a4e70c3216d78598a735318968cc4838e60c9c8d18ae128a4536b5400d78cd"
-  },
-  "overlay": {
+    "purchase-live/workroom-mobile-20261212-v6.html": "66a4e70c3216d78598a735318968cc4838e60c9c8d18ae128a4536b5400d78cd",
     "purchase-live/task-grid-mobile-workroom-20261212-v7.js": "9402693261cfc6006c77716ac3cd8e99f2a6174568388a7631d4a47cd014508e",
     "purchase-live/workroom-mobile-20261212-v7.html": "ed5d13e5454108cea52e83d5f8bb7ca8123f122d407f21953c5f0cfc88c52fde"
+  },
+  "overlay": {
+    "purchase-live/app-mobile-workroom-20261212-v8.js": "c78502ccd967c0655535dacb9c309d199f6de196dc86a334a93727e26c912606",
+    "purchase-live/dashboard-mobile-workroom-20261212-v8.js": "7ad1c84378ec96181cb8fbfc58cf1df64c8ae1352129c4abfa1b8f249830ec00",
+    "purchase-live/workroom-mobile-20261212-v8.html": "0c72466436ee82a2b248b7bddf325ca8a0a3368c251cffcf934c6399d5acbd14"
   }
 }
