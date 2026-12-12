@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta name="purchase-po-lock-build" content="20261212-purchase-po-lock-readback-v1"><meta name="private-purchase-docs-build" content="20261211-purchase-docs-button-layout-v1"><script defer src="../master-shared/private-purchase-pdf.js?v=20261211-private-purchase-docs-v1"></script><meta name="purchase-build" content="20261211-purchase-use-stock-v2"><meta name="paid-purchase-history-build" content="20261208-purchase-inline-price-history-v3"><meta name="purchase-receipt-display-build" content="20261209-receipt-correction-v1"><meta name="purchase-dashboard-build" content="20261209-purchase-dashboard-priority-v1"><meta name="purchase-split-workflow-build" content="20261209-supplier-split-workflow-v1"><meta name="purchase-sort-build" content="20261206-purchase-sort-id-only-v1"><meta charset="utf-8"><meta name="purchase-dialog-build" content="20261129-purchase-borrow-clarity-v1"><meta name="purchase-active-orders-build" content="20261204-purchase-merge-order-visibility-v1"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261116-supplier-unchanged-save-v1"><title>Purchase Department</title><link rel="stylesheet" href="style.css?v=20261211-purchase-create-po-mobile-gutters-v1"><style>
+.live-status{padding:10px 20px;border-bottom:1px solid #d6e2ec;color:#17314f;background:#eef5fb}.live-status.error{color:#E51B2B;background:#fff1f2}.live-status button{margin-left:12px}.live-status:empty{display:none}.live-toolbar{display:flex;gap:12px;align-items:center;margin:12px 0}.live-toolbar input{min-width:260px;padding:8px;border:1px solid #c6d8e8;color:#17314f}.cost-error{border:0;border-radius:20px;padding:3px 8px;color:white;background:#E51B2B;font-size:10px;cursor:pointer;margin-left:6px}.live-number{text-align:right;font-variant-numeric:tabular-nums}.live-product b{display:block;color:#142b40}.live-product small{display:block;color:#344d63}.live-task-table{width:100%;table-layout:fixed}.live-task-table th,.live-task-table td{padding:9px 6px;font-size:11px}.live-empty{padding:28px;text-align:center;color:#17314f}.live-dialog{padding:20px;max-width:650px}.live-dialog h2{margin-top:0}.live-dialog p{color:#17314f}.live-dialog footer{text-align:right;margin-top:18px}.live-task-table td{overflow-wrap:anywhere}.live-path{font-size:11px}.live-special{display:inline-block;background:#E51B2B;color:white;border-radius:20px;padding:3px 8px;margin-left:6px}
+/* Scoped task-edit layout; approved global theme remains unchanged. */
+#taskRows .received-age{white-space:nowrap}#taskRows .qty-pair{display:flex;justify-content:center;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}#taskRows .qty-pair .qty-capsule{border:0;border-radius:14px;color:#fff!important;min-width:36px;padding:4px 6px;font-weight:700;font-size:11px}#taskRows .qty-pair .qty-original{background:#2563EB}#taskRows .qty-pair .qty-edited{background:#626c76}#taskRows .net-cost-cell{text-align:right!important;padding-right:8px}#taskRows .net{display:block;text-align:right!important}.task-edit{background:transparent;border:0;cursor:pointer;color:#17314f;padding:4px}.task-edit svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.task-edit-cell{text-align:center!important}
+dialog.task-dialog{width:460px;max-width:calc(100vw - 32px);padding:0;font-size:11px;color:#142b40}dialog.task-dialog .dialoghead{padding:12px 16px}dialog.task-dialog h2{font-size:15px}dialog.task-dialog .dialoghead .muted:empty{display:none}dialog.task-dialog .dialogbody{padding:12px 16px}dialog.task-dialog .dialogfoot{padding:10px 16px}dialog.task-dialog .dialogfoot>.muted{display:none}dialog.task-dialog .dialogfoot{justify-content:flex-end}.task-identity{position:relative;display:flex;flex-direction:column;gap:4px;padding-right:20px;color:#142b40}.task-identity .task-barcode{font-variant-numeric:tabular-nums}.task-received{position:absolute;right:0;top:0}.task-received summary{cursor:pointer;color:#0078d4;list-style:none}.task-received[open]{position:static}.task-received[open] span{display:block;padding:6px 0}.task-tabs{display:flex;margin:12px 0;border-bottom:1px solid #ccd9e5}.task-tabs button{flex:1;padding:9px 3px;border:0;border-bottom:2px solid transparent;background:white;color:#142b40;font-size:11px;font-weight:600;cursor:pointer}.task-tabs button.active{color:#0078d4;border-bottom-color:#0078d4}.task-tabs button:disabled{color:#657280;cursor:not-allowed}.task-action-body p{margin:8px 0;font-size:11px;color:#142b40}.task-qty-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}.task-qty-fields label,.task-qty-fields b{display:block}.task-qty-input{display:flex;margin-top:5px;border:1px solid #b8cbdc;border-radius:3px;align-items:center}.task-qty-input input{width:100%;min-width:0;height:30px;border:0;padding:6px;color:#142b40;font-size:11px}.task-qty-input span{padding:0 8px}.task-reason{display:block;margin-top:12px;font-weight:600}.task-reason textarea{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:7px;border:1px solid #b8cbdc;border-radius:3px;color:#142b40;font:11px Arial,sans-serif}.task-supplier-required,.task-cost-error{color:#E51B2B!important;font-size:11px}.task-dialog .btn{font-size:11px;min-height:30px}
+
+.save-tracker{position:sticky;top:42px;z-index:4;font-family:Inter,'Segoe UI',Arial,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 24px;padding:8px 10px;border:1px solid #ebd5a3;border-radius:6px;background:#fff3d6;color:#805b16;font-size:11px;line-height:1.5}.save-tracker[hidden]{display:none}.save-tracker>span{min-width:0;overflow-wrap:anywhere}.save-tracker .actions{flex-shrink:0;flex-wrap:wrap}.save-tracker .btn{font-size:11px;min-height:28px}dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.procurement-save-pending{display:block;color:#9a5800!important;background:#fff0d7;padding:2px 5px;border-radius:3px;font-size:11px;font-weight:400;line-height:1.4;letter-spacing:normal}
+#saveSupplier:disabled[data-no-changes="true"]{display:inline-flex;align-items:center;opacity:1;background:#e6ebef;border-color:#cbd5df;color:#526477;cursor:default}#supplierChangeStatus{color:#526477;font-size:11px}
+
+#modal.supplier-allocation-dialog [data-allocation-price-origin]:not([hidden]){display:block;margin-top:4px;padding:2px 4px;border-radius:4px;color:#263c50;background:#edf1f4;font-size:11px;font-weight:600;line-height:1.2;white-space:normal;text-align:left}
+#modal.supplier-allocation-dialog [data-origin=PAID_PURCHASE]:not([hidden]){background:#dff1e6;color:#174e36}
+#modal.supplier-allocation-dialog [data-origin=POINTBASE]:not([hidden]){background:#e3edf9;color:#23486b}
+</style><link rel="stylesheet" href="task-grid.css?v=20261111-purchase-workflow-polish-v1"><link rel="stylesheet" href="../master-shared/task-signals.css?v=20261018-department-messages-v1"><script src="task-signals-purchase-english-20261129.js"></script><link rel="stylesheet" href="../master-shared/stock-exceptions.css?v=20261101-month-end-stock-loss-v2"><link rel="stylesheet" href="dashboard.css?v=20261209-purchase-dashboard-priority-v1"><link rel="stylesheet" href="header.css?v=20261018-department-messages-v1"><link rel="stylesheet" href="active-orders.css?v=20261210-purchase-active-workflow-v1"><link rel="stylesheet" href="../master-shared/workroom-theme.css?v=20261018-department-messages-v1"><script defer src="../master-shared/fixed-header.js?v=20261018-department-messages-v1"></script><link rel="stylesheet" href="../master-shared/task-chat.css?v=20261115-master-compact-workrooms-v1"><link rel="stylesheet" href="../master-shared/mobile-menu.css?v=20261117-mobile-menu-icon-v1"><link rel="stylesheet" href="../master-shared/quantity-alignment.css?v=20261018-department-mobile-qty-v1"><link rel="stylesheet" href="split-rows.css?v=20261020-order-adjustment-v1"><script src="../master-shared/shipment-batches.js?v=20261101-customer-loaded-records-v1"></script><link rel="stylesheet" href="../master-shared/action-affordances.css?v=20261020-action-affordances-v1"><link rel="stylesheet" href="active-layout.css?v=20261111-purchase-workflow-polish-v1"><link rel="stylesheet" href="../master-shared/desk-delivery.css?v=20261111-warehouse-desk-workflow-v1"><link rel="stylesheet" href="../master-shared/workroom-app-header.css?v=20261117-workroom-header-v1">
+<link rel="stylesheet" href="receipt-compact.css?v=20261124-receipt-compact-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><link rel="stylesheet" href="workflow-closeout-20261125.css?v=20261129-purchase-sourcing-feedback-v1"><meta name="purchase-ui-build" content="20261125-purchase-ui-closeout-v1"><link rel="stylesheet" href="purchase-typography-20261125.css"><link rel="stylesheet" href="active-order-typography-20261125.css?v=20261204-purchase-desk-etd-search-v1"><meta name="header-account-menu-build" content="20261126-ltpos-account-v1">
+<link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
+<script type="module" src="../account-menu/workroom-account.js?v=20261126-ltpos-account-v1"></script>
+<meta name="purchase-dialog-style-build" content="20261129-purchase-dialog-standard-v1">
+<link rel="stylesheet" href="purchase-dialog-standard.css?v=20261129-purchase-dialog-standard-v1">
+<meta name="master-mobile-chrome-build" content="20261129-master-mobile-chrome-v1">
+<link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
+<script defer src="../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1"></script>
+<style>
+#app .active-order-table [data-open-stock-loan] .purchase-realloc{width:auto;height:auto;min-height:24px;gap:4px;padding:2px 4px}
+#app .active-order-table [data-open-stock-loan] .purchase-realloc::after{content:"Review loan";font:inherit;white-space:nowrap}
+#modal.task-dialog.supplier-allocation-dialog{width:min(1200px,calc(100vw - 32px))}
+@media(min-width:1200px){#modal.supplier-allocation-dialog .allocation-table col:nth-child(3){width:7.5%!important}#modal.supplier-allocation-dialog .allocation-table col:last-child{width:9.5%!important}}
+#modal.supplier-allocation-dialog .allocation-saved-po{overflow-wrap:anywhere}
+#modal.supplier-allocation-dialog .dialogfoot>.actions{width:100%;justify-content:space-between}
+#modal.supplier-allocation-dialog .paid-history-toggle-wrap{display:flex;align-items:center;gap:7px;color:#245b85;font-size:11px;font-weight:650}
+#modal.supplier-allocation-dialog .paid-history-toggle{display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;min-height:24px;padding:0;border:1px solid #a5bacd;border-radius:3px;background:#fff;color:#245b85}
+#modal.supplier-allocation-dialog .paid-history-toggle:hover{background:#e9f1f7;border-color:#739ab9}
+.paid-history-arrow{width:7px;height:7px;margin-top:-3px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg)}
+.paid-history-toggle[aria-expanded=true] .paid-history-arrow{margin-top:3px;transform:rotate(-135deg)}
+#modal.supplier-allocation-dialog .paid-history-panel{margin-top:12px;font-size:11px}
+#modal.supplier-allocation-dialog .paid-history-panel [hidden]{display:none!important}
+.paid-history-chart{padding:10px 12px;border:1px solid #d2dfe8;border-radius:6px;background:#f3f6f9;color:#16324a}
+.paid-history-heading,.paid-history-legend{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px}
+#modal .paid-history-panel :is(h2,h3){color:inherit;margin:0;font-weight:700}
+#modal .paid-history-panel h2{font-size:15px}
+#modal .paid-history-panel h3{font-size:12px}
+.paid-history-panel p{margin:2px 0;color:#536b80;line-height:1.4}
+.paid-history-panel [role=status]{margin:8px 0 0}
+.paid-history-legend span{display:flex;align-items:center;gap:4px}
+.paid-history-legend i{width:9px;height:9px;border-radius:2px;background:var(--bar-bg)}
+.paid-history-panel .price-higher{--bar-bg:#e69081;--bar-ink:#54201b}
+.paid-history-panel .price-equal{--bar-bg:#a7aab0;--bar-ink:#222b39}
+.paid-history-panel .price-lower{--bar-bg:#a3bb75;--bar-ink:#293813}
+.paid-history-panel .price-initial{--bar-bg:#b3c0cc;--bar-ink:#293d51}
+.draft-chart-series .price-higher{--bar-bg:#f2c7ce;--bar-ink:#762c3e}
+.draft-chart-series .price-equal,.draft-chart-series .price-initial{--bar-bg:#d0d3d8;--bar-ink:#333c4a}
+.draft-chart-series .price-lower{--bar-bg:#bee3d3;--bar-ink:#1b5b44}
+.paid-history-groups{--plot-height:80px;display:grid;grid-template-columns:minmax(0,2.15fr) minmax(278px,1fr);margin-top:8px}
+.paid-history-groups:has(.paid-chart-series[hidden]){grid-template-columns:minmax(0,1fr)}
+.paid-history-groups section{min-width:0;padding:7px 0 4px}
+.paid-history-groups :is(h3,p){padding-inline:10px}
+.paid-history-groups [data-history-count]{display:inline-block;padding:0 4px;border-radius:3px;background:#dde7f0;color:#3f5870;font-size:10px}
+.draft-chart-series{border-left:1px solid #d4dfe8;background:#eaf0f5;border-radius:0 4px 4px 0}
+.paid-chart-scroll{overflow:auto}
+.paid-chart-bars{position:relative;display:grid;grid-template-columns:repeat(var(--bar-count),minmax(46px,1fr));min-width:calc(var(--bar-count) * 49px + 22px);gap:3px;margin:7px 0 0;padding:0 8px 4px 14px;list-style:none;font-variant-numeric:tabular-nums}
+.draft-chart-series .paid-chart-bars{grid-template-columns:repeat(var(--bar-count),minmax(42px,49px));min-width:calc(var(--bar-count) * 44px + 10px);gap:2px;justify-content:space-evenly;padding-inline:5px;background:#e0e8f3;border-radius:4px}
+.paid-chart-bars::before{content:'';position:absolute;inset-inline:0;top:var(--plot-height);border-bottom:1px solid #b9cad8}
+.paid-chart-series .paid-chart-bars::before{content:'0';font-size:9px;line-height:0;text-indent:2px;color:#536b80}
+.paid-chart-slot{display:grid;grid-template-rows:var(--plot-height) auto;justify-items:center;min-width:0}
+.paid-chart-track{display:flex;width:100%;align-items:flex-end;justify-content:center}
+.paid-chart-bar{position:relative;display:grid;place-items:center;width:40px;height:var(--bar-size);border-radius:3px 3px 0 0;background:var(--bar-bg);color:var(--bar-ink);font-size:11px;font-weight:740;line-height:1}
+.draft-chart-series .paid-chart-bar{width:28px;font-size:10px;font-weight:500}
+.paid-chart-bar.price-label-outside span{position:absolute;bottom:calc(100% + 3px);z-index:1;color:#293d51;background:#f3f6f9;padding:1px;white-space:nowrap}
+.paid-chart-label{max-width:100%;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4f667a;font-size:10px}
+.draft-chart-series .paid-chart-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;text-align:center;overflow-wrap:anywhere}
+.paid-history-records{margin-top:9px;padding:9px 10px 6px;border:1px solid #244761;border-radius:6px;background:#142e45;color:#edf5fd}
+.paid-history-records p,.paid-history-table small,.history-muted{color:#c5daec}
+.paid-history-grid{margin-top:7px;max-height:190px;overflow:auto;scrollbar-color:#8aa9c0 #1b374e}
+#modal .paid-history-table{width:100%;min-width:750px;border-collapse:separate;border-spacing:0;table-layout:auto;background:transparent;color:inherit}
+#modal .paid-history-table :is(th,td){height:auto;min-height:0;padding:5px 7px;border:0;border-bottom:1px solid #3e5870;text-align:left;line-height:1.3;font-size:11px}
+#modal .paid-history-table th{position:sticky;top:0;z-index:1;background:#203e58;color:#d4e4f4;white-space:nowrap}
+#modal .paid-history-table tbody tr{background:transparent;color:inherit}
+#modal .paid-history-table :is(.history-number,th:nth-child(n+5)){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#modal .paid-history-table .history-net{color:#a6dcff;font-weight:750;background:#1c3a54}
+.paid-history-table small{display:block;font-size:10px}
+@media(max-width:970px){
+  .paid-history-groups{grid-template-columns:minmax(0,1fr);gap:7px}
+  .draft-chart-series{border-left:0;border-radius:4px}
+  .draft-chart-series .paid-chart-bars{justify-content:start}
+}
+@media(max-width:640px){
+  .paid-history-chart{padding-inline:8px}
+  #modal .paid-history-panel :is(.paid-history-legend,.paid-history-groups){display:none}
+  .paid-history-toggle-wrap .paid-history-translation{display:none}
+  .paid-history-grid{max-height:none;overflow:visible}
+  #modal .paid-history-table{display:block;min-width:0}
+  .paid-history-table tbody{display:block}
+  .paid-history-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .paid-history-table tbody tr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 3px;padding:8px 0;border-bottom:1px solid #3e5870}
+  #modal .paid-history-table tbody td{padding:0;border:0;overflow-wrap:anywhere;white-space:normal}
+  .paid-history-table td:nth-child(1),.paid-history-table td:nth-child(3),.paid-history-table td:nth-child(4){grid-column:span 2}
+  #modal .paid-history-table td:nth-child(2){grid-column:span 3;text-align:right}
+  #modal .paid-history-table td.history-number{text-align:center;white-space:normal}
+  .paid-history-table .history-number::before{content:attr(data-label);display:block;color:#c5daec;font-size:10px;font-weight:500}
+}
+#app .active-order-table .po-reference.pending{white-space:nowrap}
+</style><meta name="purchase-active-continuity-build" content="20261204-purchase-active-continuity-split-po-v1"><style>.supplier-stock-notice{display:grid;gap:3px;margin:8px 0;padding:8px 10px;background:#edf3f8;border-radius:5px;color:#183c5c}.supplier-stock-notice span{font-size:11px}.free-stock-caption{font-size:10px;white-space:nowrap;color:#264d70;margin-inline-end:4px}</style>
+<style>.alloc-lots label{display:grid;grid-template-columns:1fr 78px;align-items:center;gap:10px;margin:6px 0}.alloc-lots input{width:100%;box-sizing:border-box}.dd-description>small{display:block}</style><style>
+#modal .supplier-stock-notice .review-stock-btn{justify-self:start;min-height:28px;height:28px;padding:0 12px;border:1px solid #F58A00;border-radius:5px;background:#F58A00;color:#fff;font-weight:700}
+#modal .supplier-stock-notice .review-stock-btn:hover{background:#da7800;border-color:#da7800}
+#modal .supplier-stock-notice .review-stock-btn:focus-visible{outline:2px solid #173557;outline-offset:2px}
+#modal .stock-use-product{margin-bottom:10px}
+#modal .stock-use-table{width:100%;table-layout:fixed;border-collapse:collapse}
+#modal .stock-use-table th,#modal .stock-use-table td{text-align:left;padding:7px 8px;border-bottom:1px solid #dce7f1;vertical-align:middle}
+#modal .stock-use-table th{background:#edf3f8;color:#173557;font-size:11px;font-weight:700}
+#modal .stock-use-table th:last-child{width:112px}
+#modal .stock-use-table td strong{font-size:13px}
+#modal .stock-use-table td small{overflow-wrap:anywhere}
+#modal .stock-use-table input[type=number]{width:min(100%,76px);height:34px;border:1px solid #8aa7c2;border-radius:4px;padding:4px 7px;font:inherit;font-size:13px;box-sizing:border-box}
+#modal .stock-use-table .stock-expiry-unknown{color:#8a5000;font-weight:600}
+#modal .stock-use-table .stock-legacy-choice{display:flex;align-items:center;gap:6px;margin:0;min-height:34px;white-space:normal;font-weight:600}
+#modal .stock-legacy-choice input{width:16px;height:16px;margin:0;flex:none}
+#modal .stock-expiry-instruction{margin:7px 0 0;color:#795129;font-size:11px}
+#modal .stock-use-table input:disabled,#modal .stock-legacy-choice:has(input:disabled){opacity:.6}
+#modal .alloc-summary:has(.stock-use-table)~.alloc-outcome{align-items:center;padding:7px 9px}
+#modal .alloc-summary:has(.stock-use-table)~.alloc-outcome strong{font-size:13px}
+@media(max-width:700px){#modal .supplier-stock-notice .review-stock-btn{min-height:36px;height:36px}#modal .stock-use-table th:last-child{width:100px}#modal .stock-use-table input[type=number]{height:38px;font-size:16px}#modal .stock-use-table .stock-legacy-choice{min-height:40px}}
+#app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-net{font-weight:500!important}
+#app .active-order-table.draft-column-layout #taskRows .draft-cost-stack>.draft-cost-line{font-weight:800!important}
+</style><meta name="purchase-use-stock-build" content="20261206-purchase-use-stock-dialog-v1"><meta name="purchase-issue-po-build" content="20261210-purchase-active-workflow-v1">
+<style>
+#modal.po-dialog:has(#issuePoPreview){width:210mm;max-width:calc(100vw - 24px)}
+@media (min-width:961px), (min-width:701px) and (pointer:fine){
+  #modal.po-dialog:has(#issuePoPreview){max-height:calc(100dvh - 28px);overflow:hidden}
+  #modal.po-dialog:has(#issuePoPreview)>#dialogContent{display:flex;flex-direction:column;max-height:inherit;min-height:0}
+  #modal.po-dialog:has(#issuePoPreview) :is(.dialoghead,.dialogfoot){flex:none}
+  #modal.po-dialog:has(#issuePoPreview) .dialogbody{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+}
+.issue-po-sheet{--po-ink:#19264c;--po-rule:#d7dce2;--po-accent:#19264c;background:#fff;color:var(--po-ink);border:1px solid var(--po-rule);font:14px/1.4 Arial,sans-serif;padding:clamp(14px,2.5vw,28px);max-width:100%;margin:0 auto}
+.issue-po-sheet.ghr{--po-ink:#252321;--po-accent:#967139}
+.issue-po-letterhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:14px;padding-bottom:6px;border-bottom:1px solid var(--po-accent)}
+.issue-po-sheet .issue-po-brand{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.issue-po-brand b{font-size:13px;overflow-wrap:anywhere}
+.issue-po-sheet .issue-po-brand img{width:min(100%,146px);height:40px;object-fit:contain;object-position:left}
+.issue-po-metadata{text-align:right;min-width:0}
+.issue-po-metadata b{display:block;font-size:13px;overflow-wrap:anywhere}
+.issue-po-title{display:block;font-size:clamp(16px,2.1vw,24px);line-height:1.18;margin-bottom:4px}
+.issue-po-addresses,.issue-po-sheet .issue-po-totals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.issue-po-sheet .issue-po-totals div:last-child{text-align:right}
+.issue-po-metadata span,.issue-po-addresses span,.issue-po-addresses strong,.issue-po-sheet .issue-po-totals span{display:block;white-space:pre-line;overflow-wrap:anywhere}
+.issue-po-addresses{margin:10px 0 12px;line-height:1.3}
+.issue-po-addresses b{display:block;color:var(--po-accent);margin-bottom:2px}
+/* Global HR uses a centered letterhead and a compact address list. */
+.issue-po-sheet.ghr .issue-po-issuer{padding-bottom:8px;border-bottom:4px double var(--po-accent);margin-bottom:9px}
+.issue-po-sheet.ghr .issue-po-brand{align-items:center;text-align:center;gap:3px}
+.issue-po-sheet.ghr .issue-po-brand img{width:75px;height:37px;object-position:center}
+.issue-po-sheet.ghr .issue-po-order-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px}
+.issue-po-sheet.ghr .issue-po-title{font-size:clamp(16px,2.3vw,25px);margin:0}
+.issue-po-sheet.ghr .issue-po-addresses{display:block;margin:8px 0 10px;font-size:13px}
+.issue-po-sheet.ghr .issue-po-addresses>div{display:grid;grid-template-columns:108px minmax(0,1fr);gap:10px;padding:2px 0}
+.issue-po-sheet.ghr .issue-po-addresses b{color:#44536a}
+@media(max-width:560px){
+  .issue-po-sheet .issue-po-brand img,.issue-po-sheet.ghr .issue-po-brand img{height:34px}
+  .issue-po-sheet.ghr .issue-po-addresses>div{grid-template-columns:92px minmax(0,1fr);gap:6px}
+  .issue-po-sheet .issue-po-totals{grid-template-columns:minmax(0,1fr);gap:10px}
+}
+.issue-po-scroll{overflow:auto}
+.issue-po-sheet table{width:100%;min-width:575px;table-layout:fixed;border-collapse:collapse;color:inherit;font-size:13px}
+.issue-po-sheet col:first-child{width:5%}.issue-po-sheet col:nth-child(2){width:50%}.issue-po-sheet col:nth-child(3){width:17%}.issue-po-sheet col:nth-child(4){width:7%}
+.issue-po-sheet col:nth-child(5),.issue-po-sheet col:nth-child(6){width:10.5%}
+.issue-po-sheet .issue-po-with-discount col:nth-child(2){width:41%}.issue-po-sheet .issue-po-with-discount col:nth-child(3){width:16%}.issue-po-sheet .issue-po-with-discount col:nth-child(5){width:10%}.issue-po-sheet .issue-po-with-discount col:nth-child(6){width:12%}.issue-po-sheet .issue-po-with-discount col:nth-child(7){width:9%}
+.issue-po-sheet th,.issue-po-sheet td{padding:6px 7px;text-align:left;border:0;border-bottom:1px solid var(--po-rule);white-space:normal;background:transparent;vertical-align:top;overflow-wrap:anywhere;height:auto;line-height:1.35}
+.issue-po-sheet th{background:#eef2f7;color:inherit;vertical-align:middle;border-bottom:1px solid var(--po-accent)}
+.issue-po-sheet.ghr th{background:#fff;border-top:1px solid var(--po-accent);border-bottom:1px solid var(--po-rule)}
+.issue-po-sheet th:first-child{white-space:nowrap}
+.issue-po-sheet :is(th,td):nth-child(4){text-align:center}
+.issue-po-sheet :is(th,td):nth-child(n+5){text-align:right}
+.issue-po-sheet td:nth-child(2){font-weight:500}
+.issue-po-sheet td:last-child{font-weight:700}
+.issue-po-sheet td small{display:block;color:#44536a;font-size:11px}
+.issue-po-sheet th small{display:block;color:inherit;font-size:10px;font-weight:400}
+.issue-po-sheet .free td{background:#f7f1df}.issue-po-foc{color:#5b482b}
+.issue-po-sheet .issue-po-totals{padding:16px 0 0;background:transparent;color:inherit;font-size:12px;border:0}
+.issue-po-sheet .issue-po-totals strong{font-size:clamp(17px,2.3vw,24px)}
+.issue-po-sheet.ghr .issue-po-totals>div:last-child{justify-self:end;border-top:1px solid var(--po-accent);padding-top:4px;min-width:min(100%,164px)}
+.issue-po-open{margin:10px 0}
+.po-current-file{padding:10px 12px;background:#eef4fb;border:1px solid #bfd1e6;border-radius:6px}
+.po-current-file h3{margin-top:0}
+#app small.po-reissue-notice,#modal p.po-reissue-notice{display:block;margin:4px 0;color:#b4232b;font-weight:700}
+.po-previous-files{margin-top:12px}
+.po-previous-files>summary{cursor:pointer}
+.po-previous-files .po-file-row{margin-top:6px}
+.issue-po-mobile-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:5px;margin-bottom:8px}
+.issue-po-mobile-toolbar [role=status]{text-align:center}
+.issue-po-mobile-toolbar .btn{min-height:38px;min-width:36px;padding:4px 8px}
+.issue-po-mobile-toolbar .btn[aria-label]{font-size:22px;line-height:1}
+.issue-po-mobile-toolbar .btn[hidden]{display:none}
+.issue-po-mobile.single-page .issue-po-mobile-toolbar{grid-template-columns:minmax(0,1fr) auto}
+.issue-po-mobile.single-page [role=status]{text-align:left}
+.issue-po-mobile-viewport{width:100%;overflow:auto;border:1px solid #d7dce2;background:#eef2f7;overscroll-behavior-inline:contain}
+.issue-po-mobile-viewport canvas{display:block;width:100%;height:auto;background:#fff}
+.issue-po-mobile-viewport canvas[hidden]{display:none}
+.issue-po-mobile-viewport.zoomed canvas{width:180%;max-width:none}
+
+.issue-po-requirement{margin:0 auto 10px;padding:10px 12px;max-width:210mm;border:1px solid #eed29a;border-left:3px solid #f58a00;border-radius:6px;background:#fff4df;color:#67410d;font-size:13px;line-height:1.45}
+.issue-po-requirement strong,.issue-po-requirement span{display:block}
+.issue-po-requirement strong{margin-bottom:2px}
+.issue-po-collection{display:block;margin-bottom:4px;font-weight:700}
+
+/* Purchase workflow states. Shared department colors and action styles are unchanged. */
+body.purchase-dialog-standard{--purchase-done-bg:#cdebd6;--purchase-done-text:#14532d;--purchase-action-blue:#2563eb}
+#modal .po-number-entry select{display:block;max-width:100%;min-height:38px}
+#modal .po-auto-label{display:block;font-size:11px;font-weight:700;margin-bottom:5px}
+#app .purchase-complete,#modal .purchase-complete{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:12px;background:var(--purchase-done-bg);color:var(--purchase-done-text);font-size:10px;font-weight:700;line-height:15px;white-space:nowrap}
+/* Purchase Order only. Document labels have different widths. */
+#app .po-submission-workspace .po-doc-badges{display:flex;flex-wrap:wrap}
+#app .po-submission-workspace .po-doc-badges>.po-doc-badge{flex:0 0 auto;width:auto;min-width:34px;padding-inline:5px}
+#app .po-submission-workspace .po-doc-badges>.po-doc-badge[data-po-doc-type="REQUEST"]{padding-inline:10px}
+#app .po-submission-workspace .po-doc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;margin-top:4px}
+#app .po-submission-workspace .po-doc-meta>.po-doc-actions,#app .po-submission-workspace .po-doc-meta>.po-reissue-notice{margin:0}
+#app .po-doc-badges+.purchase-complete,#app .activity-workspace td>b+.purchase-complete,#modal .po-current-file>h3+.purchase-complete{display:table;margin-top:4px}
+#app .purchase-tasks.active-order-table.draft-column-layout .order-quantity-slots>span:first-child{background:transparent!important;color:#173557!important}
+#app .purchase-tasks.active-order-table.draft-column-layout tr[data-purchase-plan-complete]:not(:has(.allocation-task-status.pending,.allocation-task-status.problem)) .order-quantity-slots>span:last-child.receipt-complete{background:var(--purchase-done-bg)!important;color:var(--purchase-done-text)!important}
+#app .purchase-tasks.active-order-table.draft-column-layout .allocated-quantity>span.quantity-reference.purchase-info-total:not(.purchase-quantity-zero){background:#ecf1f6!important;color:#334b65!important}
+#app .purchase-tasks.active-order-table.draft-column-layout .allocated-quantity>span.quantity-reference.purchase-info-total.purchase-allocation-complete:not(.purchase-quantity-zero),
+#app .purchase-tasks.active-order-table.draft-column-layout .received-quantity[data-purchase-receipt-complete]>span.quantity-reference.purchase-info-total:not(.receipt-stopped):not(.receipt-problem):not(.purchase-quantity-zero){background:var(--purchase-done-bg)!important;color:var(--purchase-done-text)!important}
+#app .active-order-table #taskRows .gp.gp-good{background:#d9f1df!important;color:#14532d!important}
+#app .purchase-tasks.active-order-table.draft-column-layout :is(.allocated-quantity > .purchase-allocation-complete,.received-quantity[data-purchase-receipt-complete] > .purchase-info-total:not(.receipt-stopped,.receipt-problem,.purchase-quantity-zero))::before{content:"✓" / "";margin-inline-end:3px}
+#app .purchase-dashboard span.pd-fact.pd-complete{background:var(--purchase-done-bg);border-color:var(--purchase-done-bg);color:var(--purchase-done-text)}
+#app .purchase-dashboard button.pd-fact.pd-complete[data-progress-task]{background:var(--purchase-done-bg);border-color:var(--purchase-action-blue);color:var(--purchase-done-text)}
+#app .purchase-dashboard button.pd-fact.pd-complete[data-progress-task] small{color:var(--purchase-done-text)}
+#app .payment-workspace button.pf-status.complete{background:var(--purchase-action-blue);border-color:var(--purchase-action-blue);color:#fff}
+#app .payment-workspace .pf-completion-arrow{margin-inline-start:2px}
+#app .ready-stock-row .stock-source-label.complete,.stock-issue-workspace span.stock-green,.stock-dialog span.stock-green{background:var(--purchase-done-bg);color:var(--purchase-done-text)}
+#app .po-summary.complete,#modal .allocation-source-complete,#modal .progress-state.complete,#liveStatus.complete:not(.error){color:var(--purchase-done-text)}
+#app .po-summary.complete,#modal .allocation-source-complete{background:var(--purchase-done-bg)}
+#app .active-order-table .allocated-quantity .dd-purchase-loaded{display:none}
+#app .active-order-table [data-verified-po]::after,#modal .progress-state.complete::before,#modal .ao-stage-state.complete::before{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;background:var(--purchase-done-bg);color:var(--purchase-done-text);content:"✓" / "";font-size:10px;font-weight:800;line-height:1;pointer-events:none}
+#app .active-order-table [data-verified-po]::after{margin-inline-start:4px}
+#modal :is(.progress-state,.ao-stage-state).complete::before{margin-inline-end:4px}
+#modal .allocation-row-failure{display:block;color:#9b1939;font-weight:700}
+#app .active-order-table.draft-column-layout #taskRows>tr>.supplier-cell:has(>.allocation-task-status.pending){height:auto}
+#app button.allocation-task-status.problem{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:32px;max-width:100%;white-space:normal;border:1px solid #daa9b3;cursor:pointer;text-decoration:underline}
+</style>
+<meta name="purchase-workroom-build" content="20261212-purchase-mobile-workroom-v7"><link rel="stylesheet" href="workroom-mobile-20261212.css?v=20261212-purchase-mobile-workroom-v1"><style>@media (max-width:640px){#app .purchase-dashboard .pd-bi>small[lang="zh-CN"]{display:none!important}.mobile-stock-hand svg g{fill:currentColor}}</style><style>.mobile-confirmed-card,.mobile-card-source-name,.mobile-card-source-ctn{display:none}
+@media (max-width:640px) {
+  #app .mobile-active-title { color:#17324b; }
+  #app .mobile-active-title strong { color:#17324b; }
+  #app .mobile-active-title .mobile-purchase-etd { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+  #app .mobile-active-title .mobile-purchase-etd small { font-size:10px; }
+  #app .mobile-active-title .mobile-purchase-etd time { padding-inline-start:6px; border-inline-start:1px solid #a4b6c5; font-size:11px; }
+  #app .mobile-active-title button {
+    flex:0 0 44px; display:grid; place-items:center; background:#fbfdff;
+    color:#17324b; font-size:21px; line-height:1; border:1px solid #afc5d8;
+  }
+  body.master-mobile-chrome:has(#app .mobile-active-title[data-mobile-customer]) .master-mobile-page-heading p { display:none; }
+  #app:has(.mobile-active-title[data-mobile-customer]) > .compact-task-heading { display:none !important; }
+  #app .mobile-card-unit { display:block !important; text-align:right; color:#344f65; margin:8px 0 6px; font-size:12px; font-weight:650; }
+  #app:has(.mobile-active-title[data-mobile-customer]):not(:has(#taskRows [data-inquiry-select])) .purchase-po-actions {
+    display:none !important;
+  }
+
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task]:not(.source-row) {
+    display:grid; grid-template-columns:21px minmax(0,1fr) max-content max-content;
+    grid-template-areas:none; grid-auto-rows:auto; gap:0 6px;
+    height:auto; min-height:0; padding:0 !important; border:0 !important; border-radius:9px; overflow:visible;
+    background:transparent;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task]:not(.source-row) > td {
+    display:none !important; grid-area:auto; width:auto; padding:0; height:auto; min-height:0; min-width:0;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task]:not(.source-row) > .product-stack {
+    display:block !important; grid-column:1/-1; grid-row:1; padding:0;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task]:not(.source-row) > .product-stack > :not(.mobile-confirmed-card) {
+    display:none !important;
+  }
+  #app .mobile-confirmed-card {
+    box-sizing:border-box; width:100%; min-height:83px; margin:0; padding:7px 8px;
+    display:grid !important; grid-template-columns:50px minmax(0,1fr) 68px 10px;
+    align-items:center; column-gap:8px; border:0; border-radius:9px; background:#ffad24;
+    color:#161005; font:inherit; text-align:left; white-space:normal;
+  }
+  #app #taskRows tr[data-mobile-task] { background:transparent !important; }
+  #app #taskRows tr[data-mobile-task=ordered] .mobile-confirmed-card { background:#2563eb; color:#fff; }
+  #app #taskRows tr[data-mobile-task=complete] .mobile-confirmed-card { background:#12834d; color:#fff; }
+  #app #taskRows tr[data-mobile-task=problem] .mobile-confirmed-card { background:#d02034; color:#fff; }
+  #app #taskRows tr[data-mobile-task=stock] .mobile-confirmed-card { background:#e5edf4; color:#17324b; }
+  #app .mobile-confirmed-card > * { min-width:0; }
+  #app .mobile-card-media { display:grid; justify-items:center; gap:3px; font-size:11px; font-weight:650; }
+  #app .mobile-card-media :is(img, .mobile-no-picture) {
+    width:50px; height:48px; display:block; object-fit:contain; background:#fff; border-radius:5px;
+  }
+  #app .mobile-card-media .mobile-no-picture { display:grid; place-items:center; }
+  #app .mobile-card-description { display:grid; justify-items:start; gap:2px; overflow-wrap:anywhere; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-description > strong { color:inherit !important; font:800 14px/1.12 var(--master-font) !important; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-description > small { color:inherit !important; font:650 11px/1.23 var(--master-font) !important; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-description > .mobile-card-barcode { font-weight:500 !important; }
+  #app .mobile-card-action {
+    display:inline-flex; align-items:center; gap:5px; margin-top:2px; padding:2px 6px;
+    border:1px solid #193c98; border-radius:5px; background:#1d4ed8; color:#fff;
+    font-size:11px; font-weight:750; line-height:1.15; min-height:22px;
+  }
+  #app .mobile-card-action[data-tone=pending] { background:#f58a00; border-color:#be6900; color:#241703; }
+  #app .mobile-card-action[data-tone=complete] { background:#11663f; border-color:#0f5938; }
+  #app #taskRows .mobile-card-action .supplier-head { display:inline-flex !important; width:15px; height:15px; color:inherit !important; margin:0; }
+  #app #taskRows .mobile-card-action svg { width:15px; height:15px; fill:currentColor !important; }
+  #app .mobile-card-amounts { display:grid; justify-items:end; gap:2px; font-variant-numeric:tabular-nums; line-height:1; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-amounts > b { font:800 27px/1 var(--master-font) !important; color:inherit !important; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-amounts > small { font:650 15px/1 var(--master-font) !important; color:inherit !important; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-amounts > .mobile-card-receipt { font:750 11px/1.12 var(--master-font) !important; text-align:right; }
+  #app .active-order-table.draft-column-layout #taskRows tr[data-mobile-task=complete] .mobile-card-amounts > b { padding:2px 5px; border-radius:5px; background:#d8f1df; color:#13573b !important; }
+  #app .mobile-card-chevron { font-size:20px; line-height:1; }
+  #app .mobile-confirmed-card:focus-visible,
+  #app .mobile-card-source-po:focus-visible { outline:2px solid #0e4479; outline-offset:-2px; }
+
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-single]::after {
+    content:''; grid-column:1/-1; grid-row:2; min-height:42px; border-radius:0 0 7px 7px;
+    margin-inline:6px; background:#fbfdff; border:1px solid #c7d6e2; border-top:0; pointer-events:none;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task][data-mobile-single]:not(.source-row) > td.supplier-cell,
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task] > .supplier-cell {
+    display:contents !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-single] > .supplier-cell > .supplier-plan-link,
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task] > .supplier-cell > .supplier-plan-link { display:none !important; }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) .mobile-task-source { display:none !important; }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-single]:not([data-mobile-issued]) > td:first-child,
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task]:not([data-mobile-issued]) > .row-number {
+    display:grid !important; grid-column:1; grid-row:var(--mobile-source-row,2); place-items:center; z-index:1;
+    height:auto; min-height:42px; padding:0; opacity:1;
+  }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) input.rowcheck {
+    width:16px; height:16px; padding:0; margin:0; accent-color:#2563eb; cursor:pointer;
+    appearance:none; display:grid; place-items:center; border:1px solid #4877ac; border-radius:3px; background:#fff;
+  }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) input.rowcheck:checked { background:#2563eb; }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) input.rowcheck:checked::before {
+    content:''; width:4px; height:8px; border:solid #fff; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg);
+  }
+  #app .active-order-table.draft-column-layout #taskRows tr[data-mobile-single] .row-controls { height:auto; min-height:0; padding:0; margin:0; }
+  #app .active-order-table.draft-column-layout #taskRows tr[data-mobile-single]:not([data-mobile-issued]) > td:first-child { margin-inline-start:9px; }
+  #app .active-order-table.draft-column-layout #taskRows tr[data-mobile-single] .row-controls > .handle { display:none; }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) .mobile-card-source-name {
+    display:block !important; grid-column:2; grid-row:var(--mobile-source-row,2);
+    z-index:1; align-self:center; min-width:0; overflow-wrap:anywhere; padding-block:4px;
+    font-size:12px !important; font-weight:750 !important; color:#17324b;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-single] .mobile-card-source-name { padding-inline-start:6px; }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]):not([data-mobile-issued]) .mobile-card-source-ctn { grid-column:3/-1; }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task]) .mobile-card-source-ctn {
+    display:block !important; grid-column:3; grid-row:var(--mobile-source-row,2);
+    z-index:1; align-self:center; white-space:nowrap; padding-inline-end:10px;
+    color:#465f76; text-align:right; font-size:11px; font-weight:650;
+  }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task])[data-mobile-issued] > td:has(.po-reference) {
+    display:grid !important; grid-column:4; grid-row:var(--mobile-source-row,2); z-index:1;
+    width:auto; min-width:0; min-height:42px; height:auto; padding:0 12px 0 0; background:transparent; color:#1956a6; align-content:center;
+  }
+  #app .active-order-table.draft-column-layout #taskRows :is(tr[data-mobile-single],tr.source-row[data-mobile-task])[data-mobile-issued] > td > .po-reference.complete {
+    display:inline-grid; align-items:center; width:auto; min-width:0; max-width:none;
+    min-height:42px; height:auto; padding:0; color:#1956a6; background:transparent; border:0; border-radius:0;
+    font-size:11px; font-weight:750; text-decoration:underline; text-underline-offset:2px; white-space:nowrap; overflow:visible;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task] {
+    --mobile-source-row:1; grid-template-columns:21px minmax(0,1fr) max-content max-content;
+    grid-template-areas:none; gap:0 6px; height:auto; min-height:42px; padding:0 6px;
+    margin:-6px 6px 0; background:#fbfdff !important; color:#17324b; border-radius:0 0 7px 7px;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task] + tr.source-row[data-mobile-task] { border-top:1px solid #dce6ef; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task]:has(+ tr.source-row[data-mobile-task]) { border-bottom:0; border-radius:0; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task]:not([data-mobile-issued]) .mobile-card-source-ctn small { display:inline; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task]:not([data-mobile-issued]) > td:has(.po-reference) { display:none !important; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task] > .order-quantity,
+  #app .active-order-table.draft-column-layout #taskRows > tr.source-row[data-mobile-task][data-mobile-issued] > .row-number { display:none !important; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.waiting-row:not(:has([data-customer-borrow],[data-customer-allocate],[data-inquiry-select])) {
+    display:none !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task=problem]:not(.source-row) > td.received-quantity:has(button) {
+    display:block !important; grid-column:1/-1; grid-row:3; padding:0 4px 6px;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr[data-mobile-task=problem]:not(.source-row) > td.received-quantity:has(button)::before { content:none; }
+}
+</style><style>@media (max-width:640px) {
+  #app .mobile-card-unit { display:none !important; }
+  #app .mobile-confirmed-card { grid-template-columns:50px minmax(0,1fr) 85px 10px; }
+  #app .mobile-card-position { text-align:center; }
+  #app .mobile-card-meta { display:flex; align-items:baseline; gap:5px; min-width:0; max-width:100%; }
+  #app .mobile-card-meta > .mobile-card-packing { min-width:0; overflow-wrap:anywhere; }
+  #app .mobile-card-meta > .mobile-card-barcode { flex:none; white-space:nowrap; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-meta > .mobile-card-packing {
+    color:inherit !important; font:650 13px/1.2 var(--master-font) !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-meta > .mobile-card-barcode {
+    color:inherit !important; font:500 11px/1.2 var(--master-font) !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action {
+    white-space:nowrap; font:750 14px/1.15 var(--master-font) !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action[data-tone=complete] { font-size:15px !important; }
+  #app .mobile-card-owner { width:25px; height:23px; display:grid; place-items:center; color:inherit; }
+  #app #taskRows .mobile-card-owner .supplier-head {
+    display:grid !important; place-items:center; width:19px; height:19px; margin:0; color:inherit !important;
+  }
+  #app #taskRows .mobile-card-owner svg { width:18px; height:18px; fill:currentColor !important; }
+  #app #taskRows .mobile-card-owner .supplier-head svg :is(circle,path) { fill:currentColor !important; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-amounts > .mobile-card-quantity-label {
+    font:750 13px/1.12 var(--master-font) !important;
+    text-align:right;
+  }
+  #app .mobile-card-amounts > small:empty { display:none; }
+  #app .mobile-card-amounts .mobile-card-receipt + .mobile-card-receipt { margin-block-start:2px; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action[data-tone=stock] {
+    background:#d8ecdf; border-color:#b5d2bf; color:#18533a; font-weight:750 !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.ready-stock-row[data-mobile-reserved-source] {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto; gap:3px 8px;
+    min-height:38px; margin:-6px 6px 0; padding:4px 8px; align-items:center;
+    background:#fbfdff; border:1px solid #c7d6e2; border-top:0; border-radius:0 0 7px 7px;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.ready-stock-row[data-mobile-reserved-source] > td { display:none; }
+  #app .active-order-table.draft-column-layout #taskRows > tr.ready-stock-row[data-mobile-reserved-source] > .product-stack {
+    display:block; grid-area:1/1; width:auto; min-height:0; padding:0; color:#17324b;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.ready-stock-row[data-mobile-reserved-source] > .supplier-cell {
+    display:block; grid-area:1/2; width:auto; min-height:0; padding:0;
+  }
+  #app .active-order-table.draft-column-layout #taskRows > tr.ready-stock-row[data-mobile-reserved-source] .stock-source-label.complete {
+    color:#315669; background:none; border:0; padding:0;
+  }
+
+  #modal.supplier-allocation-dialog .dialoghead h2 { font-size:21px; line-height:1.15; }
+  #modal.supplier-allocation-dialog .allocation-product-title strong { font-size:18px !important; }
+  #modal.supplier-allocation-dialog .allocation-product-packing { font-size:17px !important; line-height:1.2; }
+  #modal.supplier-allocation-dialog .allocation-product-barcode { font-size:13px; }
+  #modal.supplier-allocation-dialog .allocation-product > div:last-child { font-size:15px; }
+  #modal.supplier-allocation-dialog .allocation-product > div:last-child > strong { font-size:20px; }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not([hidden]):not(.allocation-detail) {
+    gap:8px 6px; padding:10px;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td {
+    min-width:0; overflow-wrap:anywhere;
+  }
+  #modal.supplier-allocation-dialog .mobile-field-label {
+    color:#38576d; font:750 14px/1.15 var(--master-font) !important; margin:0 0 5px;
+  }
+  #modal.supplier-allocation-dialog :is(.allocation-table [data-allocation-field], .allocation-readonly) {
+    font:600 18px/1.2 var(--master-font) !important;
+  }
+  #modal.supplier-allocation-dialog .allocation-number > span { font-size:14px; }
+  #modal.supplier-allocation-dialog .allocation-readonly { padding:0; color:#172f45; }
+  #modal.supplier-allocation-dialog .allocation-foc-caption { display:block; font-size:14px; }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=supplier] {
+    grid-column:1/span 4; grid-row:1;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=quantity] {
+    grid-column:5/span 2; grid-row:1; text-align:right;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=quantity] :is(input,.allocation-readonly) {
+    text-align:right; font-size:23px !important; font-weight:800 !important;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=quantity] input { padding-inline-end:7px; }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=transport] {
+    grid-column:1/span 4; grid-row:2;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=method] {
+    grid-column:5/span 2; grid-row:2; align-self:end; text-align:right;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=method] > .allocation-readonly {
+    display:inline-block; font-size:14px !important; padding:5px 7px; border-radius:5px; color:#39566e; background:#edf3f7;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td:is([data-mobile-allocation-cell=each],[data-mobile-allocation-cell=carton],[data-mobile-allocation-cell=disc1],[data-mobile-allocation-cell=disc2],[data-mobile-allocation-cell=disc3]) {
+    background:#f1f5f8; border-radius:6px; padding:7px 5px;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=net] {
+    grid-column:1/-1; grid-row:5; justify-content:space-between; background:#e7f0f8; min-height:45px;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=net] :is(.allocation-readonly,b) {
+    font:800 24px/1.12 var(--master-font) !important; color:#17324b;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=amount] {
+    grid-column:1/-1; grid-row:6; display:flex; justify-content:space-between; align-items:baseline;
+    padding:2px 8px; background:#f5f8fb; border-radius:5px; min-height:34px;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=amount] :is(.allocation-readonly,b) {
+    font:750 19px/1.2 var(--master-font) !important;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=po] {
+    grid-column:1/span 5; grid-row:7; min-height:30px; align-self:center;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=po]:not(:has(.allocation-saved-po,.allocation-source-complete,.allocation-row-failure,button)) { display:none; }
+  #modal.supplier-allocation-dialog .allocation-saved-po { display:block; font:750 16px/1.2 var(--master-font) !important; }
+  #modal.supplier-allocation-dialog .allocation-po-time { display:block; margin:3px 0 0; font-size:13px; }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=action] {
+    grid-column:6; grid-row:7; align-self:center; justify-self:end;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail):has([data-po-read-status]) > td[data-mobile-allocation-cell=po] {
+    grid-column:1/span 3;
+  }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not(.allocation-detail) > td[data-mobile-allocation-cell=action]:has([data-po-read-status]) {
+    grid-column:4/-1; text-align:right;
+  }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=action] > :is(button, [role=status]) { min-width:42px; font-size:13px; }
+  #modal.supplier-allocation-dialog td[data-mobile-allocation-cell=action] > button { min-height:42px; }
+  #modal.supplier-allocation-dialog .mobile-split-totals {
+    width:100%; display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+    gap:7px; align-items:start;
+  }
+  #modal.supplier-allocation-dialog #allocationSummary > span { display:none; }
+  #modal.supplier-allocation-dialog .mobile-split-totals > span { display:grid; gap:3px; padding:7px; border-radius:6px; background:#eef4f8; }
+  #modal.supplier-allocation-dialog .mobile-split-totals > span:nth-child(2) { text-align:right; }
+  #modal.supplier-allocation-dialog .mobile-split-totals small { font:700 13px/1.15 var(--master-font); color:#38576d; }
+  #modal.supplier-allocation-dialog .mobile-split-totals strong { font:800 19px/1.16 var(--master-font); color:#17324b; }
+  #modal.supplier-allocation-dialog .mobile-split-totals > small { grid-column:1/-1; padding-inline:2px; }
+  #modal.supplier-allocation-dialog :is(.paid-history-toggle-wrap,.allocation-save-buttons .btn) { font-size:15px; }
+}
+@media (max-width:350px) {
+  #app .mobile-confirmed-card { grid-template-columns:44px minmax(0,1fr) 73px 9px; column-gap:5px; }
+  #app .mobile-card-media :is(img,.mobile-no-picture) { width:44px; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action:not([data-tone=complete]) { font-size:12px !important; }
+  #modal.supplier-allocation-dialog #allocationRows > tr:not([hidden]):not(.allocation-detail) { gap:7px 4px; padding:8px; }
+}
+</style><style>
+@media (max-width:640px) {
+  #app .mobile-confirmed-card { grid-template-rows:auto auto; row-gap:1px; }
+  #app .mobile-confirmed-card > .mobile-card-media { grid-area:1/1; }
+  #app .mobile-confirmed-card > .mobile-card-description { grid-area:1/2; }
+  #app .mobile-confirmed-card > .mobile-card-action { grid-area:2/1/3/3; justify-self:start; margin:2px 0 0; }
+  #app .mobile-confirmed-card > .mobile-card-amounts { grid-area:1/3/3/4; }
+  #app .mobile-confirmed-card > .mobile-card-chevron { grid-area:1/4/3/5; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action > .supplier-head {
+    flex:0 0 17px; width:17px; height:17px; color:inherit !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action > .supplier-head svg { width:17px; height:17px; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-action > .supplier-head svg :is(circle,path) { fill:currentColor !important; }
+}
+</style><style>
+@media (max-width:640px) {
+  #app header.mobile-active-title[data-mobile-customer] {
+    display:grid !important; grid-template-columns:42px minmax(0,1fr); align-items:center;
+    width:auto; height:auto; min-height:60px; box-sizing:border-box; gap:9px;
+    margin-block:4px 10px; padding:7px 9px; background:#e3edf6; border-radius:8px;
+  }
+  #app .mobile-active-title[data-mobile-customer] > [data-mobile-purchase-back] {
+    width:42px; min-width:42px; height:42px; min-height:42px; padding:0; align-self:center;
+  }
+  #app .mobile-active-title[data-mobile-customer] > span { gap:5px; min-width:0; }
+  #app .mobile-active-title[data-mobile-customer] > span > strong {
+    font:800 17px/1.16 var(--master-font); overflow-wrap:anywhere;
+  }
+  #app .mobile-active-title[data-mobile-customer] .mobile-purchase-etd { line-height:1.2; }
+  #app .mobile-confirmed-card { grid-template-rows:auto; row-gap:0; }
+  #app .mobile-confirmed-card > .mobile-card-amounts { grid-area:1/3; }
+  #app .mobile-confirmed-card > .mobile-card-chevron { grid-area:1/4; }
+  #app .mobile-card-description { justify-items:start; gap:3px; }
+  #app .mobile-card-name-size { display:block; min-width:0; max-width:100%; line-height:1.2; }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-name-size > strong {
+    color:inherit !important; font:800 14px/1.16 var(--master-font) !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-name-size > .mobile-card-packing {
+    color:inherit !important; font:650 13px/1.16 var(--master-font) !important;
+  }
+  #app .active-order-table.draft-column-layout #taskRows .mobile-card-description > .mobile-card-barcode {
+    font:500 11px/1.16 var(--master-font) !important;
+  }
+}
+</style></head><body class="purchase-dialog-standard">
+<header data-master-workroom-header data-app-header-search='#dashboardCustomerSearch,#poSearch,#activitySearch,#ledgerSearch' data-app-header-search-region="#app" class="purchase-header"><strong class="master-brand"><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span class="dept">Purchase Department</span><label class="company-picker"><span class="company-picker-label">Company</span><select id="companySelect" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select></label><span id="session" class="session">Verifying staff…</span></header>
+<nav aria-label="Purchase navigation"><button data-view="dashboard" class="active">Dashboard</button><button data-view="active">Active Orders</button><button data-view="po">Purchase Order</button><button data-view="payments">Payment Follow-up</button><button data-view="pohistory">Purchase History</button><button data-view="history">Activity History</button><button data-view="stock">Stock Actions</button><span id="workspaceCompany" class="company-pill">NCT</span><span class="demo">Master CMS</span></nav>
+<div id="liveStatus" class="live-status" role="status" aria-live="polite"></div><button id="refresh" type="button" class="workspace-read-retry" hidden>Retry loading</button><section id="saveTracker" class="save-tracker" aria-label="Pending save 待确认保存" role="status" hidden></section><div id="taskSignals" style="margin:0 24px"></div><main id="app"><div class="live-empty">正在读取真实采购资料…</div></main>
+<dialog id="modal"><div id="dialogContent"></div></dialog><script src="display-rows.js?v=20261206-purchase-sort-id-only-v1"></script><script src="task-info-20261124-receipt-compact-v1.js?v=20261211-purchase-split-queue-v1"></script><script src="task-grid-mobile-workroom-20261212-v7.js?v=20261212-purchase-mobile-workroom-v7"></script><script src="supplier-allocation-mobile-workroom-20261212-v5.js?v=20261212-purchase-mobile-workroom-v5"></script><script src="dashboard.js?v=20261129-purchase-english-dialogs-v1"></script><script src="task-chat-purchase-english-20261129.js?v=20261209-receipt-correction-v1"></script><script src="../master-shared/desk-delivery.js?v=20261119-master-workroom-domain-v1"></script><script src="customer-allocation-plan.js?v=20261106-purchase-waiting-borrow-v1-opening-lots-v1"></script><script src="customer-allocation-mobile-workroom-20261212.js?v=20261212-purchase-mobile-workroom-v1"></script><script src="app-mobile-workroom-20261212-v4.js?v=20261212-purchase-mobile-workroom-v4"></script><script src="stock-exceptions-purchase-english-20261129.js"></script><script src="active-layout.js?v=20261206-purchase-stock-visibility-v1"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>
