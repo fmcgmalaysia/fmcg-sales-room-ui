@@ -1,5 +1,5 @@
 {
-  "version": "20261213-purchase-mobile-po-workspace-v2",
+  "version": "20261213-warehouse-packing-cbm-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -231,9 +231,11 @@
     "purchase-live/workroom-app-header-20261212-v11.js": "b72b205fd2126281976db9218f126922b1851bfe5b81dc981c2b2edbbcd700fc",
     "purchase-live/workroom-mobile-20261212-v11.html": "be713b56c0204756b46e484ab0a4bf2107a4c58bffeff1918b4d5e70238c9402",
     "purchase-live/workroom-mobile-po-20261213.html": "71bf43453c4d46f72746c0298fd71c9abb982cb5633624738181095c7a1821ff",
-    "purchase-live/app-mobile-po-20261213.js": "66113a5181f12fb00163b7f8bc04c90ad2b1438022a33bf0604ed3d402d6b96b"
+    "purchase-live/app-mobile-po-20261213.js": "66113a5181f12fb00163b7f8bc04c90ad2b1438022a33bf0604ed3d402d6b96b",
+    "purchase-live/workroom-mobile-po-20261213-v2.html": "6b8ca3383815afc35477828f4d8bf2812e64839177830a6aecf41bdb720bbddf"
   },
   "overlay": {
-    "purchase-live/workroom-mobile-po-20261213-v2.html": "6b8ca3383815afc35477828f4d8bf2812e64839177830a6aecf41bdb720bbddf"
+    "warehouse-room/receipt-discard-packing-cbm-20261213.html": "919aff036b2a2b9280bb53c6b0bbee128bcfcdcb069c9bee8c020023f1e1df27",
+    "master-shared/desk-delivery-packing-cbm-20261213.js": "418237c8b9acd58c02d3913a59a84732f936e0545443c8eccf00ca5aa9395972"
   }
 }
