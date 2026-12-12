@@ -1353,7 +1353,9 @@ const stages=[
   }
 
   function mobilePoLedger(){
-    const records=(poData?.orders||[]).filter(row=>row.state!=='HISTORY'||row.paymentHandoff?.unreadCount>0);
+    const month=purchaseMonth(Date.now());
+    const records=(poData?.orders||[]).filter(row=>row.state!=='HISTORY'||row.paymentHandoff?.unreadCount>0||
+      purchaseMonth(row.completedAt||row.archivedAt)===month);
     const ranked=records.map(row=>({row,state:mobilePurchaseStatus(row)}))
       .sort((a,b)=>['red','orange','blue','green'].indexOf(a.state.tone)-['red','orange','blue','green'].indexOf(b.state.tone));
     const groups=[['ALL','All P.O.s'],['ACTION','Action required'],['UPDATES','Payment updates']];
