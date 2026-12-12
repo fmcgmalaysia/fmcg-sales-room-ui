@@ -1,5 +1,5 @@
 {
-  "version": "20261212-warehouse-packing-controls-v1",
+  "version": "20261212-warehouse-receipt-discard-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -198,11 +198,13 @@
     "master-shared/desk-delivery-packing-20261212.js": "1dc68470c2100098a301b84e2986a438afebd45c2ad217371dcb9fab268ab0fe",
     "support-room/workroom-packing-20261212.js": "f09cc05467f296d659e8fdcbc4be1ce4ce8d77c117a743ec5910dde96d57ae28",
     "warehouse-room/packing-20261212.html": "673319a63c4614f5d96905c9649c5c458eaf0e5f29ded535ce37a4f4ae87795a",
-    "support-room/workroom-packing-20261212.html": "8257f4ab1c2e4b5da9e180ba0bfcb9a067ebb0d17d738a9adf2846adfd7c4224"
-  },
-  "overlay": {
+    "support-room/workroom-packing-20261212.html": "8257f4ab1c2e4b5da9e180ba0bfcb9a067ebb0d17d738a9adf2846adfd7c4224",
     "warehouse-room/packing-controls-20261212.html": "fb172d670ac10207b6381076454729f3bb9b8e6f3b57a5d4d0345ec03a794ad0",
     "master-shared/desk-delivery-packing-controls-20261212.js": "2b8fecb48e0dbcb3ac8befab2bd40d5402695a4401a53865e09794f22ca5f512",
     "warehouse-room/mobile-incoming-packing-controls-20261212.css": "207021146dd62d19b319489a94164d70146a0898ab49ad6bd11cd078b34e6226"
+  },
+  "overlay": {
+    "warehouse-room/receipt-discard-20261212.html": "02d5ee0e14880fb9c6dce0d76fa8b0e2a8e3a8f199ffca49e4a4955510211cd3",
+    "warehouse-room/app-receipt-discard-20261212.js": "ccc7dc12487a46ed67d62b90116cd2361906dba29e815d40022fdc441af7ac03"
   }
 }
