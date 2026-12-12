@@ -1,5 +1,5 @@
 {
-  "version": "20261212-warehouse-receipt-discard-v1",
+  "version": "20261212-purchase-mobile-workroom-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -201,10 +201,16 @@
     "support-room/workroom-packing-20261212.html": "8257f4ab1c2e4b5da9e180ba0bfcb9a067ebb0d17d738a9adf2846adfd7c4224",
     "warehouse-room/packing-controls-20261212.html": "fb172d670ac10207b6381076454729f3bb9b8e6f3b57a5d4d0345ec03a794ad0",
     "master-shared/desk-delivery-packing-controls-20261212.js": "2b8fecb48e0dbcb3ac8befab2bd40d5402695a4401a53865e09794f22ca5f512",
-    "warehouse-room/mobile-incoming-packing-controls-20261212.css": "207021146dd62d19b319489a94164d70146a0898ab49ad6bd11cd078b34e6226"
-  },
-  "overlay": {
+    "warehouse-room/mobile-incoming-packing-controls-20261212.css": "207021146dd62d19b319489a94164d70146a0898ab49ad6bd11cd078b34e6226",
     "warehouse-room/receipt-discard-20261212.html": "02d5ee0e14880fb9c6dce0d76fa8b0e2a8e3a8f199ffca49e4a4955510211cd3",
     "warehouse-room/app-receipt-discard-20261212.js": "ccc7dc12487a46ed67d62b90116cd2361906dba29e815d40022fdc441af7ac03"
+  },
+  "overlay": {
+    "purchase-live/workroom-mobile-20261212.html": "e049ef822209edd191f7364c17e88642357a08fe74755f172c0d3676c700e92b",
+    "purchase-live/app-mobile-workroom-20261212.js": "c261fecde68624fe20380120dbd55b925285102626d42e67d938224386415de3",
+    "purchase-live/supplier-allocation-mobile-workroom-20261212.js": "881ed477ceb9ce343a4998b6223f66eb110c7c01fbdc08a8cef7153cc3083939",
+    "purchase-live/task-grid-mobile-workroom-20261212.js": "e2746e213fde13a82a825b1330aa4c49d2e8c1a3b3d575a6f346d6961a36746f",
+    "purchase-live/customer-allocation-mobile-workroom-20261212.js": "02067d8d200b8bf0aa9cb569069d64dd3e815a9b95be90abf59071b35a92988d",
+    "purchase-live/workroom-mobile-20261212.css": "853745093ad6c045b84f4657a6abef32a16bda77f2799219edd827caae80ddfe"
   }
 }
