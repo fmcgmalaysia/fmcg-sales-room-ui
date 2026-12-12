@@ -67,7 +67,14 @@
     const caughtRows=new Set();
     const confirmedSplits=new Map();
     const supplierNames=new Intl.Collator('en',{sensitivity:'base',numeric:true});
-    const sourceLocked=(row,filing=state)=>{const saved=workspace().tasks.find(item=>item.id===row.taskId);return Boolean(filing?.batchId&&saved?.procurement?.totalCtn>0||saved?.archived||saved?.salesInvoiceLocked||saved?.salesInvoiceNumber||saved?.financeSubmitted||api.financeLocked?.(row.taskId));};
+    function sourceLockStatus(row,filing=state){
+      const saved=workspace().tasks.find(item=>item.id===row.taskId);
+      if(filing?.batchId&&saved?.procurement?.totalCtn>0||saved?.archived||saved?.salesInvoiceLocked||saved?.salesInvoiceNumber||saved?.financeSubmitted)return 'locked';
+      const lookup=api.purchaseOrderStatus?.(row.taskId);
+      if(lookup==='checking'||lookup==='unavailable')return lookup;
+      return api.financeLocked?.(row.taskId)?'locked':'';
+    }
+    const sourceLocked=(row,filing=state)=>Boolean(sourceLockStatus(row,filing));
     const rowLocked=(row,filing=state)=>sourceLocked(row,filing)||Boolean(workspace().tasks.find(item=>item.id===row.taskId)?.po&&!row.amending);
     const removableDraft=(row,saved)=>Boolean(row.supplierId&&row.status!=='saved'&&(!row.taskId||
       row.taskId===state.rootId&&saved&&!saved.supplierId&&!saved.procurement?.revision&&!saved.procurement?.totalCtn&&!saved.po&&!sourceLocked(row)));
@@ -139,7 +146,9 @@
       const fresh = !state || draftKey(state) !== key || !state.dirty && !state.running;
       if(fresh){const sources=[root,...data.tasks.filter(row=>row.customerDemandTaskId===root.id)];state={company:data.company,rootId:root.id,batchId,batchVersion:root.batchAllocationVersion,counter:0,reason:'',rows:sources.map(row=>rowDraft(row,row.id)),dirty:false,running:false,current:null,issue:'',reopen:true};if(batchId){for(const row of state.rows){const saved=data.tasks.find(task=>task.id===row.taskId);if(saved?.procurement?.totalCtn>0)row.status='saved';else {row.qty=String(pendingBatch());row.paid=row.qty;}}}}
       referenceSession={};caughtRows.clear();if(state.issue==='Refreshing cost. Please wait.…'){state.issue='';state.issueTone='';}
-      state.rowLabel=api.rowLabel?.(root.id)||state.rowLabel||'';state.reopen=true;remainingRow();if(fresh)prefill(root);render(true);api.cache();
+      state.rowLabel=api.rowLabel?.(root.id)||state.rowLabel||'';state.reopen=true;remainingRow();if(fresh)prefill(root);
+      if(state.rows.some(row=>sourceLockStatus(row)==='unavailable'))api.checkPurchaseOrders?.();
+      render(true);api.cache();
     }
     function render(explicitOpen=false){
       if(!explicitOpen&&(!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog')))return;
@@ -147,7 +156,7 @@
       const history=!explicitOpen&&paidHistoryView?.context===state?paidHistoryView:null;
       paidHistoryView?.events.abort();
       const customer=workspace().customers.find(row=>row.id===root.customerId);
-      const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLocked(row));
+      const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLockStatus(row)==='locked');
       const readOnly=lockedRows.length===state.rows.length;
       const sourcing=root.quantityCases?.find(item=>item.kind==='UNPLACED'&&item.status==='OPEN');
       const cover=root.supplyAllocation;
@@ -191,8 +200,10 @@
       const failure=state.failedRow===row.key?'<small class="allocation-row-failure">Review this source</small>':'';
       if(saved?.po&&(sourceLocked(row)||!row.amending)){
         const supplier=workspace().suppliers.find(item=>item.id===row.supplierId),calc=calculation(row);
-        const fixed=sourceLocked(row),revisionCount=saved.procurement?.amendmentCount;
-        const action=fixed?'<span aria-label="Purchase order locked">🔒</span>':'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Amend P.O."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>';
+        const lock=sourceLockStatus(row),revisionCount=saved.procurement?.amendmentCount;
+        const action=lock==='checking'||lock==='unavailable'
+          ?'<small data-po-read-status role="status">'+(lock==='checking'?'Checking P.O. 正在核对':'P.O. status unavailable 采购单状态未确认')+'</small>'
+          :lock==='locked'?'<span aria-label="Purchase order locked">🔒</span>':'<button type="button" class="allocation-hand allocation-pencil" data-allocation-amend="'+esc(row.key)+'" '+(state.running||state.current||api.savePending()?'disabled':'')+' aria-label="Amend P.O."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg>'+(revisionCount>0?'<b class="allocation-revision-count">'+revisionCount+'</b>':'')+'</button>';
         const values=[supplier?.shortName||supplier?.name||row.supplierId,row.mode==='FOC'?'FOC':'Standard',row.qty,...priceKeys.map(key=>row.raw[key]+(['disc1','disc2'].includes(key)?' %':'')),money(calc.averageCostCtn),'',money(calc.amountCents/100),row.transportMode==='SELF_COLLECT'?'Self Collect':row.transportMode==='SUPPLIER_DELIVER'?'Supplier Deliver':'—'];
         return '<tr data-allocation-row="'+esc(row.key)+'" class="allocation-locked"><td><span class="allocation-person complete" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="5" r="3"/><path d="M4 18v-3a6 6 0 0 1 12 0v3z"/></svg><b>'+(index+1)+'</b></span></td>'+values.map((value,position)=>'<td>'+(position===9?action:'<span class="allocation-readonly">'+esc(value)+'</span>'+(position===2&&row.mode==='FOC'?'<small class="allocation-foc-caption">» '+esc(row.paid)+' FOC '+esc(row.free)+'</small>':''))+'</td>').join('')+'<td class="allocation-po-cell">'+savedPoLabel(saved)+failure+'</td></tr>';
       }
@@ -241,7 +252,7 @@
     }
     function renderRows(){
       document.querySelector('#allocationRows').innerHTML=state.rows.map(rowMarkup).join('');
-      const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLocked(row));
+      const lockedRows=state.rows.filter(row=>workspace().tasks.find(item=>item.id===row.taskId)?.po&&sourceLockStatus(row)==='locked');
       document.querySelector('#allocationConfirmations').innerHTML=(lockedRows.length?'<p class="allocation-lock-notice" role="note"><span aria-hidden="true">🔒</span> <strong>Purchase order locked</strong><br>Applies to locked rows only</p>':'')+'<p id="allocationStockNote" hidden></p>';update();renderHistory();
     }
     function renderHistory(){
@@ -731,6 +742,10 @@
       if(control.id==='discardSupplierAllocation'){if(state&&!state.running&&(!api.savePending()||background)&&(!state.dirty||api.confirm('Cancel unsaved supplier allocation? Confirmed sources are retained.'))){state=null;api.cache();api.modal().close();}return true;}
       return false;
     }
+    function purchaseOrdersRead(){
+      const modal=api.modal();
+      if(state&&!state.running&&!state.current&&modal.open&&modal.classList.contains('supplier-allocation-dialog')&&modal.querySelector('[data-po-read-status]'))render();
+    }
     function refreshReceiptLocks(){
       if(!state||!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog'))return;
       let locked=false;
@@ -755,7 +770,7 @@
     }
     const backgroundSaving=()=>Boolean(background||queued.length);
     const taskStatus=id=>feedback.get(id)||(background?.rootId===id||queued.some(filing=>filing.rootId===id)?{label:'Saving…',tone:'pending'}:undefined);
-    return {open,click,edit,format,keyDown,receipt,rejected,receivedWorkspace,refreshReceiptLocks,serialize,restore,syncSaveButton,backgroundSaving,taskStatus,sourceDirty:id=>[state,background,...queued,...parkedDrafts.values()].some(context=>context?.dirty&&context.rows.some(row=>row.taskId===id&&changed(row,workspace().tasks.find(saved=>saved.id===id)))),awaitingReadback:()=>confirmedSplits.size>0||Boolean(background?.needsReadback)||queued.length>0,dirty:()=>Boolean(backgroundSaving()||state?.dirty||state?.running||[...parkedDrafts.values()].some(item=>item.dirty||item.running))};
+    return {open,click,edit,format,keyDown,receipt,rejected,receivedWorkspace,purchaseOrdersRead,refreshReceiptLocks,serialize,restore,syncSaveButton,backgroundSaving,taskStatus,sourceDirty:id=>[state,background,...queued,...parkedDrafts.values()].some(context=>context?.dirty&&context.rows.some(row=>row.taskId===id&&changed(row,workspace().tasks.find(saved=>saved.id===id)))),awaitingReadback:()=>confirmedSplits.size>0||Boolean(background?.needsReadback)||queued.length>0,dirty:()=>Boolean(backgroundSaving()||state?.dirty||state?.running||[...parkedDrafts.values()].some(item=>item.dirty||item.running))};
   }
   window.purchaseSupplierAllocation={create,validate,values,net,rowDraft,changed,calculation};
 })();
