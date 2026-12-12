@@ -1,5 +1,5 @@
 {
-  "version": "20261212-warehouse-packing-loading-v1",
+  "version": "20261212-warehouse-packing-controls-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -191,9 +191,7 @@
     "purchase-live/pdfjs-5.6.205/pdf.min.mjs": "0d29c4871eff0b72f3896825f2673ddf7dfbccf815a7095a5d14f5aa68fab0e5",
     "purchase-live/pdfjs-5.6.205/pdf.worker.min.mjs": "7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179",
     "account-room/stock-adjustment-20261211.js": "a5dab92b1849835830c9da5ffca282acc11c1f6a3cbf288fd39c44554137ad23",
-    "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a"
-  },
-  "overlay": {
+    "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a",
     "warehouse-room/mobile-incoming-packing-20261212.css": "358365803dc54569c32582d2141bca5c697a731394a9f27a1fba95a89a1f29d0",
     "warehouse-room/app-packing-20261212.js": "4913f0fdbccc2eed1010b1671d7bddda1e559563601dfdf63a774d730ea398e9",
     "warehouse-room/dispatch-packing-20261212.js": "9cd6ef132805af6e3e8dbdfbb801c5f7330eae15d8aebf04328b90355cd6fa84",
@@ -201,5 +199,10 @@
     "support-room/workroom-packing-20261212.js": "f09cc05467f296d659e8fdcbc4be1ce4ce8d77c117a743ec5910dde96d57ae28",
     "warehouse-room/packing-20261212.html": "673319a63c4614f5d96905c9649c5c458eaf0e5f29ded535ce37a4f4ae87795a",
     "support-room/workroom-packing-20261212.html": "8257f4ab1c2e4b5da9e180ba0bfcb9a067ebb0d17d738a9adf2846adfd7c4224"
+  },
+  "overlay": {
+    "warehouse-room/packing-controls-20261212.html": "fb172d670ac10207b6381076454729f3bb9b8e6f3b57a5d4d0345ec03a794ad0",
+    "master-shared/desk-delivery-packing-controls-20261212.js": "2b8fecb48e0dbcb3ac8befab2bd40d5402695a4401a53865e09794f22ca5f512",
+    "warehouse-room/mobile-incoming-packing-controls-20261212.css": "207021146dd62d19b319489a94164d70146a0898ab49ad6bd11cd078b34e6226"
   }
 }
