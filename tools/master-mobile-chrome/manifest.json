@@ -1,5 +1,5 @@
 {
-  "version": "20261212-purchase-mobile-workroom-v2",
+  "version": "20261212-purchase-mobile-workroom-v3",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -209,11 +209,13 @@
     "purchase-live/supplier-allocation-mobile-workroom-20261212.js": "881ed477ceb9ce343a4998b6223f66eb110c7c01fbdc08a8cef7153cc3083939",
     "purchase-live/task-grid-mobile-workroom-20261212.js": "e2746e213fde13a82a825b1330aa4c49d2e8c1a3b3d575a6f346d6961a36746f",
     "purchase-live/customer-allocation-mobile-workroom-20261212.js": "02067d8d200b8bf0aa9cb569069d64dd3e815a9b95be90abf59071b35a92988d",
-    "purchase-live/workroom-mobile-20261212.css": "853745093ad6c045b84f4657a6abef32a16bda77f2799219edd827caae80ddfe"
-  },
-  "overlay": {
+    "purchase-live/workroom-mobile-20261212.css": "853745093ad6c045b84f4657a6abef32a16bda77f2799219edd827caae80ddfe",
     "purchase-live/app-mobile-workroom-20261212-v2.js": "910f99992fdf0c9a6d37c6825956f6161aac0e4a757d774541e783c46403a15b",
     "purchase-live/supplier-allocation-mobile-workroom-20261212-v2.js": "92404f571b5c14f74734ae09b69cb090d200b166f9a06235541721f8b7b957d5",
     "purchase-live/workroom-mobile-20261212-v2.html": "fba42f30e930660b5f02cff487050326111cd33625a4852b9e5b55bc186fe838"
+  },
+  "overlay": {
+    "purchase-live/workroom-mobile-20261212-v3.html": "b9f3b981b242c6c883697e5547a4875d56d4d4b0446c510731962bfe2826aca6",
+    "purchase-live/supplier-allocation-mobile-workroom-20261212-v3.js": "6e0c78d804dd9bb013ab11b597d301a5d4c2f5504856dcc25729c137dbd04458"
   }
 }
