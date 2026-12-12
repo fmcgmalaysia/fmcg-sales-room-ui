@@ -1,5 +1,5 @@
 {
-  "version": "20261212-purchase-po-lock-readback-v1",
+  "version": "20261212-warehouse-packing-loading-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -121,7 +121,7 @@
     "purchase-live/active-order-typography-20261125.css": "c681178a66618099d2b297f8f6f1c1a44ecacc82a5daf71e606618b9e4926f4b",
     "purchase-live/active-orders.css": "88968fdb2453c68abc6fe1ad8110c3ff113576351ed2e1329f0dabb737830a24",
     "purchase-live/app-20261124-receipt-compact-v1.js": "fe6dbf84cb347775e82c50ea8204289f30476c617b0324ad59e0d89626d9640b",
-    "purchase-live/app-20261125-dashboard-handle.js": "df8b6833d22f9418149aa500172878e07df020e057fd76a94151b8111bd74a32",
+    "purchase-live/app-20261125-dashboard-handle.js": "367c546ce60d7330ac4abf3f7caa9d95faa0595b5a886a49808364d0c2858af6",
     "purchase-live/app-20261125-sourcing-handoff.js": "526edab623cc301c2bf460ede16ece32f97723ebb3fa0ec02a60333078924055",
     "purchase-live/app.js": "b6f253e626a81c45d7997e7df339af88ea1d112ba02e6640c8879d6dc6007d20",
     "purchase-live/customer-allocation-plan.js": "12afff4999d49d356a5f1e4d3a512a8de057126a0495ed10938e1f44ff1bed96",
@@ -130,7 +130,7 @@
     "purchase-live/dashboard.js": "7f58f63a3732eccc123c23781a2bbc2a7d1b5f72138d1e11e4255a72c49a375b",
     "purchase-live/display-rows.js": "cab2648b5bf0aa9272fc7c3aa6d37a565c7a8518dc52a6c109e3c03fd3bb49be",
     "purchase-live/header.css": "22482d3cd3bc7a1a5310f54dce0213aec6ac517b7a4fddc0a204f1ab15d46fb8",
-    "purchase-live/index-20261124-split-surplus.html": "aeb0ed9491b57ee843f7631512917af641d0388824a5c63bbbf70371ab02e59e",
+    "purchase-live/index-20261124-split-surplus.html": "5a21674213f8e3124ae85d559fb124f0b6952729cf9890948fe342620b12e7ea",
     "purchase-live/index.html": "40d8475f0f24d9ddd4b87441328a7c55a20b5473f17b8a5d316b6a21e42f942b",
     "purchase-live/purchase-dialog-standard.css": "aa1a310f7c2aff67271e7318f63878fb55f6d2e71ea994498f04c162461523f7",
     "purchase-live/purchase-typography-20261125.css": "25725192d3fa4490c6437210799d7f833351a50be1122e3c476d5e2f1958cc8d",
@@ -141,7 +141,7 @@
     "purchase-live/style.css": "1349e0b7e60aba7d4bf2fd67face66daf13f0375ae90331f6790d93c7309cedf",
     "purchase-live/supplier-allocation-20261124-split-surplus.js": "c6c8130d3f2967617524ecc807f51c66b43c4d8b883618ae806fa0adff44dfd8",
     "purchase-live/supplier-allocation-20261125-discard-draft.js": "181429687802f425b01024d41fa380e70069ae95d3e16fbe77815d0332ed2105",
-    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "83374bbd83c8c8cb0e8733f0733b4aed1f6dd64de3b26c9f6ed316b146b9fad8",
+    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "8cd48e9bd836f34168217f5eb2a7396cf645d13793dfe1cfa0b6534e65163d80",
     "purchase-live/supplier-allocation.js": "17d083e031078a5cec7f2ab0862fe07600885592cf9ca791f7f7c8b3c9661773",
     "purchase-live/task-chat-purchase-english-20261129.js": "3a2792c77f20e65fdf16612a7c50f7db206ed8f0a9d2aec778c5bf3847254684",
     "purchase-live/task-grid.css": "88cc78864b72980723d2820f6f86e771884b0c550b093febd9c8231dc2064041",
@@ -194,8 +194,12 @@
     "master-shared/private-purchase-pdf.js": "9c6249c2de74c3042381fe956bbf431fff3a10a89bc7c3c1b9f55dd8f9bee15a"
   },
   "overlay": {
-    "purchase-live/app-20261125-dashboard-handle.js": "367c546ce60d7330ac4abf3f7caa9d95faa0595b5a886a49808364d0c2858af6",
-    "purchase-live/supplier-allocation-20261125-sourcing-handoff.js": "8cd48e9bd836f34168217f5eb2a7396cf645d13793dfe1cfa0b6534e65163d80",
-    "purchase-live/index-20261124-split-surplus.html": "5a21674213f8e3124ae85d559fb124f0b6952729cf9890948fe342620b12e7ea"
+    "warehouse-room/mobile-incoming-packing-20261212.css": "358365803dc54569c32582d2141bca5c697a731394a9f27a1fba95a89a1f29d0",
+    "warehouse-room/app-packing-20261212.js": "4913f0fdbccc2eed1010b1671d7bddda1e559563601dfdf63a774d730ea398e9",
+    "warehouse-room/dispatch-packing-20261212.js": "9cd6ef132805af6e3e8dbdfbb801c5f7330eae15d8aebf04328b90355cd6fa84",
+    "master-shared/desk-delivery-packing-20261212.js": "1dc68470c2100098a301b84e2986a438afebd45c2ad217371dcb9fab268ab0fe",
+    "support-room/workroom-packing-20261212.js": "f09cc05467f296d659e8fdcbc4be1ce4ce8d77c117a743ec5910dde96d57ae28",
+    "warehouse-room/packing-20261212.html": "673319a63c4614f5d96905c9649c5c458eaf0e5f29ded535ce37a4f4ae87795a",
+    "support-room/workroom-packing-20261212.html": "8257f4ab1c2e4b5da9e180ba0bfcb9a067ebb0d17d738a9adf2846adfd7c4224"
   }
 }
