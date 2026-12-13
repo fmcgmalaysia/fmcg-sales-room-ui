@@ -85,7 +85,7 @@ const margin = 32;
 const tableBottom = 68, lastTableBottom = 133;
 const paper = { plain: color('#ffffff'), line: color('#d7dce2'), cream: color('#f7f1df'), brown: color('#5b482b'), muted: color('#44536a') };
 const columns = [37, 61, 286, 381, 452, 465, 558];
-const headings = [['No.'], ['Descriptions'], ['Barcode'], ['Qty','Ctn'], ['Price','MYR/CTN'], ['Discount','Fixed MYR/CTN'], ['Total','MYR']];
+const headings = [['No.'], ['Descriptions'], ['Barcode'], ['Qty','Ctn'], ['Price','MYR/CTN'], ['Discount'], ['Total','MYR']];
 
 export async function renderPurchaseIssue(model) {
   const pdf = await PDFDocument.create({ updateMetadata: false });

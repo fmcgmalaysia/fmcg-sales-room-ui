@@ -1,5 +1,5 @@
 {
-  "version": "20261213-finance-audit-upload-width-v1",
+  "version": "20261213-po-document-steps-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -285,6 +285,11 @@
     "account-room/settlement-upload-compact-20261213.js": "23ab49c63e2c53f7847fe6441b67ecc4df40b7cd541f5d8b6e8b8c5c9cdb8ea2"
   },
   "overlay": {
-    "account-room/purchase-order-audit-upload-width-20261213.html": "885b13e15931b6516f90f87a75af69df5b92dd1bf85d71f8fb75861ba5e763e8"
+    "purchase-live/workroom-po-document-steps-20261213.html": "7036512941af14ebef00f83395bff9b9ffb898f2533f5801f350987f0c3b5e0b",
+    "account-room/purchase-order-audit-history-flash-20261213.html": "670f2bd55ade7343b838f08a1166fe2c80de8694040dcfbb344f37afe31996e8",
+    "master-shared/po-task-lanes-interactions-20261213.css": "c9809a905d5fde3906a1ae6d3efc97d40c5060dd934fecf2ebbca8f8d44e7a41",
+    "master-shared/po-task-lanes-history-flash-20261213.js": "eccab7c23a1c2f8eccaa780a04d26b53b740809d6750a2c0dbf341c92e04ca6c",
+    "purchase-live/task-grid-supplier-entry-20261213.js": "8e26956c5e6d23c850f584efe670e65c361f652e44c2263e3db4b7a04984b53d",
+    "purchase-live/app-po-document-steps-20261213.js": "9b2abcbd6e847e86df4a0af8f2d6ce2fe5a94d3738c91fbb79ff28c8149aa6bb"
   }
 }
