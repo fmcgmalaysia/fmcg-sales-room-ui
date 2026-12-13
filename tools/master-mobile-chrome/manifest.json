@@ -1,5 +1,5 @@
 {
-  "version": "20261213-po-upload-compact-v1",
+  "version": "20261213-finance-audit-upload-width-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -274,9 +274,7 @@
     "account-room/purchase-payments-po-audit-20261213.js": "574818c6fb0f0e573da002423da6571d75138a4becc9947ca1502bb8dac1bf76",
     "master-shared/private-purchase-pdf-audit-20261213.js": "bf030df67a53ef51a542d7c85e20ab7afb7381d2a8fb8adf24906942a4ea1d1e",
     "purchase-live/workroom-po-audit-20261213.html": "ecde079e0a490a6047f7152980c6d09d7a5df7b852ab05a80b391bea3a7aca9f",
-    "purchase-live/app-po-audit-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a"
-  },
-  "overlay": {
+    "purchase-live/app-po-audit-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a",
     "master-shared/po-task-lanes-desktop-compact.css": "7cf51dab39feb039c8ccd0c0845128a78456e7946060e017a84f4841b126948a",
     "purchase-live/workroom-po-audit-compact-20261213.html": "307a13b8121b47fa000aa0cd3183f54867cffa1b6195f31c4d3d566e57f62776",
     "account-room/purchase-order-audit-compact-20261213.html": "889c68570a437fbe61d43725684793107f52e39d11de698df7e48f6b8413177a",
@@ -285,5 +283,8 @@
     "account-room/purchase-payments-po-audit-compact-20261213.js": "231b04a0a7138ef4236b82058d403f5fbd66239c57296c642decd730b9e669df",
     "master-shared/po-task-lanes-history-focus-20261213.js": "70f8f66447d008d6da2ecc21f42fa7fbcb02d3270c5ed2ff92515ba1f0ce9ecf",
     "account-room/settlement-upload-compact-20261213.js": "23ab49c63e2c53f7847fe6441b67ecc4df40b7cd541f5d8b6e8b8c5c9cdb8ea2"
+  },
+  "overlay": {
+    "account-room/purchase-order-audit-upload-width-20261213.html": "885b13e15931b6516f90f87a75af69df5b92dd1bf85d71f8fb75861ba5e763e8"
   }
 }
