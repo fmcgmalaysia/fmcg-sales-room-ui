@@ -56,7 +56,13 @@
  function modal(row,title,body,foot='<button id="accountDialogDone">Close</button>'){
   dialog.innerHTML='<div class="dialog-header"><div><strong>'+esc(row.supplierName)+'</strong><h2>'+title+'</h2><p>'+company+' · '+esc(row.number)+'</p><small>Customer Est. Shipment: '+esc([...new Set((row.shipmentDates||[]).map(entry=>entry.date))].map(date=>date?date.slice(8,10)+'-'+date.slice(5,7)+'-'+date.slice(2,4):'—').join(' / ')||'—')+'</small></div><button id="closeDocuments" aria-label="Close documents">×</button></div><div class="dialog-body">'+body+'</div><footer>'+foot+'</footer>';dialog.showModal();
  }
- function files(row){modal(row,'Audit',window.accountSettlement.closure(row));dialog.classList.add('audit-dialog');}
+ function files(row){
+  const account=row.supplierAccount;
+  const steps=account&&!account.closed&&!account.canClose
+   ?'<details><summary>Resolve pending checks</summary>'+window.accountPaymentLayout.docs(row)+window.accountSettlement.tools(row)+'</details>':'';
+  modal(row,'Audit',window.accountSettlement.closure(row)+steps);
+  dialog.classList.add('audit-dialog');
+ }
  function history(row){modal(row,'P.O. History',row.history.slice().reverse().map(event=>'<div class="account-history"><b>'+esc(event.action==='SUPPLIER_INVOICE_CHECK_CHANGED'?'Transaction Check':event.action==='SUPPLIER_DOCUMENT_UPLOADED'?'Supplier '+(event.changes?.type==='PI'||event.changes?.type==='SO'?'PI / SO':event.changes?.type||'File')+' Uploaded':event.action.replaceAll('_',' '))+'</b><small>'+esc(stamp(event.time))+' · by '+esc(event.actor)+'</small><p>'+esc(event.message)+'</p></div>').join('')||'<p>No records</p>');}
  function check(row){if(save||!row.canCheck)return;modal(row,'Invoice Checked','<p>'+ (row.invoiceChecked?'Cancel the financial check. Files will return to pending.':'Confirm the final invoice and applicable documents are correct. This does not record payment.')+'</p><label class="account-field"><span>Note</span><textarea id="accountCheckReason" rows="2" maxlength="2000" placeholder="'+(row.invoiceChecked?'Cancellation reason required':'Optional check note')+'"></textarea></label><p id="accountSaveError" role="alert"></p>','<button id="accountDialogDone">Cancel</button><button class="primary" data-account-confirm="'+esc(row.id)+'">Confirm</button>');}
  let approvalRecovery=null;
@@ -135,7 +141,14 @@
   if(button.dataset.accountState){if(save||window.accountSettlement.busy())return;filter=button.dataset.accountState;cursors=[];request();return;}
   if(button.dataset.accountPage==='next'&&data?.pageInfo?.nextCursor){const next=data.pageInfo.nextCursor;cursors.push(data.currentCursor||null);request(false,next);return;}
   if(button.dataset.accountPage==='previous'&&cursors.length){const cursor=cursors.pop();request(false,cursor);return;}
-  const row=data?.orders.find(row=>row.id===(button.dataset.po||button.dataset.accountFiles||button.dataset.accountPath||button.dataset.accountCheck||button.dataset.accountConfirm||button.dataset.accountReview||button.dataset.accountDocument||button.dataset.accountProofs));if(!row)return;if(button.dataset.settlement){window.accountSettlement.edit(row,button.dataset.settlement);return;}
+  const row=data?.orders.find(row=>row.id===(button.dataset.po||button.dataset.accountFiles||button.dataset.accountPath||button.dataset.accountCheck||button.dataset.accountConfirm||button.dataset.accountReview||button.dataset.accountDocument||button.dataset.accountProofs||button.dataset.accountCreditReview));if(!row)return;if(button.dataset.settlement){window.accountSettlement.edit(row,button.dataset.settlement);return;}
+  if(button.dataset.accountCreditReview){
+   const amount=row.docsWorkflow?.overpaymentCents;
+   if(!Number.isSafeInteger(amount)||amount<=0||row.supplierAccount?.closed)return;
+   const id=esc(row.id);
+   modal(row,'Review supplier credit','<h3>MYR '+window.accountSettlement.money(amount)+'</h3><p>Confirm how the supplier is settling the overpayment.</p><div class="settlement-tools"><button data-settlement="credit" data-po="'+id+'">Retain supplier credit</button><button data-settlement="refund" data-po="'+id+'">Record received refund</button><button data-account-document="'+id+'" data-document-type="CN">View CN</button></div>');
+   return;
+  }
   if(button.dataset.accountReview){if(window.accountPaymentLayout.isClosed(row)){files(row);return;}const a=window.accountPaymentLayout.amounts(row);modal(row,'Review Payment','<div class="acc-review-facts">'+[['Requested',a.requested],['Paid',a.paid],['Balance',a.balance]].map(([label,value])=>'<div><small>'+label+' MYR</small><b>'+window.accountSettlement.money(value)+'</b></div>').join('')+'</div>'+window.accountPaymentLayout.bank(row)+window.accountPaymentLayout.pill(row)+window.accountPaymentLayout.docs(row)+'<div class="settlement-tools">'+(row.procurementHandoff?.stage==='SUBMITTED'?'<button data-settlement="handoff:TAKE_OWNERSHIP" data-po="'+esc(row.id)+'">Reviewing</button>':'')+'<button data-settlement="payment" data-po="'+esc(row.id)+'">Record Payment</button><button data-settlement="handoff:RETURN_PROCUREMENT" data-po="'+esc(row.id)+'">Report Problem</button></div><details><summary>Reconciliation and history</summary>'+window.accountSettlement.tools(row)+'<button data-account-files="'+esc(row.id)+'">All files and checks</button><button data-account-path="'+esc(row.id)+'">History</button></details>');return;}
   if(button.dataset.accountDocument){
    const type=button.dataset.documentType, flow=row.docsWorkflow||{}, isClosed=window.accountPaymentLayout.isClosed(row);
