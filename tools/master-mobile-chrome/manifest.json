@@ -1,5 +1,5 @@
 {
-  "version": "20261213-po-task-density-v1",
+  "version": "20261213-po-upload-compact-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -277,12 +277,13 @@
     "purchase-live/app-po-audit-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a"
   },
   "overlay": {
-    "master-shared/po-task-lanes-desktop-compact.css": "188c1b0d9d0085345a2435b745912582694c5e19466e6ffd2448d7347ddda6ea",
-    "purchase-live/workroom-po-audit-compact-20261213.html": "672bf460706053f1d890d1687c58cd6cfc1fc4e5579dce078e879a75964147e0",
-    "account-room/purchase-order-audit-compact-20261213.html": "b06357b1fbae79e088306c046097048a4a7256d345fc762264e768fb99f2d778",
-    "purchase-live/app-po-audit-compact-20261213.js": "e799bcf569f46b2b92aa2efea21683da884dabdcf92cbccebfde6617e3e787a4",
+    "master-shared/po-task-lanes-desktop-compact.css": "7cf51dab39feb039c8ccd0c0845128a78456e7946060e017a84f4841b126948a",
+    "purchase-live/workroom-po-audit-compact-20261213.html": "307a13b8121b47fa000aa0cd3183f54867cffa1b6195f31c4d3d566e57f62776",
+    "account-room/purchase-order-audit-compact-20261213.html": "889c68570a437fbe61d43725684793107f52e39d11de698df7e48f6b8413177a",
+    "purchase-live/app-po-audit-compact-20261213.js": "426403d29492f7d262b8b5a7cb8eef656b8c48fb28e5914b73ae272646193e77",
     "account-room/payment-layout-po-audit-compact-20261213.js": "c63e7c9322ffe2f389330a45dab7176a662ffc4d9faed536718c90da3bd06ea9",
     "account-room/purchase-payments-po-audit-compact-20261213.js": "231b04a0a7138ef4236b82058d403f5fbd66239c57296c642decd730b9e669df",
-    "master-shared/po-task-lanes-history-focus-20261213.js": "70f8f66447d008d6da2ecc21f42fa7fbcb02d3270c5ed2ff92515ba1f0ce9ecf"
+    "master-shared/po-task-lanes-history-focus-20261213.js": "70f8f66447d008d6da2ecc21f42fa7fbcb02d3270c5ed2ff92515ba1f0ce9ecf",
+    "account-room/settlement-upload-compact-20261213.js": "23ab49c63e2c53f7847fe6441b67ecc4df40b7cd541f5d8b6e8b8c5c9cdb8ea2"
   }
 }
