@@ -1,7 +1,7 @@
 import { PURCHASE_COLLECTIONS, projectPurchaseWorkspace } from 'backend/purchaseProjection.js';
 import { operationId, createOperationJournal, canonical } from 'backend/purchaseOperationJournal.js';
 import { taskEditVersion } from 'backend/purchaseTaskIdentity.js';
-import { readPurchasePlan, calculatePlanCosting, readPurchaseShares, planPurchaseShares, requireConfirmedProcurement, confirmedPurchaseState } from 'backend/purchasePlan.js';
+import { readPurchasePlan, canWithdrawPurchasePlan, calculatePlanCosting, readPurchaseShares, planPurchaseShares, requireConfirmedProcurement, confirmedPurchaseState } from 'backend/purchasePlan.js';
 import { readWarehouseReceipts, readWarehouseTask } from 'backend/warehouseReceiving.js';
 import { checkPurchaseBatch } from 'backend/shipmentBatchAllocation.js';
 import { preparePurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
@@ -54,6 +54,7 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
     const tasks=destinationNumbers.size?await store.all(PURCHASE_COLLECTIONS[company].tasks):[];
     const ids=new Set([...business.map(change=>change.id),...tasks.filter(task=>destinationNumbers.has(task.ourPoNumber)).map(task=>task.title)]);
     for(const record of records.filter(record=>record.details?.taskIds?.some(id=>ids.has(id)))){
+      if(business.some(change=>change.withdrawPlan&&record.details.taskIds.includes(change.id)))throw Error('Supplier is locked to the confirmed procurement source.');
       const permanentLock=procurementContentLock(record.details);if(permanentLock)throw Error(permanentLock);
       const handoff=record.details.procurementHandoff;
       if(handoff&&(handoff.schema!==1||!['WITHDRAWN','RETURNED'].includes(handoff.stage)))throw Error('Procurement handoff has locked this purchase order. Withdraw or request Finance return before editing.');
@@ -153,6 +154,27 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         const patch={lpCtn:average,lpPc:average/order.orderId,disc1:0,disc2:0,disc3:0,manualCostField:[...new Set([...(task.manualCostField||[]),...prices])]};
         edit(task,patch);
         recordPrice(task,{taskId:task.title,action:'PURCHASE_AVERAGE_COST_APPLIED',before:Object.fromEntries(prices.map(key=>[key,task[key]??null])),after:Object.fromEntries(prices.map(key=>[key,patch[key]])),calculation:{currency:'MYR',lineCost:input.lineCost,totalCtn:input.cartons,averageCostCtn:average,ea:order.orderId,note},supplierId:task.supplierId});
+      } else if(operation==='PLAN'&&input.withdraw===true) {
+        const {task,row}=verified(input.taskId),plan=readPurchasePlan(task,s.activity);
+        if(taskEditVersion(task)!==input.version||plan.revision!==input.planRevision)throw Error('Procurement plan changed. Refresh before saving; your input is retained.');
+        if(row.warehouse?.hasPhysicalReceipt||task.receivedQtyInCtn>0||physicalReceipt(task.title,s.activity))throw Error(RECEIPT_QTY_LOCK);
+        if(!canWithdrawPurchasePlan(task,plan,row.warehouse,s.workspace.allocations))throw Error('Supplier is locked to the confirmed procurement source.');
+        const rootId=task.customerDemandTaskId||task.title;
+        const previous=readPurchaseShares(rootId,s.activity);
+        const shares=previous.shares||planPurchaseShares(s.workspace,s.activity,rootId,task.title,plan.totalCtn).shares;
+        const otherShares=shares.filter(share=>share.taskId!==task.title);
+        if(!task.procurementSource)otherShares.push({taskId:task.title,totalCtn:0,customerCtn:0});
+        const reference=task.latestCostReference||task.originalCostSnapshot||{};
+        const patch={supplierId:'',manualCostField:[],...Object.fromEntries(prices.map(key=>[key,Number.isFinite(reference[key])?reference[key]:null]))};
+        const reason='Supplier plan withdrawn';
+        edit(task,patch);
+        Object.assign(updates[0],{withdrawPlan:true,planRevision:plan.revision,sharesRevision:previous.revision,sharesRootId:rootId,
+          draftPriceBefore:Object.fromEntries(Object.keys(patch).map(key=>[key,task[key]??null]))});
+        events.push({taskId:task.title,shareRootId:rootId,action:'PURCHASE_SOURCE_SHARES_SAVED',beforeRevision:previous.revision,
+          shares:otherShares.sort((a,b)=>a.taskId.localeCompare(b.taskId)),reason});
+        events.push({taskId:task.title,action:'PURCHASE_PLAN_SAVED',beforeRevision:plan.revision,
+          before:plan.totalCtn,after:0,totalCtn:0,extraCtn:0,draftPlan:true,withdrawn:true,
+          shipmentBatchId:'',supplierId:task.supplierId,reason});
       } else if(operation==='PLAN') {
         const {task,order}=verified(input.taskId),reason=String(input.reason||'').trim(),plan=readPurchasePlan(task,s.activity);
         if(taskEditVersion(task)!==input.version||plan.revision!==input.planRevision)throw Error('Procurement plan changed. Refresh before saving; your input is retained.');
@@ -304,6 +326,8 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
           const validations=await Promise.allSettled([(async()=>{if(change.planRevision!==undefined){
             const event=plan.events.find(event=>event.taskId===change.id&&event.action==='PURCHASE_PLAN_SAVED'),eventId=operationId(company,requestId,staff.memberId,change.id,event.action);
             if(!await readEvent(eventId)){
+              if(event.withdrawn&&current?.ourPoNumber)throw Error('Supplier is locked to the confirmed procurement source.');
+              if(event.withdrawn&&current?.receivedQtyInCtn>0)throw Error(RECEIPT_QTY_LOCK);
               if(event.totalCtn!==event.before){
                 const records=(await store.all('PurchaseOrders',{company})).filter(record=>record.company===company&&record.details?.taskIds?.includes(change.id)),poIds=[...new Set(records.map(record=>record._id).concat(change.receiptPoId||[]))];
                 for(const poId of poIds){const receipts=await store.all(names.activity,{action:'WAREHOUSE_RECEIPT_SAVED',result:'SAVED',description:poId});readWarehouseReceipts(poId,receipts);if(physicalReceipt(change.id,receipts))throw Error(RECEIPT_QTY_LOCK);}

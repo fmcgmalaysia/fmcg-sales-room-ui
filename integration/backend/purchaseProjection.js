@@ -2,7 +2,7 @@
 import { readSalesShipmentDate } from 'backend/customerShipmentPlan.js';
 import { projectPurchaseDisplayOrder } from 'backend/purchaseDisplayOrder.js';
 import { taskEditVersion, acceptedSpecialTask } from 'backend/purchaseTaskIdentity.js';
-import { readPurchasePlan, readPurchaseShares, confirmedPurchaseState } from 'backend/purchasePlan.js';
+import { readPurchasePlan, readPurchaseShares, confirmedPurchaseState, canWithdrawPurchasePlan } from 'backend/purchasePlan.js';
 import { readWarehouseTask } from 'backend/warehouseReceiving.js';
 import { readAllocations, allocationVersion, useStockVersions } from 'backend/plannerAllocation.js';
 import { readShortage, shortageVersion } from 'backend/purchaseShortage.js';
@@ -78,6 +78,8 @@ export function projectPurchaseWorkspace({ company, orders, tasks, activity, sup
     customers.set(order.customerId, { id: order.customerId, name: order.customerCompanyName });
     const snapshot = task.latestCostReference || task.originalCostSnapshot || {};
     const procurement=confirmed.plans.get(task.title)||readPurchasePlan(task,activity),warehouse=readWarehouseTask(task,activity,allocations);
+    if(procurement.withdrawn&&task.procurementSource)continue;
+    if(canWithdrawPurchasePlan(task,procurement,warehouse,allocations))procurement.withdrawable=true;
     const shipmentDate=readSalesShipmentDate(task.description,order.customerId,order.submissionId,order.estimatedShipmentDate,activity);
     const salesDemand=!task.procurementSource&&!task.specialPurchase?readSalesDemand(task.title,order.orderQtyInCtn,activity):null;
     rows.push({

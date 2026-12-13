@@ -1,5 +1,5 @@
 {
-  "version": "20261213-purchase-po-reissue-warning-v1",
+  "version": "20261213-purchase-withdraw-plan-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -242,10 +242,13 @@
     "purchase-live/app-mobile-resume-supplier-20261213.js": "1040646b426607af4ff2aab42be370a08452a368718bbf5bc4fe83810d5f81e6",
     "purchase-live/stock-exceptions-purchase-menu-20261213.js": "7be329bf2c4ecfc8dbc05a2793bea270b9e019f4ceb7fe83aeb3f630fd4ca30a",
     "purchase-live/app-order-reconciliation-20261213.js": "74ca645ab3d7d7c2cb95e7c877e3817b6100cbfef00b9ccb397bf88977ef3e95",
-    "purchase-live/workroom-order-reconciliation-20261213.html": "e91d5b5238cfe1a37f57a741da175aa7112e6185f2f1cb308dead67bda684876"
-  },
-  "overlay": {
+    "purchase-live/workroom-order-reconciliation-20261213.html": "e91d5b5238cfe1a37f57a741da175aa7112e6185f2f1cb308dead67bda684876",
     "purchase-live/app-po-reissue-warning-20261213.js": "5cd4a63bfb49dd4bba7dec01a3237d2cae6eea36c0f77d19170266eeddd5cf4d",
     "purchase-live/workroom-po-reissue-warning-20261213.html": "57f80c6ddeeaa103dad46640dc0595c3e034229e29b851cdbf3290804516c3e2"
+  },
+  "overlay": {
+    "purchase-live/app-withdraw-plan-20261213.js": "5fb8999097f7bd36444cf80d5bb6f1b0526ae10a103a893e54a681580eaffd60",
+    "purchase-live/workroom-withdraw-plan-20261213.html": "a30553b9d8283ae15fa51318180252d21f02f2c54c972606200b3e9a29497863",
+    "purchase-live/supplier-allocation-withdraw-plan-20261213.js": "13bd0492940220c9d59a068fa0dd0cb08bb4db50e601ae5898272fb10a0f9555"
   }
 }

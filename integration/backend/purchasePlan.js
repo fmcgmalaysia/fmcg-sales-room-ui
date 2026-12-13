@@ -8,12 +8,21 @@ export function readPurchasePlan(task, activity) {
     const next=pending.filter(event=>event.details?.beforeRevision===revision);
     if(next.length!==1)throw Error('Procurement plan history requires review.');
     const event=next[0],details=event.details;
-    if(event.description!==task.description||event.image!==task.imageAltText||!event.title||!Number.isSafeInteger(details.totalCtn)||details.totalCtn<1||details.totalCtn>9999)throw Error('Procurement plan identity or quantity requires review.');
+    const withdrawn=details.withdrawn===true;
+    const validQuantity=withdrawn?details.totalCtn===0&&!details.poNumber:
+      Number.isSafeInteger(details.totalCtn)&&details.totalCtn>=1&&details.totalCtn<=9999;
+    if(event.description!==task.description||event.image!==task.imageAltText||!event.title||!validQuantity)throw Error('Procurement plan identity or quantity requires review.');
     if(details.extraCtn!==undefined&&(!Number.isSafeInteger(details.extraCtn)||details.extraCtn<0||details.extraCtn>details.totalCtn))throw Error('Procurement stock quantity requires review.');
     if(details.transportMode!==undefined&&!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(details.transportMode))throw Error('Procurement transport history requires review.');
     revision=event.title;totalCtn=details.totalCtn;last=event;pending.splice(pending.indexOf(event),1);
   }
-  return {revision,totalCtn,transportMode:last?.details?.transportMode||'',costing:last?.details?.costing||null,draftPlan:last?.details?.draftPlan===true,extraCtn:Number.isSafeInteger(last?.details?.extraCtn)?last.details.extraCtn:null,extraKind:last?.details?.extraKind||'',supplierId:last?.details?.supplierId||'',updatedAt:last?.activityTime||null,updatedBy:last?.initiatedByStaffName||'',confirmedAt:last?.details?.supplierConfirmed===true?last.activityTime:null,confirmedBy:last?.details?.supplierConfirmed===true?last.initiatedByStaffName:''};
+  return {revision,totalCtn,...(last?.details?.withdrawn===true?{withdrawn:true}:{}),transportMode:last?.details?.transportMode||'',costing:last?.details?.costing||null,draftPlan:last?.details?.draftPlan===true,extraCtn:Number.isSafeInteger(last?.details?.extraCtn)?last.details.extraCtn:null,extraKind:last?.details?.extraKind||'',supplierId:last?.details?.supplierId||'',updatedAt:last?.activityTime||null,updatedBy:last?.initiatedByStaffName||'',confirmedAt:last?.details?.supplierConfirmed===true?last.activityTime:null,confirmedBy:last?.details?.supplierConfirmed===true?last.initiatedByStaffName:''};
+}
+
+export function canWithdrawPurchasePlan(task,plan,warehouse,allocations){
+  return Boolean(task.supplierId&&!task.ourPoNumber&&!task.specialPurchase&&plan.revision&&plan.totalCtn>0&&
+    !warehouse?.hasPhysicalReceipt&&!(warehouse?.accepted>0)&&!(warehouse?.rejected>0)&&!(task.receivedQtyInCtn>0)&&
+    !allocations.some(row=>row.sourceTaskId===task.title&&row.targets?.some(target=>target.quantity>0)));
 }
 
 // The plan revision owns the original inputs; legacy task prices are a derived average.
@@ -113,8 +122,9 @@ export function confirmedPurchaseState({company,tasks,activity,recoveringPoReque
     const price=plan.events.find(event=>event.action==='PURCHASE_PRICE_SAVED');
     let prior={...current};
     if(taskEditVersion(current)!==change.expected){
-      if(!price||canonical(price.after)!==canonical(change.patch)||Object.keys(change.patch).some(key=>!Object.hasOwn(price.before,key)))recoveryEvidenceError();
-      prior={...current,...price.before};
+      const before=price?price.before:change.draftPriceBefore;
+      if(!before||(price?canonical(price.after)!==canonical(change.patch):Boolean(current.ourPoNumber))||Object.keys(change.patch).some(key=>!Object.hasOwn(before,key)))recoveryEvidenceError();
+      prior={...current,...before};
       if(taskEditVersion(prior)!==change.expected||taskEditVersion({...prior,...change.patch})!==taskEditVersion(current))recoveryEvidenceError();
     }
     if(change.targetVersion&&taskEditVersion({...prior,...change.patch})!==change.targetVersion)recoveryEvidenceError();
