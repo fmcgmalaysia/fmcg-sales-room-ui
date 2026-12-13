@@ -113,3 +113,24 @@
   .po-lane { transition: transform 140ms ease-out, box-shadow 140ms ease-out; }
   .po-lane:hover { transform: translateY(-2px); }
 }
+
+/* Purchase Order and Payment Follow-up use their own document and settlement history. */
+body:has(.mobile-po-ledger) .tc-nav,
+body:has(.mobile-po-ledger) .tc-sales-inbox { display: none; }
+
+.po-lane-main { --po-step-bg: #e7efff; --po-step-text: #1a438e; }
+.po-lane-main.orange { --po-step-bg: #fff0d2; --po-step-text: #634111; }
+.po-lane-main.red { --po-step-bg: #ffe7ec; --po-step-text: #8f2038; }
+.po-lane-main.green { --po-step-bg: #e8f3ed; --po-step-text: #145234; }
+.po-lane-step:not(.pending) .po-lane-mark {
+  background: var(--po-step-bg);
+  color: var(--po-step-text);
+}
+.po-lane-step button[aria-pressed="true"] .po-lane-mark {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.po-lane-record-highlight {
+  background: #ffe6e8;
+  box-shadow: inset 3px 0 #e68e98;
+}
