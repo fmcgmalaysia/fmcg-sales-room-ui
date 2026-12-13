@@ -119,7 +119,7 @@ $w.onReady(() => {
         ok: false, identity, error: error?.message || 'Purchase data could not be loaded.' });
     }
   });
-  const purchaseEntry = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/workroom-desktop-workspace-20261213.html';
+  const purchaseEntry = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/workroom-for-stock-20261213.html';
   $w('#purchasePdfShare').setAttribute('data-workroom', purchaseEntry);
   room.src = purchaseEntry;
 });
