@@ -1149,7 +1149,7 @@ const stages=[
       return `<li class="mobile-supplier-card" data-supplier-name="${esc(search)}">
         <button type="button" class="mobile-supplier-open" data-edit-supplier="${esc(supplier.id)}" aria-label="Edit ${esc(supplier.name)}">
           <span><strong>${esc(supplier.name)}</strong>${alias?'<small>'+esc(alias)+'</small>':''}</span>
-          <span class="mobile-supplier-pencil" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/></svg></span>
+          <span class="mobile-supplier-pencil" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.5"/><path d="M10.5 14H8a5.4 5.4 0 0 0-5.4 5.4v.5a1.6 1.6 0 0 0 1.6 1.6h4M12 18.1l5.6-5.6a1.3 1.3 0 0 1 1.8 0l1.7 1.7a1.3 1.3 0 0 1 0 1.8l-5.6 5.6H12v-3.5Zm4.5-4.5 3.5 3.5"/></svg></span>
         </button>
         ${tasks.length||brands.length||alerts?`<div class="mobile-supplier-meta">
           ${brands.length?`<span class="mobile-supplier-brands">${brands.slice(0,2).map(esc).join(' · ')}${brands.length>2?' +'+(brands.length-2):''}</span>`:''}
