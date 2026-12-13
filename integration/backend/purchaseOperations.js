@@ -286,7 +286,9 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
           const members=proposed.filter(row=>saved.details?.taskIds?.includes(row.id));
           if(members.length!==(saved.details?.taskIds?.length||0)||new Set(members.map(row=>row.po)).size>1)throw Error('This P.O. has saved records. Select all its tasks when changing its number.');
         }
-        const destination=proposed.filter(row=>row.po===po).map(row=>row.id);
+        const destinationRows=proposed.filter(row=>row.po===po);
+        if(destinationRows.every(row=>row.procurement?.costing?.mode==='FOC'&&row.procurement.costing.paidCtn===0))throw Error('Include a paid product from the same supplier with FOC-only lines.');
+        const destination=destinationRows.map(row=>row.id);
         if(savedOrders.filter(row=>row.details?.taskIds?.some(id=>destination.includes(id))).length>1)throw Error('Two purchase orders with saved records cannot be merged.');
         for(const {task} of chosen){if(input.versions?.[task.title]!==taskEditVersion(task))throw Error('A task changed. Refresh before saving.');
           const patch={ourPoNumber:po,purchaseStage:['NEW_INCOMING','WAITING_FOR_PO'].includes(task.purchaseStage)?'WAITING_FOR_SUPPLIER_INV':task.purchaseStage};

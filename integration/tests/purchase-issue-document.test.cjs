@@ -120,3 +120,28 @@ test('simultaneous issue requests do not create two files',async()=>{
   assert.equal(f.allocations(),1);
   assert.equal(f.files.size,1);
 });
+
+test('FOC-only product stays on the paid P.O. at zero cost and keeps its carton quantity',async()=>{
+  const f=fixture('NCT'), [a,b]=f.workspace.tasks;
+  const {calculatePlanCosting}=load('purchasePlan.js');
+  const prices={lpPc:1.25,lpCtn:30,disc1:.1,disc2:0,disc3:2};
+  for(const line of [a,b]){
+    line.procurement.totalCtn=50;
+    line.procurement.costing=calculatePlanCosting({schema:1,mode:'NORMAL',moneySource:'PRICES',paidCtn:50,freeCtn:0,prices},50,24);
+  }
+  const zero={lpPc:0,lpCtn:0,disc1:0,disc2:0,disc3:0};
+  const costing=calculatePlanCosting({schema:1,mode:'FOC',moneySource:'PRICES',paidCtn:0,freeCtn:10,prices:zero,amountCents:0},10,24);
+  const c={...b,id:'QA-LINE-2',barcode:'9000000000002',name:'QA THIRD PRODUCT',costCurrency:'MYR',ea:24,
+    procurement:{...b.procurement,totalCtn:10,costing},warehouse:{accepted:5}};
+  f.workspace.tasks.push(c);
+  const preview=await f.preview();
+  assert.deepEqual(preview.model.groups.flat().map(line=>[line.quantity,line.amount,line.free]),[[50,125000,false],[50,125000,false],[10,0,true]]);
+  assert.equal(preview.model.totalCents||preview.model.total,250000);
+  const stockCost=load('stockValuationService.js').sourceCost(c);
+  assert.equal(stockCost.status,'CONFIRMED');
+  assert.equal(stockCost.unit,0);
+  await f.save(preview);
+  assert.equal(f.files.size,1);
+  for(const line of [a,b])line.procurement={...line.procurement,totalCtn:10,costing};
+  await assert.rejects(f.preview(),/Include a paid product/);
+});

@@ -29,7 +29,11 @@ function commercialRows(row) {
   const prices = costing?.prices ?? row;
   const title = text(row.name), barcode = text(row.barcode), packing = text(row.packing);
   const unavailable = () => Error('Issue P.O.: Confirm the paid carton price and quantity for ' + (barcode || title || 'this item') + '.');
-  if (!title || !barcode || !Number.isSafeInteger(paid) || paid < 1 || !Number.isSafeInteger(free) || free < 0 || paid + free !== totalCtn) throw unavailable();
+  if (!title || !barcode || !Number.isSafeInteger(paid) || paid < 0 || !Number.isSafeInteger(free) || free < 0 || paid + free !== totalCtn) throw unavailable();
+  if (paid === 0) {
+    if (costing?.mode !== 'FOC' || free < 1 || costing.amountCents !== 0 || costing.averageCostCtn !== 0) throw unavailable();
+    return [{ title, barcode, packing, quantity: free, unitPrice: '0.00', listUnitPrice: '0.00', discount: '', amount: 0, free: true }];
+  }
   const { lpCtn, disc1, disc2, disc3 } = prices;
   const havePrices = [lpCtn, disc1, disc2, disc3].every(Number.isFinite);
   const unit = havePrices ? lpCtn * (1 - disc1) * (1 - disc2) - disc3 : null;
@@ -63,6 +67,7 @@ export function buildPurchaseIssue({ company, order, workspace, supplier, staff 
   if (!supplier.name) throw Error('Issue P.O.: Set the supplier company name before issuing.');
   if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) throw Error('Issue P.O.: The purchase order date is unavailable.');
   const groups = rows.map(commercialRows);
+  if (groups.every(group => group.every(line => line.free))) throw Error('Issue P.O.: Include a paid product from the same supplier with FOC-only lines.');
   const total = groups.flat().reduce((sum, row) => sum + row.amount, 0);
   if (Math.round(order.amount * 100) !== total || !Number.isFinite(order.amount)) throw Error('Issue P.O.: The line amounts do not match the saved order total.');
   return {

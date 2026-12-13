@@ -28,6 +28,7 @@ function confirmedLine(purchase, line, verifiedCosting) {
       !line.barcode || !line.packing || !Number.isSafeInteger(line.ea) || line.ea < 1 ||
       !line.procurement?.costing || (line.procurement.supplierId && line.procurement.supplierId !== purchase.supplierId)) return null;
   const saved = line.procurement.costing;
+  if (saved.mode === 'FOC' && saved.paidCtn === 0) return null;
   try {
     const expected = verifiedCosting(saved, line.procurement.totalCtn, line.ea);
     if (expected.amountCents !== saved.amountCents || !Number.isFinite(saved.averageCostCtn) ||
@@ -162,7 +163,10 @@ export function projectSupplierSplitDefaults({ company, workspace, purchases, st
     }
     const stored = storedById.get(row.id);
     const snapshot = stored?.latestCostReference || stored?.originalCostSnapshot;
-    const prices = splitPrices(snapshot);
+    // Pointbase accepts a carton price without a piece price. Use the order's verified carton size.
+    const derivePiecePrice = snapshot && snapshot.lpPc == null &&
+      (snapshot.eaPerCtn == null || snapshot.eaPerCtn === row.ea);
+    const prices = splitPrices(derivePiecePrice ? { ...snapshot, lpPc: snapshot.lpCtn / row.ea } : snapshot);
     if (prices && snapshot.unitBarcode === row.barcode && snapshot.costCurrency === 'MYR' &&
         Number.isFinite(Date.parse(snapshot.capturedAt)) && (snapshot.costStatus === 'CAPTURED' ||
         (snapshot.costStatus === 'ERROR' && snapshot.productStatus === 'ACTIVE' && Array.isArray(snapshot.costIssues) && snapshot.costIssues.length &&

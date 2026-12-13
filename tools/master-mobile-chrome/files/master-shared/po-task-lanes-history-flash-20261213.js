@@ -65,6 +65,28 @@
     return Math.max(0,request.requestedCents-Math.max(0,paid-request.paidCents)-Math.max(0,credits-(request.creditAppliedCents||0)));
   }
 
+  function shortReceiptStatus(row, finance) {
+    const cases = (row.quantityCases || []).filter(item => item.kind === 'RECEIPT' && item.status !== 'RESOLVED' && item.quantity > 0);
+    const claims = row.finance?.quantityClaims || [];
+    const pending = cases.filter(item => !claims.some(claim => claim.caseId === item.id && claim.signature === item.signature));
+    const describe = items => items.length === 1 ? items[0].quantity+' CTN short' : items.length ? items.length+' short receipt lines' : '';
+    const needsDecision = pending.filter(item => item.decision?.supplierDeliveryDecision !== 'WAIT' && (!item.decision || item.decision.supplierDecision === 'PENDING'));
+    if (needsDecision.length) {
+      return {tone:finance?'red':'orange',label:'Short receipt · Confirm supplier delivery',owner:'Purchase',action:finance?'shortAudit':'receipt',detail:describe(needsDecision)};
+    }
+    const cnRequired = pending.filter(item => item.decision?.supplierDecision === 'CN_PROMISED');
+    const missingCn = cnRequired.filter(item => row.cnRequirements?.find(requirement => requirement.caseId === item.id)?.pending !== false);
+    if (missingCn.length) return {tone:'red',label:'Short receipt · Supplier CN needed',owner:'Purchase',action:finance?'shortAudit':'credit',detail:describe(missingCn)};
+    if (cnRequired.length) return {tone:finance?'red':'blue',label:'Short receipt · Match supplier CN',owner:'Finance',action:finance?'shortAudit':'credit',detail:describe(cnRequired)};
+    const followUp = pending.filter(item => item.decision?.supplierDeliveryDecision === 'WAIT' || item.decision?.supplierDecision === 'REPLENISH');
+    const unresolved = pending.filter(item => !followUp.includes(item));
+    if (unresolved.length) {
+      return {tone:finance?'red':'blue',label:'Short receipt · Review supplier response',owner:'Finance',action:finance?'shortAudit':'receipt',detail:describe(unresolved)};
+    }
+    if (followUp.length) return {tone:'blue',label:'Awaiting remaining delivery',owner:'Warehouse',action:'receipt',detail:describe(followUp)};
+    return null;
+  }
+
   function taskStatus(row, role, fallback, today) {
     const finance = role === 'ACCOUNT';
     const account = row.supplierAccount || {};
@@ -85,11 +107,14 @@
         (ownership.editable && ownership.stale) || row.paymentHandoff?.reviewStale) {
       return state('red','Check supplier documents',finance ? 'Finance' : 'Purchase','docs');
     }
+    const shortage = shortReceiptStatus(row, finance);
+    if (shortage && shortage.action !== 'credit') return shortage;
     if (diff?.waiting) return state('blue','Awaiting remaining delivery','Warehouse','receipt');
     if (diff?.waitingDecision) return state('orange','Review short receipt','Purchase','receipt');
     if (diff?.uncovered > 0) return state('red',finance ? 'Credit note needed' : 'Follow up for supplier CN','Purchase follows up',finance ? 'cn' : '',money(diff.uncovered));
     if (diff?.uncovered === null) return state('red','Review overpayment','Finance','audit');
     if (diff?.uncovered === 0 && !flow.overpaymentResolved) return state(finance ? 'orange' : 'blue',finance ? 'Review supplier credit' : 'Awaiting Finance audit','Finance',finance?'creditReview':'audit');
+    if (shortage) return shortage;
     if (account.canClose) return state(finance ? 'orange' : 'blue',finance ? 'Audit pending' : 'Awaiting Finance audit','Finance','audit');
     const activeRequest = paymentRequest(row);
     const requestStage = ['SUBMITTED','OWNED','REVIEWING'].includes(ownership.stage);
@@ -104,7 +129,11 @@
     if (finance) {
       if (row.finance?.paidCents > 0 && flow.current === false) return state('blue','Waiting for GRN','Support','receipt');
       if (row.finance?.paidCents > 0 && !currentFiles(row).some(file => file.type === 'INV')) return state('blue','Awaiting Final Invoice','Purchase','docs');
-      return state(row.financialRisk ? 'red' : 'blue',row.financialRisk ? 'Review settlement' : 'Check documents','Finance','audit');
+      if(row.financialRisk){
+        const blocker=account.blockers?.[0];
+        return state('red',blocker||'Review settlement','Finance','audit');
+      }
+      return state('blue','Check documents','Finance','audit');
     }
     return state(fallback.tone,fallback.label,fallback.tone === 'orange' ? 'Purchase' : '',fallback.open);
   }
@@ -224,5 +253,5 @@
     document.body.append(dialog);
     dialog.showModal();
   }
-  window.poTaskLanes = {render,taskStatus,currentFiles,dayLabel,previewFile};
+  window.poTaskLanes = {render,taskStatus,shortReceiptStatus,currentFiles,dayLabel,previewFile};
 })();

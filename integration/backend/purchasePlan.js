@@ -29,8 +29,12 @@ export function canWithdrawPurchasePlan(task,plan,warehouse,allocations){
 export function calculatePlanCosting(input,totalCtn,ea) {
   if(!input||input.schema!==1||!['NORMAL','FOC'].includes(input.mode)||!['PRICES','TOTAL'].includes(input.moneySource))throw Error('Check the procurement costing method.');
   const {paidCtn,freeCtn}=input,keys=['lpPc','lpCtn','disc1','disc2','disc3'],raw=input.prices;
-  if(!Number.isSafeInteger(paidCtn)||paidCtn<1||!Number.isSafeInteger(freeCtn)||freeCtn<0||paidCtn+freeCtn!==totalCtn||totalCtn>9999||input.mode==='NORMAL'&&freeCtn!==0)throw Error('Paid cartons plus FOC cartons must equal the supplier total.');
+  if(!Number.isSafeInteger(paidCtn)||paidCtn<0||!Number.isSafeInteger(freeCtn)||freeCtn<0||paidCtn+freeCtn!==totalCtn||totalCtn<1||totalCtn>9999||input.mode==='NORMAL'&&freeCtn!==0)throw Error('Paid cartons plus FOC cartons must equal the supplier total.');
   if(!Number.isSafeInteger(ea)||ea<1)throw Error('EA is unavailable. Cost cannot be calculated.');
+  if(paidCtn===0){
+    if(input.mode!=='FOC'||input.moneySource!=='PRICES'||input.amountCents!==0||!raw||keys.some(key=>raw[key]!==0))throw Error('FOC-only cartons must have a confirmed zero amount.');
+    return {schema:1,mode:'FOC',moneySource:'PRICES',paidCtn,freeCtn,totalCtn,prices:Object.fromEntries(keys.map(key=>[key,0])),amountCents:0,averageCostCtn:0,ea,manualFields:[],reference:null};
+  }
   if(!raw||keys.some(key=>input.moneySource==='TOTAL'&&raw[key]===null?false:typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<0)||raw.disc1>1||raw.disc2>1)throw Error('Confirm all original supplier prices and discounts.');
   const paidUnit=keys.every(key=>Number.isFinite(raw[key]))?raw.lpCtn*(1-raw.disc1)*(1-raw.disc2)-raw.disc3:null;
   if(paidUnit<0)throw Error('Net cost cannot be negative.');

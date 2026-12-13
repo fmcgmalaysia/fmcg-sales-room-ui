@@ -16,7 +16,7 @@ export function sourceCost(task) {
     if (cost.amountCents !== saved.amountCents || !Number.isFinite(saved.averageCostCtn)
       || Math.abs(cost.averageCostCtn - saved.averageCostCtn) > 0.000001) return { status: 'COST_REQUIRES_REVIEW', unit: null };
     // Receipts do not yet identify the paid/free composition of partial FOC lots.
-    if (cost.freeCtn > 0 && task.warehouse.accepted < plan.totalCtn) return { status: 'FOC_RECEIPT_UNCONFIRMED', unit: null };
+    if (cost.paidCtn > 0 && cost.freeCtn > 0 && task.warehouse.accepted < plan.totalCtn) return { status: 'FOC_RECEIPT_UNCONFIRMED', unit: null };
     return { status: 'CONFIRMED', unit: cost.averageCostCtn };
   } catch (_) { return { status: 'COST_REQUIRES_REVIEW', unit: null }; }
 }

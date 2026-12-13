@@ -1069,6 +1069,9 @@ const stages=[
   function poDialog(id,editNumber=false){if(savePending){showStatus(saveDiagnostic(savePending,'请先核对原保存，新的 P.O. 操作尚未开始。'),true);return;}if(drafts.size||sequenceDraft){showStatus('请先保存或取消当前价格和排列修改。',true);return;}const chosen=data.tasks.find(row=>row.id===id);if(!chosen)return;if(chosen.po&&!editNumber){if(allocationUi()?.sourceDirty(id)){showStatus('此采购来源有未保存修改，请先保存该来源；其他草稿保留。',true);return;}return reviewPo(id);}if(selected.size&&!selected.has(id)){showStatus('请点击已勾选行的 P.O. 输入框，或先清除选择。',true);return;}const rows=selected.size?data.tasks.filter(row=>selected.has(row.id)):[chosen];if(editNumber&&selected.size===1&&!chosen.supplierId&&!chosen.po){const editor=allocationUi();return editor?editor.open(chosen.id):purchasePlanEditor(chosen.id);}if(rows.some(row=>allocationUi()?.sourceDirty(row.id))){showStatus('此采购来源有未保存修改，请先保存该来源；其他草稿保留。',true);return;}if(new Set(rows.map(row=>row.supplierId)).size!==1||rows.some(row=>!row.supplierId)){showStatus('一张 P.O. 可包含不同客户，但必须属于同一供应商。',true);return;}if(rows.some(row=>!Number.isSafeInteger(row.procurement?.totalCtn)||row.procurement.totalCtn<1||!Number.isFinite(row.netCostCtn)||row.netCostCtn<0)){showStatus('请先在 Supplier 弹窗保存采购数量及成本，再开 P.O.。',true);return;}const existingPo=[...new Set(rows.map(row=>row.po))],prefill=existingPo.length===1&&existingPo[0]?existingPo[0]:company+'-PO-';
     const count=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,total=window.purchaseTaskGrid.totals(rows).amount;
     const automaticNumber=rows.every(row=>!row.po);
+    if(automaticNumber&&rows.every(row=>row.procurement?.costing?.mode==='FOC'&&row.procurement.costing.paidCtn===0)){
+      showStatus('Select a paid product from the same supplier with the FOC-only line.',true);return;
+    }
     let poNumberField='<label for="poNumber">Our P.O. *</label><input id="poNumber" maxlength="80" value="'+esc(prefill)+'" placeholder="'+company+'-PO-000000" autocomplete="off">';
     if(automaticNumber){
       const transport=chosen.procurement?.transportMode;
@@ -1511,6 +1514,8 @@ const stages=[
       return state('red','Supplier CN required','credit');
     }
     if(supplierStopped.length&&!docs.reconciled&&row.state!=='HISTORY')return state('red','Short receipt · CN review pending','credit');
+    const receiptStatus=window.poTaskLanes.shortReceiptStatus(row,false);
+    if(receiptStatus)return state(receiptStatus.tone,receiptStatus.label,receiptStatus.action);
     if(row.dueDate&&payment.dueDays<0&&Number.isSafeInteger(payment.balanceCents)&&payment.balanceCents>0)return state('red','Payment overdue','payment');
     if(docs.reconciled)return state('green','Reconciled','');
     if(row.cancelled)return state('blue','Cancelled','');
@@ -1655,7 +1660,8 @@ const stages=[
       const task=data.tasks.find(item=>item.id===line.taskId),item=exceptions.find(issue=>issue.taskId===line.taskId);
       const status={STOP:'No further delivery',WAIT:'Waiting for remaining delivery'}[item?.decision?.supplierDeliveryDecision];
       return '<div class="mobile-po-receipt"><strong>'+esc(task?.name||'Warehouse receipt')+'</strong><p>'+qtyDigits(line.accepted)+' of '+qtyDigits(line.planned)+' CTN received</p>'
-        +(status?'<small>Purchase Task · '+esc(status)+'</small>':'')+'</div>';
+        +(status?'<small>Purchase Task · '+esc(status)+'</small>':'')+
+        (open&&item?'<button type="button" class="btn" data-quantity-case="'+esc(item.id)+'">Review short receipt</button>':'')+'</div>';
     }).join('');
     const proofFiles=purchaseProofFiles(row);
     const paymentRows=[['Paid',amount(finance.paidCents)]];
