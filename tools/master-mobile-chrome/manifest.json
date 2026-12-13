@@ -1,5 +1,5 @@
 {
-  "version": "20261213-po-audit-v1",
+  "version": "20261213-po-task-density-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -266,9 +266,7 @@
     "purchase-live/workroom-for-stock-20261213.html": "78556a31362ff3ee9998a8de45c31b16fc887f6a024540ec7e36854ee7666104",
     "purchase-live/workroom-mobile-task-toolbar-20261213.html": "654ca34547fee69e60d4c57e87b4625b4c46b9289d56c6c101ae33f24c2eab5e",
     "purchase-live/app-mobile-task-toolbar-20261213.js": "61e79cb63124e40d653de2ef0e9048d5f41d8e496901a5b9759d1e294abbf386",
-    "purchase-live/supplier-allocation-mobile-task-toolbar-20261213.js": "08c15f53de19f62ab4659f7e5830b555f0501c13c9b7fdc40888919cfccf4577"
-  },
-  "overlay": {
+    "purchase-live/supplier-allocation-mobile-task-toolbar-20261213.js": "08c15f53de19f62ab4659f7e5830b555f0501c13c9b7fdc40888919cfccf4577",
     "master-shared/po-task-lanes.js": "16df4882990e7f45978185a53a020b910c46aa759b6718c6ef91bcb85aa73f93",
     "master-shared/po-task-lanes.css": "b99729e46172c1a2e792d483ce54e4e7e2241a212849e7d974b9a47c0f452580",
     "account-room/purchase-order-audit-20261213.html": "de3f1a29812a60b912e67ca33024c9498e604f42e90cf26ff84661231af74e4e",
@@ -277,5 +275,10 @@
     "master-shared/private-purchase-pdf-audit-20261213.js": "bf030df67a53ef51a542d7c85e20ab7afb7381d2a8fb8adf24906942a4ea1d1e",
     "purchase-live/workroom-po-audit-20261213.html": "ecde079e0a490a6047f7152980c6d09d7a5df7b852ab05a80b391bea3a7aca9f",
     "purchase-live/app-po-audit-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a"
+  },
+  "overlay": {
+    "master-shared/po-task-lanes-desktop-compact.css": "a4ee88c2b21191c075ce19ea6a274fadfcda826a4310ec0ec2544874d89b37ca",
+    "purchase-live/workroom-po-audit-compact-20261213.html": "69b1c4b2807b27e7d36770b158c13347c4860bbb8c8d67c558eef5df36fa95b3",
+    "account-room/purchase-order-audit-compact-20261213.html": "bb28320796185c734c68546fd1ce0005e31a37df02d7c7ff33994d5fe81f6e73"
   }
 }
