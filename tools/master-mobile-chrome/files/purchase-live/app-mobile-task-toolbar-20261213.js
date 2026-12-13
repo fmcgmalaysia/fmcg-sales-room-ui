@@ -1490,11 +1490,6 @@ const stages=[
       return state('red',handoff.stage==='RETURNED'?'Finance returned · Check supplier documents':'Action required · Check documents','docs');
     }
     if(docs.discrepancy)return state('red','GRN and Invoice differ','receipt');
-    if(row.supplierAccount?.reviewRequired)return state('red','Audit review required','po');
-    if(row.state==='HISTORY')return state('green','Archived','po');
-    if(row.supplierAccount?.closed)return state('blue','Audit complete · Awaiting sales invoice','po');
-    if(receiptCases.some(item=>item.decision?.supplierDeliveryDecision==='WAIT'))return state('blue','Awaiting remaining delivery','receipt');
-    if(receiptCases.some(item=>!item.decision?.supplierDeliveryDecision)&&cnOwed>0)return state('orange','Short receipt · Check Purchase Task','receipt');
     if(cnOwed>0){
       if(shortfall===null)return state('red','Overpayment · Finance review required','credit');
       if(shortfall>0)return state('red','CN · MYR '+paymentMoney(shortfall)+' outstanding','credit');
@@ -1563,37 +1558,39 @@ const stages=[
   }
 
   function desktopPoLedger(records,search,filters) {
+    const headings=['Created','P.O. and supplier','Customers and ETD','Payment terms','P.O. amount','Paid','Status'];
     const needle=mobilePoSearch.trim().toLowerCase();
-    const today=new Intl.DateTimeFormat("en-CA",{dateStyle:"short",timeZone:"Asia/Kuala_Lumpur"}).format(new Date());
-    const actionNames={request:"Request payment",docs:"Supplier documents",receipt:"Review receipt",credit:"View CN",po:"Review P.O."};
+    const hasMatches=records.some(({row})=>desktopPoSearchKey(row).includes(needle));
+    const today=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Kuala_Lumpur'}).format(new Date());
     const groups=records.map(({row,state})=>{
+      const customers=mobilePoCustomers(row);
+      const due=row.dueDate;
+      const days=due?Math.round((Date.parse(due)-Date.parse(today))/86400000):NaN;
+      const countdown=days<0?Math.abs(days)+'d overdue':days===0?'Due today':days+'d left';
+      const terms=row.termDays===0?'Prepaid':row.termDays>0?row.termDays+' days':'—';
+      const created=row.createdAt?'<b>'+esc(purchaseCreatedAge(row.createdAt))+'</b><small>'+esc(mobilePoDate(row.createdAt))+'</small>':'—';
+      const customerRows=customers.map(({name,dates})=>'<div><b>'+esc(name)+'</b>'+
+        (dates.length?'<small>ETD '+esc(dates.map(mobilePoDate).join(' · '))+'</small>':'')+'</div>').join('');
       const id=esc(row.id),searchKey=desktopPoSearchKey(row);
-      const status=window.poTaskLanes.taskStatus(row,"PURCHASE",state,today);
-      const section={review:"payment",invoice:"receipt",audit:"po"}[status.action]||status.action;
-      const detail=(key,content,css)=>'<button type="button" class="'+css+'" data-mobile-po-open="'+id+'" data-mobile-po-section="'+esc(key)+'">'+content+'</button>';
-      const control=(entry,label,step)=>{
-        const css=step?"":"po-lane-link";
-        if(entry.type==="PO")return entry.file&&row.taskIds?.[0]?'<button type="button" class="'+css+'" data-po-view="'+esc(row.taskIds[0])+'">'+label+'</button>':detail("po",label,css);
-        if(entry.type==="AUDIT")return '<button type="button" class="'+css+'" data-po-history="'+id+'">'+label+'</button>';
-        if(entry.file)return '<button type="button" class="'+css+'" data-lane-pdf="'+esc(entry.file.fileId)+'" data-lane-order="'+id+'">'+label+'</button><small role="status"></small>';
-        const key={DO:"receipt",GRN:"receipt",CN:"credit",PAYMENT:"payment",REQUEST:"payment"}[entry.type]||"docs";
-        return detail(key,label,css);
-      };
-      const customerList=mobilePoCustomers(row).map(({name,dates})=>'<div><strong>'+esc(name)+'</strong>'+
-        (dates.length?'<small>ETD '+esc(dates.map(window.poTaskLanes.dayLabel).join(" · "))+'</small>':"")+'</div>').join("");
-      const request=!row.procurementHandoff?.submitted&&requestQuote(row).availableCents>0&&poData.paymentRequestsConnected&&
-        status.label==="Ready to request payment";
-      const action=request?'<button class="po-lane-action" type="button" data-po-request="'+id+'">Request payment</button>':
-        actionNames[section]&&status.tone!=="green"&&status.action!=="audit"?detail(section,actionNames[section],"po-lane-action"):"";
-      return window.poTaskLanes.render(row,{role:"PURCHASE",status,searchKey,hidden:!searchKey.includes(needle),control,action,
-        customers:customerList||'<strong>'+esc(row.customerName||"—")+'</strong>',
-        orderLink:detail("po",esc(row.number),"po-lane-order"),
-        headingExtra:purchasePoNeedsReissue(row)?purchasePoReissueNotice("small"):""});
-    }).join("");
-    return '<div class="heading"><h1>Purchase Orders</h1></div><section class="mobile-po-ledger desktop-po-ledger po-lane-list">'+
+      return '<tbody data-mobile-po-search="'+esc(searchKey)+'"'+(searchKey.includes(needle)?'':' hidden')+'>'+
+        '<tr data-desktop-po-row="'+id+'"><td>'+created+(row.createdBy?'<small>by '+esc(row.createdBy)+'</small>':'')+'</td>'+
+        '<td><button type="button" class="po-number-link" data-mobile-po-open="'+id+'">'+esc(row.number)+'</button>'+
+        (purchasePoNeedsReissue(row)?purchasePoReissueNotice('small'):'')+
+        '<small>'+esc(row.supplierName||row.supplierShortName||'—')+'</small></td>'+
+        '<td class="desktop-po-customers">'+(customerRows||esc(row.customerName||'—'))+'</td>'+
+        '<td>'+esc(terms)+(due?'<small>Due '+esc(mobilePoDate(due))+'</small>':'')+
+        (Number.isFinite(days)?'<small class="desktop-po-due'+(days<=3?' urgent':'')+'">'+esc(countdown)+'</small>':'')+'</td>'+
+        '<td class="amount">'+(Number.isFinite(row.amount)?'MYR '+esc(num(row.amount)):'—')+'</td>'+
+        '<td class="amount">'+(Number.isSafeInteger(row.finance?.paidCents)?'MYR '+esc(paymentMoney(row.finance.paidCents)):'—')+'</td>'+
+        '<td><span class="desktop-po-state '+state.tone+'">'+esc(state.label)+'</span></td></tr>'+
+        mobilePoProofRow(row,purchaseProofFiles(row),true)+'</tbody>';
+    }).join('');
+    return '<div class="heading"><h1>Purchase Orders</h1></div><section class="panel mobile-po-ledger desktop-po-ledger">'+
       '<div class="desktop-po-tools">'+search+'<div class="mobile-po-filters">'+filters+'</div></div>'+
-      (poLoadError?'<p class="error" role="alert">'+esc(poLoadError)+'</p><button class="btn" id="retryPurchaseOrders">Retry</button>':"") + groups+
-      '<p class="mobile-po-empty"'+(!poData||records.some(({row})=>desktopPoSearchKey(row).includes(needle))?' hidden':'')+'>No matching purchase orders</p></section>';
+      (poLoadError?'<p class="error" role="alert">'+esc(poLoadError)+'</p><button class="btn" id="retryPurchaseOrders">Retry</button>':'')+
+      '<div class="tablewrap"><table class="po-ledger"><colgroup><col><col><col><col><col><col><col></colgroup><thead><tr>'+
+      headings.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead>'+groups+
+      '<tbody class="mobile-po-empty"'+(!poData||hasMatches?' hidden':'')+'><tr><td colspan="7" class="empty">No matching purchase orders</td></tr></tbody></table></div></section>';
   }
 
   function desktopPoSearchKey(row) {
@@ -1602,13 +1599,15 @@ const stages=[
   }
 
   function mobilePoLedger(){
-    const records=(poData?.orders||[]).filter(row=>mobilePoFilter==='ARCHIVED'?row.state==='HISTORY':row.state!=='HISTORY'||mobilePoFilter==='UPDATES'&&row.paymentHandoff?.unreadCount>0);
+    const month=purchaseMonth(Date.now());
+    const records=(poData?.orders||[]).filter(row=>row.state!=='HISTORY'||row.paymentHandoff?.unreadCount>0||
+      purchaseMonth(row.completedAt||row.archivedAt)===month);
     const ranked=records.map(row=>({row,state:mobilePurchaseStatus(row)}))
       .sort((a,b)=>['red','orange','blue','green'].indexOf(a.state.tone)-['red','orange','blue','green'].indexOf(b.state.tone));
-    const groups=[['ALL','All P.O.s'],['ACTION','Action required'],['FOLLOWUP','Payment follow-up'],['UPDATES','Payment updates'],['ARCHIVED','Archived']];
+    const groups=[['ALL','All P.O.s'],['ACTION','Action required'],['FOLLOWUP','Payment follow-up'],['UPDATES','Payment updates']];
     const filters=groups.map(([value,label])=>'<button type="button" data-mobile-po-filter="'+value+'" aria-pressed="'+(mobilePoFilter===value)+'">'+label+'</button>').join('');
     const search='<input type="search" id="mobilePoSearch" value="'+esc(mobilePoSearch)+'" placeholder="P.O., supplier or customer" aria-label="Find purchase orders">';
-    const rows=ranked.filter(({row,state})=>['ALL','ARCHIVED'].includes(mobilePoFilter)||(mobilePoFilter==='ACTION'?['red','orange'].includes(state.tone):mobilePoFilter==='FOLLOWUP'?row.procurementHandoff?.submission?.at&&!row.procurementHandoff.legacyReviewed&&row.procurementHandoff.stage!=='WITHDRAWN':row.paymentHandoff?.unreadCount>0));
+    const rows=ranked.filter(({row,state})=>mobilePoFilter==='ALL'||(mobilePoFilter==='ACTION'?['red','orange'].includes(state.tone):mobilePoFilter==='FOLLOWUP'?row.procurementHandoff?.submission?.at&&!row.procurementHandoff.legacyReviewed&&row.procurementHandoff.stage!=='WITHDRAWN':row.paymentHandoff?.unreadCount>0));
     if(desktopWorkspace.matches)return desktopPoLedger(rows,search,filters);
     const cards=rows.map(({row,state})=>{
       const customers=mobilePoCustomers(row),dates=customers.flatMap(customer=>customer.dates).sort();
@@ -2345,18 +2344,6 @@ const stages=[
       return render();
     }
     if(control.dataset.mobilePoFilter&&onMobilePo()){mobilePoFilter=control.dataset.mobilePoFilter;return render();}
-    if(control.dataset.lanePdf){
-      const row=poData?.orders.find(item=>item.id===control.dataset.laneOrder);
-      const file=row&&purchaseCurrentDocuments(row).find(item=>item.fileId===control.dataset.lanePdf);
-      if(!file)return;
-      const status=control.nextElementSibling;
-      control.disabled=true;
-      status.textContent="Opening…";
-      window.privatePurchasePdf.readFile(row,file).then(pdf=>{
-        if(control.isConnected){status.textContent="";window.poTaskLanes.previewFile(pdf);}
-      }).catch(()=>{status.textContent="Unable to open this PDF.";}).finally(()=>{control.disabled=false;});
-      return;
-    }
     if(control.dataset.mobilePoOpen)return mobilePoDetail(control.dataset.mobilePoOpen,control.dataset.mobilePoSection);
     if(control.dataset.desktopStock){
       const next=control.dataset.desktopStock;

@@ -269,13 +269,13 @@
     "purchase-live/supplier-allocation-mobile-task-toolbar-20261213.js": "08c15f53de19f62ab4659f7e5830b555f0501c13c9b7fdc40888919cfccf4577"
   },
   "overlay": {
-    "account-room/index.html": "51e65095b9b8c99b931a21cc567992a3ddfc79a80c888037cf90524c6aa7bdf2",
-    "account-room/payment-layout.js": "88ebebbc65573fcd46cab419c9b9dba7271d2c267db24ba863a7c6982f8fc67b",
-    "purchase-live/workroom-mobile-task-toolbar-20261213.html": "c456ab763fd394a15df6460590f548c0ca6a962d8343ec45b88a1ae98de85680",
-    "purchase-live/app-mobile-task-toolbar-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a",
     "master-shared/po-task-lanes.js": "16df4882990e7f45978185a53a020b910c46aa759b6718c6ef91bcb85aa73f93",
     "master-shared/po-task-lanes.css": "b99729e46172c1a2e792d483ce54e4e7e2241a212849e7d974b9a47c0f452580",
-    "account-room/purchase-payments.js": "574818c6fb0f0e573da002423da6571d75138a4becc9947ca1502bb8dac1bf76",
-    "master-shared/private-purchase-pdf.js": "bf030df67a53ef51a542d7c85e20ab7afb7381d2a8fb8adf24906942a4ea1d1e"
+    "account-room/purchase-order-audit-20261213.html": "de3f1a29812a60b912e67ca33024c9498e604f42e90cf26ff84661231af74e4e",
+    "account-room/payment-layout-po-audit-20261213.js": "88ebebbc65573fcd46cab419c9b9dba7271d2c267db24ba863a7c6982f8fc67b",
+    "account-room/purchase-payments-po-audit-20261213.js": "574818c6fb0f0e573da002423da6571d75138a4becc9947ca1502bb8dac1bf76",
+    "master-shared/private-purchase-pdf-audit-20261213.js": "bf030df67a53ef51a542d7c85e20ab7afb7381d2a8fb8adf24906942a4ea1d1e",
+    "purchase-live/workroom-po-audit-20261213.html": "ecde079e0a490a6047f7152980c6d09d7a5df7b852ab05a80b391bea3a7aca9f",
+    "purchase-live/app-po-audit-20261213.js": "1fee9a76cf2e62c2e78a6876c6f8f78abfc00c71c112f412c47d7d920bf3369a"
   }
 }

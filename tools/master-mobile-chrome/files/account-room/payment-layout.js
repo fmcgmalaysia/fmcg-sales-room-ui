@@ -80,29 +80,6 @@ function recordedInvoice(row){
   const suppliers=data?.suppliers||[...new Map(all.map(r=>[r.supplierId,{id:r.supplierId,name:r.supplierName}])).values()];
   if(view==='creditor'){const activeCount=data?.counts?.active??all.filter(row=>!isClosed(row)).length,historyCount=data?.counts?.completed??all.filter(isClosed).length;html+='<div class="acc-account-tabs"><button data-account-state="ACTIVE" class="'+(filter!=='HISTORY'?'primary':'')+'">Active <span class="acc-tab-count">'+activeCount+'</span></button><button data-account-state="HISTORY" class="'+(filter==='HISTORY'?'primary':'')+'">Completed Audits <span class="acc-tab-count">'+historyCount+'</span></button></div>';}
   html+='<div class="filters"><input id="accountSearch" aria-label="Search purchase orders" placeholder="P.O. · Supplier · Customer" value="'+esc(search)+'"><select id="accountSupplier" aria-label="Supplier"><option value="">All Suppliers</option>'+suppliers.map(r=>'<option value="'+esc(r.id)+'" '+(supplier===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select><span class="account-count">'+(data?.total??rows.length)+' records</span></div>';
-  if(view==="creditor"&&window.poTaskLanes&&matchMedia("(min-width: 1024px)").matches){
-   const today=new Intl.DateTimeFormat("en-CA",{dateStyle:"short",timeZone:"Asia/Kuala_Lumpur"}).format(new Date());
-   const lanes=rows.map(row=>{
-    const id=esc(row.id);
-    const status=window.poTaskLanes.taskStatus(row,"ACCOUNT",null,today);
-    const button=(attrs,label,css="")=>'<button type="button" class="'+css+'" '+attrs+'>'+label+'</button>';
-    const files='data-account-files="'+id+'"', review='data-account-review="'+id+'"';
-    const docs=type=>'data-account-document="'+id+'" data-document-type="'+type+'"';
-    const control=(entry,label,isStep)=>{
-     if(entry.unavailable)return "";
-     if(entry.file&&window.privatePurchasePdf?.previewControl)return window.privatePurchasePdf.previewControl(row,entry.file,label);
-     const attr={AUDIT:files,REQUEST:review,PAYMENT:'data-account-proofs="'+id+'"'}[entry.type]||docs(({SO:"PI",INV:"INVOICE"})[entry.type]||entry.type);
-     return button(attr,label,isStep?"":"po-lane-link");
-    };
-    const next={review:[review,"Review payment"],cn:row.documentWorkflowV2?['data-settlement="upload-cn" data-po="'+id+'"',"Upload CN"]:[docs("CN"),"Review CN"],
-      creditReview:['data-account-credit-review="'+id+'"','Review credit'],docs:[docs("REQUEST"),"Review documents"],invoice:[docs("INVOICE"),"Review invoice"],receipt:[docs("GRN"),"View GRN"],
-      audit:[files,status.label==="Audit pending"?"Review &amp; close":"Review audit"]}[status.action];
-    const action=next&&status.tone!=="green"?button(...next,"po-lane-action"):"";
-    return window.poTaskLanes.render(row,{role:"ACCOUNT",status,customers:purchaseFor(row),control,action,
-      orderLink:button(files,esc(row.number),"po-lane-order")});
-   }).join("");
-   return html+'<section class="po-lane-list">'+(lanes||(data?'<p>No matching records</p>':'<p>Loading records…</p>'))+'</section>'+pagination(data);
-  }
   const supplierView=view==='creditor',widths=supplierView?[100,205,205,145,130,170,80,365,80]:[100,200,220,110,140,164,164,76,null],headers=['Requested','P.O. &amp; Supplier','Purchase For','Amount MYR','Warehouse',...(!supplierView?['Status']:[]),'Docs','Pay Slip','Message',...(supplierView?['Audit']:[])];
   return html+'<section class="panel account-purchases acc-plan"><div class="table-scroll"><table class="'+(supplierView?'acc-unified':'')+'"><colgroup>'+widths.map(w=>w===null?'<col>':'<col style="width:'+w+'px">').join('')+'</colgroup><thead><tr>'+headers.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>{const a=supplierView?{requested:row.finance?.payableCents,paid:row.finance?.paidCents,balance:row.finance?.balanceCents}:view==='payments'?requestAmounts(row):amounts(row),at=row.procurementHandoff?.submission?.at||row.createdAt;return '<tr><td>'+(isClosed(row)?'':'<span class="acc-request-age">'+esc(relativeDay(at,data?.readAt||new Date().toISOString()))+'</span>')+'<small>'+esc(stamp(at))+'</small><small>by '+esc(row.procurementHandoff?.submission?.by||row.createdBy||'—')+'</small></td><td>'+identity(row)+'</td><td>'+purchaseFor(row)+'</td><td><b>'+money(supplierView&&a.requested==null?recordedInvoice(row).total:view==='payments'?a.balance:a.requested)+'</b><small>'+(supplierView?(a.requested==null?recordedInvoice(row).label:'Payable'):view==='payments'?'Request balance':'Requested')+'</small>'+(supplierView&&a.requested==null&&recordedInvoice(row).confirmable&&!isClosed(row)?'<button type="button" class="btn" data-settlement="amounts" data-po="'+esc(row.id)+'">Confirm INV/CN amounts</button>':'')+(supplierView&&inPaymentPlan(row)?'<small class="acc-request-due">Request due '+money(requestAmounts(row).balance)+'</small>':'')+(view==='payments'?'<small>Requested '+money(a.requested)+'</small>':'')+'<small>'+(supplierView?'Net paid ':'Paid ')+money(a.paid)+'</small>'+(view==='payments'?'':'<small>'+(supplierView&&a.requested==null?'Final balance pending confirmation':'Balance '+money(a.balance))+'</small>')+'</td><td>'+receiving(row)+'</td>'+(!supplierView?'<td>'+pill(row)+'</td>':'')+'<td>'+docs(row)+'</td><td>'+slip(row)+'</td><td>'+(window.departmentMessages?window.departmentMessages.cell(row,purchaseNote(row)):purchaseNote(row))+'</td>'+(supplierView?'<td>'+accountAction(row)+'</td>':'')+'</tr>';}).join('')+(rows.length?'':'<tr><td colspan="'+headers.length+'" class="acc-empty">'+(data?view==='payments'&&!search&&!supplier?'No outstanding payment requests':'No matching records':'Loading records…')+'</td></tr>')+'</tbody></table></div></section>'+pagination(data);
  }
