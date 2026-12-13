@@ -9,14 +9,14 @@ export function readPurchasePlan(task, activity) {
     if(next.length!==1)throw Error('Procurement plan history requires review.');
     const event=next[0],details=event.details;
     const withdrawn=details.withdrawn===true;
-    const validQuantity=withdrawn?details.totalCtn===0&&!details.poNumber:
+    const validQuantity=details.cancelledPoLine===true?!withdrawn&&details.totalCtn===0&&typeof details.poNumber==='string'&&Boolean(details.poNumber):withdrawn?details.totalCtn===0&&!details.poNumber:
       Number.isSafeInteger(details.totalCtn)&&details.totalCtn>=1&&details.totalCtn<=9999;
     if(event.description!==task.description||event.image!==task.imageAltText||!event.title||!validQuantity)throw Error('Procurement plan identity or quantity requires review.');
     if(details.extraCtn!==undefined&&(!Number.isSafeInteger(details.extraCtn)||details.extraCtn<0||details.extraCtn>details.totalCtn))throw Error('Procurement stock quantity requires review.');
     if(details.transportMode!==undefined&&!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(details.transportMode))throw Error('Procurement transport history requires review.');
     revision=event.title;totalCtn=details.totalCtn;last=event;pending.splice(pending.indexOf(event),1);
   }
-  return {revision,totalCtn,...(last?.details?.withdrawn===true?{withdrawn:true}:{}),transportMode:last?.details?.transportMode||'',costing:last?.details?.costing||null,draftPlan:last?.details?.draftPlan===true,extraCtn:Number.isSafeInteger(last?.details?.extraCtn)?last.details.extraCtn:null,extraKind:last?.details?.extraKind||'',supplierId:last?.details?.supplierId||'',updatedAt:last?.activityTime||null,updatedBy:last?.initiatedByStaffName||'',confirmedAt:last?.details?.supplierConfirmed===true?last.activityTime:null,confirmedBy:last?.details?.supplierConfirmed===true?last.initiatedByStaffName:''};
+  return {revision,totalCtn,...(last?.details?.withdrawn===true?{withdrawn:true}:{}),...(last?.details?.cancelledPoLine===true?{cancelledPoLine:true}:{}),transportMode:last?.details?.transportMode||'',costing:last?.details?.costing||null,draftPlan:last?.details?.draftPlan===true,extraCtn:Number.isSafeInteger(last?.details?.extraCtn)?last.details.extraCtn:null,extraKind:last?.details?.extraKind||'',supplierId:last?.details?.supplierId||'',updatedAt:last?.activityTime||null,updatedBy:last?.initiatedByStaffName||'',confirmedAt:last?.details?.supplierConfirmed===true?last.activityTime:null,confirmedBy:last?.details?.supplierConfirmed===true?last.initiatedByStaffName:''};
 }
 
 export function canWithdrawPurchasePlan(task,plan,warehouse,allocations){

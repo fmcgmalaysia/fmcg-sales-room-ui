@@ -29,23 +29,27 @@ export function purchaseDocumentDeleteBlocker(row,details,document,staff){
 }
 
 // A stored identity survives number changes. Tasks and supplier plans remain authoritative.
-export function projectPurchaseOrders({company,workspace,records,now=new Date()}) {
+export function projectPurchaseOrders({company,workspace,records,now=new Date(),includeCancelled=false}) {
   if(!['NCT','GHR'].includes(company)||workspace.company!==company)throw Error('Select NCT or GHR.');
   const groups=new Map(),used=new Set();
   for(const row of workspace.tasks.filter(row=>text(row.po))) {
     const key=groupKey(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);
   }
-  return [...groups.values()].map(rows=>{
-    const taskIds=rows.map(row=>row.id).sort(),first=rows[0];
-    const matches=records.filter(record=>record.company===company&&record.details?.taskIds?.some(id=>taskIds.includes(id)));
+  return [...groups.values()].map(allRows=>{
+    const rows=allRows.filter(row=>!row.procurement?.cancelledPoLine);
+    const cancelledTaskIds=allRows.filter(row=>row.procurement?.cancelledPoLine).map(row=>row.id);
+    const cancelled=rows.length===0;
+    if(cancelled&&!includeCancelled)return null;
+    const allTaskIds=allRows.map(row=>row.id).sort(),taskIds=rows.map(row=>row.id).sort(),first=rows[0]||allRows[0];
+    const matches=records.filter(record=>record.company===company&&record.details?.taskIds?.some(id=>allTaskIds.includes(id)));
     if(matches.length>1)throw Error('These tasks belong to different saved purchase orders. Review their P.O. association.');
     const record=matches[0],details=record?.details||{};
-    if(record&&(used.has(record._id)||details.taskIds.some(id=>!taskIds.includes(id))))throw Error('A saved purchase order was split. Restore its task association before editing it.');
+    if(record&&(used.has(record._id)||details.taskIds.some(id=>!allTaskIds.includes(id))))throw Error('A saved purchase order was split. Restore its task association before editing it.');
     if(record)used.add(record._id);
-    const events=new Map();for(const row of rows)for(const event of row.history||[])if(event.result==='SAVED'&&event.action.startsWith('PURCHASE_'))events.set(event.id,event);
+    const events=new Map();for(const row of allRows)for(const event of row.history||[])if(event.result==='SAVED'&&event.action.startsWith('PURCHASE_'))events.set(event.id,event);
     const history=[...events.values()].sort((a,b)=>String(a.time).localeCompare(String(b.time)));
     const assigned=history.find(event=>event.action==='PURCHASE_PO_ASSIGNED');
-    const id=record?._id||operationId(company,'PURCHASE_ORDER',taskIds);
+    const id=record?._id||operationId(company,'PURCHASE_ORDER',allTaskIds);
     const supplier=workspace.suppliers.find(item=>item.id===first.supplierId),customer=workspace.customers.find(item=>item.id===first.customerId);
     const complete=rows.every(row=>Number.isSafeInteger(row.procurement?.totalCtn)&&row.procurement.totalCtn>0&&['lpCtn','disc1','disc2','disc3'].every(key=>finite(row[key]))&&row.lpCtn*(1-row.disc1)*(1-row.disc2)-row.disc3>=0);
     const amount=complete?rows.reduce((sum,row)=>sum+(row.procurement.costing?.amountCents??Math.round((row.lpCtn*(1-row.disc1)*(1-row.disc2)-row.disc3)*row.procurement.totalCtn*100)),0)/100:null;
@@ -61,7 +65,7 @@ export function projectPurchaseOrders({company,workspace,records,now=new Date()}
     const creditTransfers=(workspace.creditTransfers||[]).filter(entry=>entry.sourceId===id||entry.targetId===id);
     const cnRequirements=receiptCnRequirements(quantityCases,documents);
     const stockCases=rows.flatMap(row=>row.warehouse?.stock?.cases||[]),stockIssues=stockCases.filter(row=>row.status!=='RESOLVED');
-    const projected={id,...(rows.some(row=>row.procurementSavePending)?{procurementSavePending:true}:{}),paymentRequestRevision:details.paymentRequestRevision||null,version:operationId(record||null,taskIds,rows.map(row=>row.editVersion),rows.map(row=>row.warehouse),shortageIssues,creditTransfers,...(quantityCases.length?[quantityCases.map(item=>[item.id,item.signature,item.decision?.revision||null])]:[]),...(rows.some(row=>row.procurement?.transportMode)?[rows.map(row=>[row.id,row.procurement?.transportMode||''])]:[])),contentVersion,taskIds,shortageIssues,quantityCases,cnRequirements,stockIssues,stockCases,creditTransfers,
+    const projected={id,...(cancelledTaskIds.length?{allTaskIds,cancelledTaskIds,cancelled}:{}),...(allRows.some(row=>row.procurementSavePending)?{procurementSavePending:true}:{}),paymentRequestRevision:details.paymentRequestRevision||null,version:operationId(record||null,taskIds,rows.map(row=>row.editVersion),rows.map(row=>row.warehouse),shortageIssues,creditTransfers,...(quantityCases.length?[quantityCases.map(item=>[item.id,item.signature,item.decision?.revision||null])]:[]),...(rows.some(row=>row.procurement?.transportMode)?[rows.map(row=>[row.id,row.procurement?.transportMode||''])]:[])),contentVersion,taskIds,shortageIssues,quantityCases,cnRequirements,stockIssues,stockCases,creditTransfers,
       procurementRevision,procurementContentLocked:Boolean(procurementContentLock(details)),procurementLockReason:procurementContentLock(details),
       number:first.po,company,currency:'MYR',customerId:first.customerId,customerIds:[...new Set(rows.map(row=>row.customerId))],customers:[...new Set(rows.map(row=>row.customerId))].map(id=>({id,name:workspace.customers.find(customer=>customer.id===id)?.name||id})),customerName:[...new Set(rows.map(row=>{const item=workspace.customers.find(customer=>customer.id===row.customerId);return item?.shortName||item?.name||row.customerId;}))].join(' / '),
       shipmentDates:[...new Map(rows.map(row=>[row.orderId,{orderId:row.orderId,customerId:row.customerId,date:row.estimatedShipmentDate,updatedAt:row.shipmentDate?.at||'',updatedBy:row.shipmentDate?.by||''}])).values()],
@@ -71,7 +75,7 @@ export function projectPurchaseOrders({company,workspace,records,now=new Date()}
       receiptLines:rows.map(row=>({taskId:row.id,hasReceipt:Boolean(row.warehouse)&&row.warehouse.hasPhysicalReceipt!==false,planned:row.procurement?.totalCtn,accepted:row.warehouse?.accepted||0,issue:row.warehouse?.issue===true,decision:row.shortage||null})),
       warehouse:{connected:true,receivedCtn:rows.reduce((sum,row)=>sum+(row.warehouse?.accepted||0),0),complete:rows.every(row=>row.warehouse&&row.warehouse.accepted===row.procurement?.totalCtn&&!row.warehouse.issue),issues:rows.some(row=>row.warehouse?.issue===true)},
       termDays,invoiceDate,dueDate:purchaseInvoiceDueDate(invoiceDate||(details.documentWorkflowV2?documents.find(doc=>doc.fileId===details.procurementHandoff?.submission?.paymentRequest?.basisFileId)?.date:null),termDays),
-      chasePayment:details.chasePayment===true,state:'ACTIVE',documents,documentStatus:purchaseDocumentState(documents,details.finalInvoiceComplete===true),
+      chasePayment:details.chasePayment===true,state:cancelled?'HISTORY':'ACTIVE',...(cancelled?{completedAt:history.at(-1)?.time||null}:{}),documents,documentStatus:purchaseDocumentState(documents,details.finalInvoiceComplete===true),
       status:'Awaiting payment records',canArchive:false,archiveBlockers:['Warehouse receipt closure','Completed supplier payment','Final Account verification'],
       history:[...history,...(details.audit||[])].sort((a,b)=>String(a.time).localeCompare(String(b.time))),
       updatedAt:date(details.updatedAt),readAt:now.toISOString()};
@@ -81,11 +85,11 @@ export function projectPurchaseOrders({company,workspace,records,now=new Date()}
     const documentReviewRequired=reviewed?[]:purchaseDocumentReview(documents,procurementRevision,commercialEvents);
     const reviewedDocuments=documents.map(doc=>({...doc,requiresProcurementReview:documentReviewRequired.includes(doc.fileId)}));
     return {...settlement,...payment,documents:reviewedDocuments,documentReviewRequired,documentStates:purchaseDocumentStates(reviewedDocuments,details.documentIssues||[],cnRequirements),procurementHandoff:projectProcurementHandoff(settlement,details)};
-  }).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||a.number.localeCompare(b.number));
+  }).filter(Boolean).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||a.number.localeCompare(b.number));
 }
 
 export function purchaseOrderList({company,workspace,records,staff,now=new Date()}) {
-  return projectPurchaseOrders({company,workspace,records,now}).map(row=>{
+  return projectPurchaseOrders({company,workspace,records,now,includeCancelled:true}).map(row=>{
     const details=records.find(record=>record._id===row.id)?.details||{};
     return {...row,documents:row.documents.map(document=>{const deleteBlocker=purchaseDocumentDeleteBlocker(row,details,document,staff);return {...document,deleteAllowed:!deleteBlocker,deleteBlocker};})};
   });
@@ -112,8 +116,9 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
   async function previewIssue(company,staff,taskId,canIssue=false){
     if(!issueDocument||!names[company]||typeof taskId!=='string'||!taskId||taskId.length>128)throw Error('Issue P.O.: Select an existing purchase order.');
     const workspace=await readWorkspace(company,staff);
-    const row=(await list(company,staff,workspace)).find(item=>item.taskIds.includes(taskId));
+    const row=(await list(company,staff,workspace)).find(item=>item.taskIds.includes(taskId)||item.cancelledTaskIds?.includes(taskId));
     if(!row)throw Error('Issue P.O.: The purchase order is unavailable.');
+    if(row.cancelled)return {blocker:'This P.O. was cancelled.'};
     const document=activePo(row);
     if(document)return {fileId:document.fileId,number:row.number};
     requireConfirmedProcurement(row);
@@ -193,7 +198,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
     }
     return journal({collection:names[company].activity,scope:company+'/PURCHASE',requestId,staff,recoverCompleted:undefined,input:{purchaseOrder:journalInput},prepare:async()=>{
       const workspace=issuing?await readWorkspace(company,staff):null;
-      const rows=await list(company,staff,workspace),row=rows.find(row=>row.id===input.id);
+      const rows=await list(company,staff,workspace),row=rows.find(row=>row.id===input.id&&!row.cancelled);
       requireConfirmedProcurement(row);
       if(!row||row.version!==input.version)throw Error('Purchase order changed. Refresh before saving; your input is retained.');
       const current=await store.read(PURCHASE_ORDER_COLLECTION,row.id),before=current?.details||{};
@@ -280,7 +285,7 @@ export function createPurchaseOrderOperations({store,readWorkspace,names,documen
         patch={termDays:input.termDays};
       }
       const at=now().toISOString(),event={id:operationId(company,requestId,staff.memberId,'PO_AUDIT'),action:input.action==='ACK_PAYMENT'?'PAYMENT_NOTIFICATION_ACKNOWLEDGED':upload?'SUPPLIER_DOCUMENT_UPLOADED':input.action==='CHASE'?'PAYMENT_CHASE_CHANGED':'PAYMENT_TERM_CHANGED',time:at,actor:staff.staffName,actorStaffId:staff.staffId,result:'SAVED',message:reason,changes:upload?{type:documentInput.type,number:text(documentInput.number),date:patch.documents.at(-1).date,fileId:upload.fileId,name:upload.name,reason,...(input.type==='CN'?{cnReason:input.cnReason,receiptCaseId:text(input.receiptCaseId),receiptCaseSignature:text(input.receiptCaseSignature),receiptDecisionRevision:text(input.receiptDecisionRevision),date:patch.documents.at(-1).date}:{})}:{before:Object.fromEntries(Object.keys(patch).map(key=>[key,row[key]])),after:patch,reason}};
-      const record={...(current||{}),_id:row.id,title:row.id,company,details:{...before,taskIds:row.taskIds,createdAt:row.createdAt,createdBy:row.createdBy,...patch,updatedAt:at,audit:[...(before.audit||[]),event]}};
+      const record={...(current||{}),_id:row.id,title:row.id,company,details:{...before,taskIds:row.allTaskIds||row.taskIds,createdAt:row.createdAt,createdBy:row.createdBy,...patch,updatedAt:at,audit:[...(before.audit||[]),event]}};
       if('procurementHandoff' in patch&&patch.procurementHandoff)event.action='PROCUREMENT_'+input.action;
       if(input.action==='DOCUMENT_ISSUE_RESPONSE')event.action='SUPPLIER_DOCUMENT_ISSUE_RESPONSE';
       return {record,expected:current?operationId(current):null,expectedVersion:row.version,expectedBasis:procurementSubmissionVersion(row),event,...(upload?{upload}:{}),...(issuedSupplier?{issuedSupplier}:{})};

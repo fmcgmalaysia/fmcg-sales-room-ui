@@ -25,7 +25,7 @@ export function createPurchaseSourceOperations({store,names,readWorkspace,now=()
    const pendingReplacement=workspace.tasks.filter(row=>row.customerDemandTaskId===parent?.id&&row.supplyPurpose==='REPLACE_GAP'&&!row.po).reduce((n,row)=>n+Math.min(row.procurement?.totalCtn||0,row.replacementLimit||0),0);
    if(replacement&&(!Number.isSafeInteger(input.quantity)||input.quantity<1||input.quantity>Math.max(0,(parent?.supplyAllocation?.gap||0)-pendingReplacement)||parent?.borrowingReceivable>0))throw Error('Replacement exceeds the confirmed supply gap. Use Repay for a borrowing responsibility.');
    if(!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(input.transportMode))throw Error('Select Supplier Deliver or Self Collect before saving.');
-   if(!parent||parent.archived||parent.procurementSource||parent.specialPurchase||(!draftPlan&&!parent.po)||!parent.procurement?.totalCtn)throw Error('Select an existing customer demand with a saved first supplier purchase.');
+   if(!parent||parent.archived||parent.procurementSource||parent.specialPurchase||(!draftPlan&&!parent.po)||(!parent.procurement?.totalCtn&&!parent.procurement?.cancelledPoLine))throw Error('Select an existing customer demand with a saved first supplier purchase.');
    if(!Number.isSafeInteger(input.quantity)||input.quantity<1||input.quantity>9999||(!reason&&!input.costing)||reason.length>2000)throw Error('Enter whole cartons and the additional purchase reason.');
    const ordered=workspace.tasks.filter(row=>row.id===parent.id||row.customerDemandTaskId===parent.id).reduce((sum,row)=>sum+(row.procurement?.totalCtn||0),0);
    let batchContext;

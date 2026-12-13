@@ -36,7 +36,7 @@ function nextPoNumber(company,tasks,activity,savedOrders,at){
 }
 function requirePoAttachment(workspace,number){
   const destination=workspace.tasks.filter(row=>normalizePoNumber(row.po)===number);
-  if(!destination.length||destination.some(row=>row.archived||row.warehouse?.hasPhysicalReceipt))throw Error('This P.O. is unavailable for adding products.');
+  if(!destination.some(row=>!row.procurement?.cancelledPoLine)||destination.some(row=>row.archived||row.warehouse?.hasPhysicalReceipt))throw Error('This P.O. is unavailable for adding products.');
 }
 export function createPurchaseOperations({store,now=()=>new Date()}) {
   const journal=createOperationJournal({store,now});
@@ -100,6 +100,7 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
     return journal({collection:names.activity,scope:company+'/PURCHASE',requestId,staff,input:{operation,input},recoverCompleted,prepare:async()=>{
       const s=await state(company,staff),updates=[],events=[];let displayOrder,automaticPoNumber,attachToPo;preparedWorkspace=s.workspace;
       const verified=id=>{requireConfirmedProcurement(s.workspace,[id]);const row=s.workspace.tasks.find(row=>row.id===id);if(!row||row.archived)throw Error('Active accepted task required.');
+        if(row.procurement?.cancelledPoLine&&['EDIT','AVERAGE_COST','PO'].includes(operation))throw Error('Cancel P.O. line: This line was cancelled. Use a new supplier source.');
         const task=s.tasks.find(task=>task.title===id);if(!task)throw Error('Task missing.');
         const order=s.orders.find(order=>order.title===task.description&&order.sourceLineId===task.imageAltText);if(!order||order.salesInvoiceNumber)throw Error('Customer invoice has locked this transaction.');return {row,task,order};};
       const edit=(task,patch)=>{const existing=updates.find(change=>change.id===task._id);if(existing)Object.assign(existing.patch,patch);else updates.push({id:task._id,expected:taskEditVersion(task),patch,orderId:task.description,lineId:task.imageAltText});};
@@ -154,6 +155,25 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         const patch={lpCtn:average,lpPc:average/order.orderId,disc1:0,disc2:0,disc3:0,manualCostField:[...new Set([...(task.manualCostField||[]),...prices])]};
         edit(task,patch);
         recordPrice(task,{taskId:task.title,action:'PURCHASE_AVERAGE_COST_APPLIED',before:Object.fromEntries(prices.map(key=>[key,task[key]??null])),after:Object.fromEntries(prices.map(key=>[key,patch[key]])),calculation:{currency:'MYR',lineCost:input.lineCost,totalCtn:input.cartons,averageCostCtn:average,ea:order.orderId,note},supplierId:task.supplierId});
+      } else if(operation==='PLAN'&&input.cancelPoLine===true) {
+        const {task,row}=verified(input.taskId),plan=readPurchasePlan(task,s.activity);
+        if(taskEditVersion(task)!==input.version||plan.revision!==input.planRevision)throw Error('Procurement plan changed. Refresh before saving; your input is retained.');
+        if(!task.supplierId||!task.ourPoNumber||task.specialPurchase||!(plan.totalCtn>0)||input.totalCtn!==0)throw Error('Cancel P.O. line: Select an active issued supplier line.');
+        if(row.warehouse?.hasPhysicalReceipt||task.receivedQtyInCtn>0||physicalReceipt(task.title,s.activity))throw Error(RECEIPT_QTY_LOCK);
+        if(s.workspace.allocations.some(source=>source.sourceTaskId===task.title&&source.targets?.some(target=>target.quantity>0)))throw Error('Cancel P.O. line: The source has a stock allocation. Review the source first.');
+        const siblings=s.workspace.tasks.filter(item=>item.po===row.po&&item.supplierId===row.supplierId);
+        requireConfirmedProcurement(s.workspace,siblings.map(item=>item.id));
+        const cancelWholePo=!siblings.some(item=>item.id!==row.id&&!item.procurement?.cancelledPoLine);
+        if(input.cancelWholePo!==cancelWholePo)throw Error('Cancel P.O. line: The remaining lines changed. Reopen the confirmation.');
+        const rootId=task.customerDemandTaskId||task.title;
+        const allocation=planPurchaseShares(s.workspace,s.activity,rootId,task.title,0);
+        const reason=cancelWholePo?'Supplier cannot fulfil · P.O. cancelled':'Supplier cannot fulfil · P.O. line cancelled';
+        edit(task,{});
+        Object.assign(updates[0],{planRevision:plan.revision,sharesRevision:allocation.beforeRevision,sharesRootId:rootId,
+          receiptPoId:operationId(company,'PURCHASE_ORDER',siblings.map(item=>item.id).sort())});
+        events.push({taskId:task.title,shareRootId:rootId,action:'PURCHASE_SOURCE_SHARES_SAVED',beforeRevision:allocation.beforeRevision,shares:allocation.shares,reason});
+        events.push({taskId:task.title,action:'PURCHASE_PLAN_SAVED',beforeRevision:plan.revision,before:plan.totalCtn,after:0,totalCtn:0,extraCtn:0,
+          cancelledPoLine:true,reason,supplierId:task.supplierId,poNumber:task.ourPoNumber});
       } else if(operation==='PLAN'&&input.withdraw===true) {
         const {task,row}=verified(input.taskId),plan=readPurchasePlan(task,s.activity);
         if(taskEditVersion(task)!==input.version||plan.revision!==input.planRevision)throw Error('Procurement plan changed. Refresh before saving; your input is retained.');
@@ -179,6 +199,7 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
         const {task,order}=verified(input.taskId),reason=String(input.reason||'').trim(),plan=readPurchasePlan(task,s.activity);
         if(taskEditVersion(task)!==input.version||plan.revision!==input.planRevision)throw Error('Procurement plan changed. Refresh before saving; your input is retained.');
         const supplierId=input.supplierId===undefined?task.supplierId:input.supplierId,patch={};
+        if(plan.cancelledPoLine)throw Error('Cancel P.O. line: This line was cancelled. Use a new supplier source.');
         if(!['SUPPLIER_DELIVER','SELF_COLLECT'].includes(input.transportMode))throw Error('Select Supplier Deliver or Self Collect before saving.');
         if(plan.costing&&!input.costing)throw Error('Retain the original procurement costing inputs when editing this plan.');
         const costing=input.costing?calculatePlanCosting(input.costing,input.totalCtn,order.orderId):null;
@@ -327,10 +348,10 @@ export function createPurchaseOperations({store,now=()=>new Date()}) {
             const event=plan.events.find(event=>event.taskId===change.id&&event.action==='PURCHASE_PLAN_SAVED'),eventId=operationId(company,requestId,staff.memberId,change.id,event.action);
             if(!await readEvent(eventId)){
               if(event.withdrawn&&current?.ourPoNumber)throw Error('Supplier is locked to the confirmed procurement source.');
-              if(event.withdrawn&&current?.receivedQtyInCtn>0)throw Error(RECEIPT_QTY_LOCK);
+              if((event.withdrawn||event.cancelledPoLine)&&current?.receivedQtyInCtn>0)throw Error(RECEIPT_QTY_LOCK);
               if(event.totalCtn!==event.before){
                 const records=(await store.all('PurchaseOrders',{company})).filter(record=>record.company===company&&record.details?.taskIds?.includes(change.id)),poIds=[...new Set(records.map(record=>record._id).concat(change.receiptPoId||[]))];
-                for(const poId of poIds){const receipts=await store.all(names.activity,{action:'WAREHOUSE_RECEIPT_SAVED',result:'SAVED',description:poId});readWarehouseReceipts(poId,receipts);if(physicalReceipt(change.id,receipts))throw Error(RECEIPT_QTY_LOCK);}
+                for(const poId of poIds){const receipts=await store.all(names.activity,{action:'WAREHOUSE_RECEIPT_SAVED',result:'SAVED',description:poId});const receipt=readWarehouseReceipts(poId,receipts);if(physicalReceipt(change.id,receipts)||event.cancelledPoLine&&receipt.lines.some(line=>line.taskId===change.id))throw Error(RECEIPT_QTY_LOCK);}
               }
               if(change.shipmentBatch)checkPurchaseBatch((await state(company,staff)).workspace,change.shipmentBatchRoot,change.shipmentBatch,event.totalCtn-(event.before||0));
               if(!current||taskEditVersion(current)!==change.expected&&taskEditVersion(current)!==change.targetVersion||readPurchasePlan(current,await store.all(names.activity,{action:'PURCHASE_PLAN_SAVED',result:'SAVED',imageAltText:current.title})).revision!==change.planRevision)throw Error('Procurement plan changed while this save was pending.');
