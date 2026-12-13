@@ -119,5 +119,7 @@ $w.onReady(() => {
         ok: false, identity, error: error?.message || 'Purchase data could not be loaded.' });
     }
   });
-  room.src = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/index-20261124-split-surplus.html?v=20261211-purchase-create-po-mobile-gutters-v1';
+  const purchaseEntry = 'https://fmcgmalaysia.github.io/fmcg-sales-room-ui/purchase-live/workroom-native-pdf-share-20261213.html';
+  $w('#purchasePdfShare').setAttribute('data-workroom', purchaseEntry);
+  room.src = purchaseEntry;
 });
