@@ -33,7 +33,8 @@
   .po-lane .po-lane-main.orange {
     --lane-surface: #fbf6ec;
     --lane-status-bg: #f6e9ce;
-    --lane-accent: #b44a00;
+    --lane-accent: #8a5015;
+    --lane-number-bg: #f58a00;
   }
 
   .po-lane .po-lane-main.red {
@@ -56,12 +57,16 @@
     width: 42px;
     display: grid;
     place-items: center;
-    background: var(--lane-accent);
+    background: var(--lane-number-bg, var(--lane-accent));
     color: #fff;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     font-weight: 750;
     pointer-events: none;
+  }
+
+  .po-lane-main.orange::before {
+    text-shadow: -1px 0 #633000, 1px 0 #633000, 0 -1px #633000, 0 1px #633000;
   }
 
   .po-lane-identity .po-lane-order {
