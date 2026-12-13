@@ -1,5 +1,5 @@
 {
-  "version": "20261213-purchase-cancel-po-line-v1",
+  "version": "20261213-purchase-desktop-workspace-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -255,11 +255,14 @@
     "purchase-live/workroom-stored-po-preview-20261213.html": "d521eb05a62b0e5ae4ac5a32244a307168aa30a4d1ea7732bf9b567c363da637",
     "purchase-live/workroom-withdraw-stock-20261213.html": "a21abc40c9b7dd629d663e30dfa8bf814de7d099c4439820828980e16c1611cb",
     "purchase-live/supplier-allocation-withdraw-confirm-20261213.js": "e100e68f7edf803f3f9b27283bb4aae68a1ca6ec9ddb9145b76fd1b47eb83fcb",
-    "purchase-live/task-grid-stock-coverage-20261213.js": "ab51b3d0aeda46b12211c0987d5863f4e721029e95268ecd0181195ef04e45aa"
-  },
-  "overlay": {
+    "purchase-live/task-grid-stock-coverage-20261213.js": "ab51b3d0aeda46b12211c0987d5863f4e721029e95268ecd0181195ef04e45aa",
     "purchase-live/supplier-allocation-cancel-po-line-20261213.js": "b0414782b75b83830cec08163dc03b4ad001761e3132f7ade8b369348c944ccc",
     "purchase-live/app-cancel-po-line-20261213.js": "910db2cd56849e236e7cffda38ee70d18874dbe6b4ceef77123aba447c6f8a37",
     "purchase-live/workroom-cancel-po-line-20261213.html": "8337d1d0e1f529e800438306d8f49048744c667067b2262da68b8f718ce7a497"
+  },
+  "overlay": {
+    "purchase-live/app-desktop-workspace-20261213.js": "d293dce7d46ce851c0b55ce1c3804fbc63e7764abd74525e29b80281c1eebaf7",
+    "purchase-live/stock-exceptions-purchase-desktop-20261213.js": "7b7217f729e4657be204615ec658b491e6f1b95b11931748a3ae8d4ac65478b6",
+    "purchase-live/workroom-desktop-workspace-20261213.html": "1fc8b59f6b19f895edc3ca968d17f3e10c99926c9eefc0f74427d33dff5556bc"
   }
 }
