@@ -1,5 +1,5 @@
 {
-  "version": "20261214-support-desk-layout-v1",
+  "version": "20261214-warehouse-container-photos-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -314,10 +314,14 @@
     "support-room/workroom-cancellation-dialog-20261214.html": "6af678106b720b4a2366edbcf428f3c9d22bf6a43249e9eaa5df88dc3f87935f",
     "support-room/workroom-support-five-quantities-20261214.html": "0fb1130b9a9cb0664ccb1de2ca28607a9498d4bf26bc98d13c7d0b75748c36be",
     "support-room/workroom-support-five-quantities-20261214.js": "00d1d5367b5134847f154e19e4051a23910c8b2c2fe5b6eaffa1ea33ddb4867e",
-    "master-shared/desk-delivery-support-five-quantities-20261214.js": "c0285e896245a90b853fc03e80fb99f09cf191d079341251fa71d0bed70e1553"
-  },
-  "overlay": {
+    "master-shared/desk-delivery-support-five-quantities-20261214.js": "c0285e896245a90b853fc03e80fb99f09cf191d079341251fa71d0bed70e1553",
     "support-room/workroom-support-desk-layout-20261214.html": "7dcc5fa9c1becadabf07f4112406829aa2753910efd977d1a01b6dc7c9636a6d",
     "support-room/workroom-support-desk-layout-20261214.js": "1ba56154d7b6daba4f148cf1fa7f72209042cbc42ba01fcbb1293a928b673b60"
+  },
+  "overlay": {
+    "warehouse-room/packing-photo-save-20261214.html": "87d23de88b2990a12e299e433a8478d05ad85c9fa6d5e8c4ceef9ed19dd9d810",
+    "master-shared/desk-delivery-packing-save-20261214.js": "529eccae07439f4d4ac7c438420618065d512c76bc70b46661534912a5c44c6c",
+    "warehouse-room/packing-container-photos-20261214.html": "d40ef72fea55c5070b7adbc3760f63f1a7220bef409448c66591b31c6642e26f",
+    "master-shared/desk-delivery-container-photos-20261214.js": "30d062a57383c6224c63f79194d47ec21174ee25f45b11d568901d954312b086"
   }
 }
