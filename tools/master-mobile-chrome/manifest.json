@@ -1,5 +1,5 @@
 {
-  "version": "20261214-po-mobile-workspace-v1",
+  "version": "20261214-warehouse-packing-sort-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -291,9 +291,7 @@
     "purchase-live/app-po-document-steps-20261213.js": "fd70c32824a928dd030df2138a02aec2a15cdb91c494c667073b8fdc17b1b57e",
     "purchase-live/supplier-allocation-foc-only-20261213.js": "480fc10731ed2db9e800aedb2eabab4a332e8c86be1629a0a75391c9ec39d65d",
     "account-room/payment-layout-short-receipt-20261213.js": "2cd005e2c615ccb54b514a4e0d4b99a3416882dfbf705dcd1a766b924c9adab2",
-    "account-room/purchase-payments-short-receipt-20261213.js": "64c2d165c811ab743a277bee23e5c6f603a73c211ae88b3bf8946b184b4636b7"
-  },
-  "overlay": {
+    "account-room/purchase-payments-short-receipt-20261213.js": "64c2d165c811ab743a277bee23e5c6f603a73c211ae88b3bf8946b184b4636b7",
     "purchase-live/app-po-mobile-workspace-20261214.js": "d4f596c12daf2ee763e26a12e983b84c3079807d9c70580a48235b7eeaa14e13",
     "purchase-live/workroom-po-mobile-workspace-20261214.html": "07d31f50c004922127e333847a8f80339de5f2275b8e531602d55b6188e13a66",
     "account-room/purchase-order-mobile-workspace-20261214.html": "2d1a050c5a105923463415797d0e966a6ec906181bfcb74848873d2c2b8b62bc",
@@ -301,5 +299,9 @@
     "account-room/purchase-payments-mobile-supplier-20261214.js": "f2609fe215b78fb5f20d495649577674e9c25e0248dbae14d78b9d6507b22439",
     "master-shared/po-mobile-workspace-20261214.css": "98458c8f54b908f812330fb1c09fdfc1a70a84d32dd76248d24d3ba812042307",
     "master-shared/po-task-lanes-mobile-20261214.js": "08640ef44b71f0b3cdf8288d1d6c2149e5c6993f83ce21e559ea668f54354427"
+  },
+  "overlay": {
+    "warehouse-room/packing-sort-20261214.html": "139e3dcd1100bbab5611aea646371cb082020cf4d00f78db65bf5381d50a1c4a",
+    "master-shared/desk-delivery-packing-sort-20261214.js": "5fd0e7fa609dba0f0997b74f0023ff0579cf58c0b4e638adc0d4c8c32b733c9d"
   }
 }
