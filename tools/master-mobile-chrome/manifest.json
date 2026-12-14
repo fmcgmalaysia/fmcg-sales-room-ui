@@ -1,5 +1,5 @@
 {
-  "version": "20261214-support-cancellation-dialog-v1",
+  "version": "20261214-support-five-quantities-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -310,9 +310,12 @@
     "purchase-live/workroom-pending-closed-loop-20261214.html": "f7b3d1bac2424fed654a56ddf0871cb87d87afef5a1588549dfe1d24a0fb5750",
     "purchase-live/task-grid-desk-portions-20261214.js": "32e064f1c70e2f43d5933f6ba2262a519b8b96365592e2a0885ac644f6b94f2d",
     "support-room/workroom-pending-warning-20261214.html": "249ef469ed2f56ae93a2f03d5dafcd5c03abfeb873431c473e436fcd8995395e",
-    "support-room/workroom-pending-warning-20261214.js": "69a7a94ba6950a6975c06d569428c32021268e84953d1fd979a16ddf23125bd7"
+    "support-room/workroom-pending-warning-20261214.js": "69a7a94ba6950a6975c06d569428c32021268e84953d1fd979a16ddf23125bd7",
+    "support-room/workroom-cancellation-dialog-20261214.html": "6af678106b720b4a2366edbcf428f3c9d22bf6a43249e9eaa5df88dc3f87935f"
   },
   "overlay": {
-    "support-room/workroom-cancellation-dialog-20261214.html": "6af678106b720b4a2366edbcf428f3c9d22bf6a43249e9eaa5df88dc3f87935f"
+    "support-room/workroom-support-five-quantities-20261214.html": "0fb1130b9a9cb0664ccb1de2ca28607a9498d4bf26bc98d13c7d0b75748c36be",
+    "support-room/workroom-support-five-quantities-20261214.js": "00d1d5367b5134847f154e19e4051a23910c8b2c2fe5b6eaffa1ea33ddb4867e",
+    "master-shared/desk-delivery-support-five-quantities-20261214.js": "c0285e896245a90b853fc03e80fb99f09cf191d079341251fa71d0bed70e1553"
   }
 }
