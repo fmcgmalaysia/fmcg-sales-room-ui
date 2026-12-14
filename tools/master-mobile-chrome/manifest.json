@@ -1,5 +1,5 @@
 {
-  "version": "20261214-warehouse-packing-photo-remove-v1",
+  "version": "20261215-po-management-v3",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -320,10 +320,13 @@
     "warehouse-room/packing-photo-save-20261214.html": "87d23de88b2990a12e299e433a8478d05ad85c9fa6d5e8c4ceef9ed19dd9d810",
     "master-shared/desk-delivery-packing-save-20261214.js": "529eccae07439f4d4ac7c438420618065d512c76bc70b46661534912a5c44c6c",
     "warehouse-room/packing-container-photos-20261214.html": "d40ef72fea55c5070b7adbc3760f63f1a7220bef409448c66591b31c6642e26f",
-    "master-shared/desk-delivery-container-photos-20261214.js": "30d062a57383c6224c63f79194d47ec21174ee25f45b11d568901d954312b086"
-  },
-  "overlay": {
+    "master-shared/desk-delivery-container-photos-20261214.js": "30d062a57383c6224c63f79194d47ec21174ee25f45b11d568901d954312b086",
     "warehouse-room/packing-photo-remove-20261214.html": "857cdc11f6fcfaeecc8c0c220e4d1f693080c0459e8417836c4e27bb0dcb9428",
     "master-shared/desk-delivery-packing-photo-remove-20261214.js": "87c99daa893d595bcf2cba3c5f562c93228376bb74181e461275a327e3774d05"
+  },
+  "overlay": {
+    "purchase-live/app-po-management-20261215.js": "48f1f451b5d0d8d47f41ff2b727bc04d74d48bc6d2b97c53157e39664a5cfcc6",
+    "purchase-live/po-management-20261215.html": "fe49bdd244795e31900f61a7520aac0d02df16be46b1b7a158ff4ebdbb016075",
+    "purchase-live/supplier-allocation-po-management-20261215.js": "b5822f9d86e84012bc69c33db802c95b2b2160b94c636a0e2cdf7bb81b2e099c"
   }
 }
