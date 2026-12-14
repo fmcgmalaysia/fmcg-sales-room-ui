@@ -6,6 +6,9 @@ import { webMethod, Permissions } from 'wix-web-module';
 import { readManagedWorkroomAccess } from 'backend/staffManagementAccess.js';
 import { readPackingLists } from 'backend/packingListOperations.js';
 import { fulfilmentStore } from 'backend/customerFulfilmentService.js';
+import { capturePointbaseCosts } from 'backend/pointbaseCostClient.js';
+import { sortByProductOrder } from 'backend/supportCbm.js';
+import { packingProductOrder } from 'backend/packingProductOrder.js';
 import { requirePackingStaff } from 'backend/packingListContext.js';
 import { savePackingOperation, readPackingWorkroom } from 'backend/packingListService.js';
 async function workroom(company,department){
@@ -13,9 +16,11 @@ async function workroom(company,department){
  const access=await readManagedWorkroomAccess(department,company);
  return {...access,staff:{...access.staff,packingDepartment:department}};
 }
-export const getPackingLists=webMethod(Permissions.SiteMember,async(company,department)=>{
+export const getPackingLists=webMethod(Permissions.SiteMember,async(company,department,input)=>{
  const access=await workroom(company,department),view=await readPackingWorkroom(company,access.staff);
+ if(input?.action==='SORT')return packingProductOrder({company,department,view,access,input,fetchPointbase:capturePointbaseCosts,sortRows:sortByProductOrder});
  if(department==='WAREHOUSE')return view;
+ if(!('tasks' in view))throw Error('Support workroom view is unavailable.');
  const tasks=view.tasks.filter(row=>access.can('VIEW',row.customerId)),ids=new Set(tasks.map(row=>row.taskId));
  return {...view,tasks,lists:view.lists.filter(row=>access.can('VIEW',row.customerId)),
   portions:view.portions.filter(row=>access.can('VIEW',row.customerId)),
