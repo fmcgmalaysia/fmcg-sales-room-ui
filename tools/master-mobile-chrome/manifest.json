@@ -1,5 +1,5 @@
 {
-  "version": "20261214-purchase-price-origin-caption-v1",
+  "version": "20261214-support-pending-closed-loop-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -302,10 +302,14 @@
     "warehouse-room/packing-sort-20261214.html": "139e3dcd1100bbab5611aea646371cb082020cf4d00f78db65bf5381d50a1c4a",
     "master-shared/desk-delivery-packing-sort-20261214.js": "5fd0e7fa609dba0f0997b74f0023ff0579cf58c0b4e638adc0d4c8c32b733c9d",
     "warehouse-room/packing-desktop-images-20261214.html": "1584f50d5b1e62ec3dcd103b8fb9f30fbe5b6c075600598944db8b2cb37651b2",
-    "warehouse-room/packing-desktop-images-20261214.css": "90375645e49fc5d7e7dc60afe077e2d2dd37e7b01fa66b6f3174f8cc4088d5e2"
-  },
-  "overlay": {
+    "warehouse-room/packing-desktop-images-20261214.css": "90375645e49fc5d7e7dc60afe077e2d2dd37e7b01fa66b6f3174f8cc4088d5e2",
     "purchase-live/supplier-allocation-price-origin-20261214.js": "fdfd95f93ca3fadaf2dd54e20bd7c9b697fc798683ca7b44131ca0989cc43097",
     "purchase-live/price-origin-caption-20261214.html": "c062ef1de7f94fd33c4b1a20da137d087189f1fde1d3ea2686cecef11a1927b3"
+  },
+  "overlay": {
+    "support-room/workroom-pending-closed-loop-20261214.html": "1dcf10e9db2f23bdffae2717dca081726ab3da3f259102b18bab9d8f7b6e56ed",
+    "support-room/workroom-pending-closed-loop-20261214.js": "92afaabe6191c677c496694f52fde790116ab964265bf254ec749b36d5947c0d",
+    "purchase-live/workroom-pending-closed-loop-20261214.html": "f7b3d1bac2424fed654a56ddf0871cb87d87afef5a1588549dfe1d24a0fb5750",
+    "purchase-live/task-grid-desk-portions-20261214.js": "32e064f1c70e2f43d5933f6ba2262a519b8b96365592e2a0885ac644f6b94f2d"
   }
 }
