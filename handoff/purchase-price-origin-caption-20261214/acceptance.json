@@ -1,0 +1,126 @@
+{
+  "baselineAssetsPreserved": 302,
+  "newAssets": 2,
+  "checks": [
+    {
+      "company": "NCT",
+      "source": "POINTBASE",
+      "width": 1440,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "Pointbase reference cost",
+        "maximumInputOffset": 0,
+        "captionInsideRow": true
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "NCT",
+      "source": "PAID_PURCHASE",
+      "width": 1440,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "TEST SUPPLIER · 14 Dec 26",
+        "maximumInputOffset": 0,
+        "captionInsideRow": true
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "GHR",
+      "source": "POINTBASE",
+      "width": 1440,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "Pointbase reference cost",
+        "maximumInputOffset": 0,
+        "captionInsideRow": true
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "GHR",
+      "source": "PAID_PURCHASE",
+      "width": 1440,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "TEST SUPPLIER · 14 Dec 26",
+        "maximumInputOffset": 0,
+        "captionInsideRow": true
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "NCT",
+      "source": "POINTBASE",
+      "width": 390,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "Pointbase reference cost"
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "NCT",
+      "source": "PAID_PURCHASE",
+      "width": 390,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "TEST SUPPLIER · 14 Dec 26"
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "GHR",
+      "source": "POINTBASE",
+      "width": 390,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "Pointbase reference cost"
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    },
+    {
+      "company": "GHR",
+      "source": "PAID_PURCHASE",
+      "width": 390,
+      "geometry": {
+        "height": 12,
+        "fontSize": "10px",
+        "wrap": "nowrap",
+        "title": "TEST SUPPLIER · 14 Dec 26"
+      },
+      "firstOpenPrices": true,
+      "externalWrites": 0,
+      "savePayloadMatchesOriginal": true
+    }
+  ]
+}

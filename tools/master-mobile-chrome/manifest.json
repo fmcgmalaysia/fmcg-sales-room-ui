@@ -1,5 +1,5 @@
 {
-  "version": "20261214-warehouse-packing-desktop-images-v1",
+  "version": "20261214-purchase-price-origin-caption-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -300,10 +300,12 @@
     "master-shared/po-mobile-workspace-20261214.css": "98458c8f54b908f812330fb1c09fdfc1a70a84d32dd76248d24d3ba812042307",
     "master-shared/po-task-lanes-mobile-20261214.js": "08640ef44b71f0b3cdf8288d1d6c2149e5c6993f83ce21e559ea668f54354427",
     "warehouse-room/packing-sort-20261214.html": "139e3dcd1100bbab5611aea646371cb082020cf4d00f78db65bf5381d50a1c4a",
-    "master-shared/desk-delivery-packing-sort-20261214.js": "5fd0e7fa609dba0f0997b74f0023ff0579cf58c0b4e638adc0d4c8c32b733c9d"
-  },
-  "overlay": {
+    "master-shared/desk-delivery-packing-sort-20261214.js": "5fd0e7fa609dba0f0997b74f0023ff0579cf58c0b4e638adc0d4c8c32b733c9d",
     "warehouse-room/packing-desktop-images-20261214.html": "1584f50d5b1e62ec3dcd103b8fb9f30fbe5b6c075600598944db8b2cb37651b2",
     "warehouse-room/packing-desktop-images-20261214.css": "90375645e49fc5d7e7dc60afe077e2d2dd37e7b01fa66b6f3174f8cc4088d5e2"
+  },
+  "overlay": {
+    "purchase-live/supplier-allocation-price-origin-20261214.js": "fdfd95f93ca3fadaf2dd54e20bd7c9b697fc798683ca7b44131ca0989cc43097",
+    "purchase-live/price-origin-caption-20261214.html": "c062ef1de7f94fd33c4b1a20da137d087189f1fde1d3ea2686cecef11a1927b3"
   }
 }
