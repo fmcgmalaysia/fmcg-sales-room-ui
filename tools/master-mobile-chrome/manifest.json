@@ -370,8 +370,8 @@
     "purchase-live/po-workbench-compact-20261215.html": "4780aaa47b28e8b082a5b6d9acd1dd1adbd7b5a2e791359b93ca1f43e1b42f15"
   },
   "overlay": {
-    "master-shared/po-workbench-lock-indicator-20261215.js": "3f4afd5e48e77f9dbe885ee926dd9f4d1bd5119d7435424109e91b344c2f6d53",
-    "master-shared/po-workbench-lock-indicator-20261215.css": "5bf025cfa350ac7e886d37c36de5d92842b0e36294ffa32b9154973158fea1b3",
+    "master-shared/po-workbench-lock-indicator-20261215.js": "402095c612a403b450d04adffc27b659a7b0ce89325e0d8a8d25c3283ca3e4d1",
+    "master-shared/po-workbench-lock-indicator-20261215.css": "06f425574268c523322f0b5fd440a038052ae49a949483543099df16dd18f694",
     "account-room/po-workbench-lock-indicator-20261215.html": "8214db43d168a0be98cf133958e4e3a36e7c57722c26c25f4f06eef8c7dff3b1",
     "purchase-live/po-workbench-lock-indicator-20261215.html": "b160a2e070d5c9d4f84ae61db982ba4fd4c668245916ec425405f54ca949b885"
   }

@@ -4,3 +4,23 @@
   .wb-row .wb-steps .wb-lock[data-lock-state="hold"] { color: #e51b2b; }
   .wb-row .wb-lock > svg { width: 21px; height: 21px; margin-block: 3.5px; }
 }
+
+dialog.po-lane-pdf > header .wb-pdf-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #cad7e4;
+  border-radius: 7px;
+  background: #fff !important;
+  color: #173552 !important;
+  font: 600 23px/1 Arial, sans-serif;
+}
+
+dialog.po-lane-pdf > header .wb-pdf-close:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}

@@ -513,7 +513,7 @@ function deskFacts(row) {
     const dialog = document.createElement('dialog');
     dialog.className = 'po-lane-pdf';
     dialog.setAttribute('aria-label', file.name || 'PDF preview');
-    dialog.innerHTML = '<header><strong></strong><div><a download>Download PDF</a><button type="button">Close</button></div></header><iframe title="PDF preview"></iframe>';
+    dialog.innerHTML = '<header><strong></strong><div><a download>Download PDF</a><button type="button" class="wb-pdf-close" aria-label="Close PDF preview" title="Close PDF preview">×</button></div></header><iframe title="PDF preview"></iframe>';
     dialog.querySelector('strong').textContent = file.name || 'PDF preview';
     const link = dialog.querySelector('a');
     link.href = url;
