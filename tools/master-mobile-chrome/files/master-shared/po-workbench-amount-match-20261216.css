@@ -1,0 +1,8 @@
+@media (min-width: 1024px) {
+  .wb-row .wb-step[data-tone="matched"] {
+    --bg: #dcf4ea;
+    --fg: #08785b;
+    --solid: #08785b;
+    color: var(--fg);
+  }
+}

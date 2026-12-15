@@ -1,5 +1,5 @@
 {
-  "version": "20261215-po-workbench-compact-review-v1",
+  "version": "20261216-po-workbench-amount-match-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -379,12 +379,16 @@
     "master-shared/po-workbench-lock-review-20261215.js": "eddc7f5a20f9c227a573fb795209c46e2d7208a2c15956620905ca434cfa63f2",
     "master-shared/po-workbench-lock-review-20261215.css": "9c45dfedf3e64fac5b47ae4ee79d675f409b1833a798e4ddfec9eb114912f520",
     "purchase-live/po-workbench-lock-review-20261215.html": "7c56aa4fdccdbbee5f286617004f034ce6152d6f5e874fddb97fac47c50e92fa",
-    "account-room/po-workbench-lock-review-20261215.html": "a8a875c9fb45cd9362baa387176947b0d33c6fafbb39e9c1b652590511b8bbb5"
-  },
-  "overlay": {
+    "account-room/po-workbench-lock-review-20261215.html": "a8a875c9fb45cd9362baa387176947b0d33c6fafbb39e9c1b652590511b8bbb5",
     "master-shared/po-workbench-compact-review-20261215.js": "e17706f562a0fa5d794ee9964f9161983ead067ccb3156770ba682b66d8f5d35",
     "master-shared/po-workbench-compact-review-20261215.css": "cf469d328a9fe13824854a7c956a54862fdfb0912a44ba85172c6ede859101db",
     "purchase-live/po-workbench-compact-review-20261215.html": "09488b6d593beca8d2fa234c78701de1aacec7d39c5a30d43ae754df60eb62ed",
     "account-room/po-workbench-compact-review-20261215.html": "a6c77b36f50ace2e43657a7aad2b6850548bd7618e584a63a1de3ad64c232030"
+  },
+  "overlay": {
+    "master-shared/po-workbench-amount-match-20261216.js": "1019e21f94cc04e8b4f1fd508ca0568a5ff066b52c10afa97b595057d03e3d5a",
+    "master-shared/po-workbench-amount-match-20261216.css": "eb146a67e69e2c42517f5593f0c4d2737da63934c2e5199a07f612a2445d7c5a",
+    "purchase-live/po-workbench-amount-match-20261216.html": "26344f3e9f13bdd80696a9a2975d31b8e3307ade609daf1125d4b16d33eeb09e",
+    "account-room/po-workbench-amount-match-20261216.html": "3777e7831cfba5bd0cb14544382e8da144e4103dba77d98eb5b96d0cc5e2fe3a"
   }
 }
