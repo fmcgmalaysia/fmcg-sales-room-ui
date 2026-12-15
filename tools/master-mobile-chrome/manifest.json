@@ -1,5 +1,5 @@
 {
-  "version": "20261215-company-page-refresh-v2",
+  "version": "20261215-warehouse-receipt-item-return-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -348,11 +348,13 @@
     "account-room/company-page-refresh-20261215.html": "e065f3097ac9a96b4006ae16fc56cbc6f9c34f45cd3da83de2743e73ec031376",
     "warehouse-room/company-page-refresh-20261215.js": "5b940c271b0393381deec86efc9e84cd806f2eeb5ecf9593cca43f4911132ca2",
     "master-shared/warehouse-packing-location-20261215.js": "cf43eea50b6a3f641fcb8b829a6d201eb8932867ae2770e316ee8c0a9f5a384f",
-    "warehouse-room/company-page-refresh-20261215.html": "bf84f3574f874c87504fa419c5ebafdcb06364973b3e49dcc01580cf4e96cff1"
-  },
-  "overlay": {
+    "warehouse-room/company-page-refresh-20261215.html": "bf84f3574f874c87504fa419c5ebafdcb06364973b3e49dcc01580cf4e96cff1",
     "purchase-live/company-page-refresh-menu-20261215.html": "787a64216a9dec082f088be9a6cd8c3d38181dda11b00ddbea69e8c2c81f60e7",
     "account-room/company-page-refresh-menu-20261215.html": "85f048221694cca66ac06b1f22db2a54065f54eb54c9f1be1eb8e09ef544e9a0",
     "warehouse-room/company-page-refresh-menu-20261215.html": "d1615fce111a7f2f10058b3941a916b51fdb7cde49f5e8727325185b68121ffb"
+  },
+  "overlay": {
+    "warehouse-room/app-receipt-item-return-20261215.js": "d15d2596ef76ae3e7188a0dd6b114af0eea7d4b2e2d4bbaf8530805a3db7bffc",
+    "warehouse-room/receipt-item-return-20261215.html": "714b423b762834e26b1aa3e69c3fe4c5280b30c9d7460fdaba88b30c8fd3149c"
   }
 }
