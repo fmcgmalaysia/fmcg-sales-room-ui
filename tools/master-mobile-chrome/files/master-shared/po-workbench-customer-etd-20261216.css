@@ -1,0 +1,60 @@
+@media (min-width: 1024px) {
+  body .wb-head, body article.wb-card.po-lane {
+    --wb-grid: 44px minmax(132px,16%) minmax(112px,15%) minmax(102px,12.5%)
+      minmax(0,1fr) minmax(115px,13%) clamp(120px,10vw,140px);
+  }
+  body .wb-head > span.wb-customer-heading,
+  .wb-row > div.wb-customer { text-align: left; }
+  body .wb-head > .wb-amount-heading,
+  .wb-row > .wb-amount { text-align: right; }
+  .wb-row > .wb-amount .wb-money { white-space: nowrap; }
+  .wb-row > .wb-amount .wb-money small { margin-inline-end: 2px; }
+  body .wb-head > span.wb-progress-heading { padding-inline-start: calc(var(--wb-col-pad) + 6px); }
+  .wb-history-line > .wb-history-doc { grid-column: 2 / 4; }
+  .wb-customer-name {
+    display: block;
+    font-size: 11px;
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wb-customer .wb-sub { display: block; }
+  .wb-customer-more summary {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .wb-customer-more summary::-webkit-details-marker { display: none; }
+  .wb-customer-more summary small {
+    padding: 2px 5px;
+    border: 1px solid #cad9ea;
+    border-radius: 4px;
+    background: #edf4fb;
+    color: #204d7b;
+    font-size: 10px;
+  }
+  .wb-customer-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .wb-customer-more ul {
+    list-style: none;
+    margin: 5px 0 0;
+    padding: 0;
+  }
+  .wb-customer-more li {
+    padding-block: 5px;
+    border-top: 1px solid #dfe8f1;
+  }
+  .wb-customer-more li .wb-customer-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
