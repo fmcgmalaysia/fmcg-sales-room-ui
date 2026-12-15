@@ -1,0 +1,148 @@
+@media (min-width: 1024px) {
+  body .wb-head,
+  body article.wb-card.po-lane {
+    --wb-grid: 44px 20% 14.5% minmax(0, 1fr) 13.4% 15%;
+  }
+
+  body main:has(.wb-toolbar) .heading h1 {
+    font-size: 19px !important;
+    line-height: 1.25;
+  }
+
+  body .wb-toolbar {
+    padding: 6px 0 7px !important;
+  }
+
+  body .wb-toolbar :is(.mobile-po-filters, .acc-account-tabs) button,
+  body .wb-toolbar .wb-refresh {
+    min-height: 30px;
+    height: 30px;
+    font-size: 12px;
+  }
+
+  body .wb-toolbar input:is(#accountSearch, #mobilePoSearch),
+  body .wb-toolbar select#accountSupplier {
+    height: 32px !important;
+    min-height: 32px !important;
+    font-size: 12px;
+  }
+
+  body .wb-toolbar select#accountSupplier {
+    padding-block: 0 !important;
+    line-height: normal;
+  }
+
+  body .wb-head {
+    padding: 4px 1px 6px;
+    font-size: 12px;
+  }
+
+  body article.wb-card.po-lane {
+    margin-bottom: 9px !important;
+    border-radius: 7px !important;
+  }
+
+  .wb-row {
+    min-height: 76px;
+    font-size: 12px;
+    line-height: 1.28;
+  }
+
+  .wb-row .wb-num {
+    font-size: 13px;
+    letter-spacing: .2px;
+  }
+
+  body .wb-row .po-lane-order {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+
+  .wb-supplier {
+    font-size: 11px;
+    margin: 2px 0 0;
+  }
+
+  .wb-sub,
+  .wb-action .wb-sub,
+  .wb-money small {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .wb-money {
+    font-size: 15px;
+  }
+
+  .wb-row .wb-steps {
+    max-width: calc(var(--columns) * 57px);
+    padding: 7px 0 !important;
+    row-gap: 6px;
+  }
+
+  .wb-row .wb-steps .wb-step {
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  body .wb-row .wb-square {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+
+  .wb-square > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .wb-steps .wb-step::before {
+    left: calc(-50% + 16px);
+    right: calc(50% + 16px);
+    top: 13px;
+    height: 1px;
+  }
+
+  .wb-state b {
+    gap: 5px;
+    font-size: 12px !important;
+  }
+
+  .wb-state b svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  body .wb-action button,
+  .wb-action .wb-passive {
+    min-height: 30px;
+    padding: 4px 8px !important;
+    border-radius: 6px !important;
+    font-size: 12px !important;
+  }
+
+  .wb-history {
+    padding-block: 1px;
+  }
+
+  .wb-history-line {
+    grid-template-columns: 53px 20% 18% 1fr 13% 13%;
+    min-height: 26px;
+    font-size: 11px;
+  }
+
+  .wb-history-line>b:first-of-type::before {
+    margin-right: 7px;
+    width: 5px;
+    height: 5px;
+  }
+
+  .wb-history .po-lane-files button,
+  .wb-history summary {
+    font-size: 11px;
+  }
+
+  .wb-history summary {
+    margin: 4px 0 4px 62px;
+  }
+}
