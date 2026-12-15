@@ -1,5 +1,5 @@
 {
-  "version": "20261215-po-workbench-lock-review-v1",
+  "version": "20261215-po-workbench-compact-review-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -375,12 +375,16 @@
     "master-shared/po-workbench-aligned-20261215.js": "b393284f432628d27e3c2f4ccbf803923bc51d8dc1cf5cf0cc0fa2d146195a04",
     "master-shared/po-workbench-aligned-20261215.css": "5ee5b2f2f8c2bce45b7a7fdb1cb4824f39755332739c450aba2659f836d41046",
     "purchase-live/po-workbench-aligned-20261215.html": "28564b3fa0d017028438e2d37b7a475e3d0625544a4b80b4166ff9a3b9f16a67",
-    "account-room/po-workbench-aligned-20261215.html": "1b60af5981c77721eb9db7b0b8dc32885fb481559c9ab108bb505ee38cd3b88f"
-  },
-  "overlay": {
+    "account-room/po-workbench-aligned-20261215.html": "1b60af5981c77721eb9db7b0b8dc32885fb481559c9ab108bb505ee38cd3b88f",
     "master-shared/po-workbench-lock-review-20261215.js": "eddc7f5a20f9c227a573fb795209c46e2d7208a2c15956620905ca434cfa63f2",
     "master-shared/po-workbench-lock-review-20261215.css": "9c45dfedf3e64fac5b47ae4ee79d675f409b1833a798e4ddfec9eb114912f520",
     "purchase-live/po-workbench-lock-review-20261215.html": "7c56aa4fdccdbbee5f286617004f034ce6152d6f5e874fddb97fac47c50e92fa",
     "account-room/po-workbench-lock-review-20261215.html": "a8a875c9fb45cd9362baa387176947b0d33c6fafbb39e9c1b652590511b8bbb5"
+  },
+  "overlay": {
+    "master-shared/po-workbench-compact-review-20261215.js": "e17706f562a0fa5d794ee9964f9161983ead067ccb3156770ba682b66d8f5d35",
+    "master-shared/po-workbench-compact-review-20261215.css": "cf469d328a9fe13824854a7c956a54862fdfb0912a44ba85172c6ede859101db",
+    "purchase-live/po-workbench-compact-review-20261215.html": "09488b6d593beca8d2fa234c78701de1aacec7d39c5a30d43ae754df60eb62ed",
+    "account-room/po-workbench-compact-review-20261215.html": "a6c77b36f50ace2e43657a7aad2b6850548bd7618e584a63a1de3ad64c232030"
   }
 }

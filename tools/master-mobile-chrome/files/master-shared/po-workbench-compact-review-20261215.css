@@ -1,0 +1,31 @@
+@media (min-width: 1024px) {
+  body article.wb-card.po-lane {
+    border-top: 2px solid #9aafc4 !important;
+    margin-bottom: 12px !important;
+  }
+  .wb-row .wb-steps .wb-step { font-size: 9px; }
+  .wb-row .wb-lock > svg { width: 18px; height: 18px; margin-block: 5px; }
+  .wb-row .wb-steps .wb-lock:not([data-lock-state="locked"]),
+  .wb-row .wb-steps .wb-lock:not([data-lock-state="locked"]) .wb-lock-label { color: #65758a; }
+  .wb-row .wb-steps button.wb-lock[data-wb-review] { color: #f58a00; }
+  .wb-row .wb-steps button.wb-lock[data-wb-review] .wb-lock-label { color: #994c00; }
+
+  body .wb-card .wb-review {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px 14px 12px calc(var(--wb-col-pad) + 54px);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  body .wb-review h3 { font-size: 12px; line-height: 1.3; margin: 0 0 7px; }
+  body .wb-review p { font-size: 11px; line-height: 1.4; margin: 0 0 7px; }
+  body .wb-review aside { padding: 10px 12px; border-radius: 7px; }
+  body .wb-review aside div { gap: 8px; margin-top: 8px; }
+  body .wb-review .wb-compare { font-size: 11px; margin-bottom: 5px; }
+  body .wb-review .wb-compare > * { padding: 6px 8px; }
+  body .wb-card .wb-review button {
+    font-size: 11px !important;
+    line-height: 1.3;
+  }
+  body .wb-card .wb-review aside button { min-height: 30px; }
+}
