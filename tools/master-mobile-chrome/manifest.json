@@ -1,5 +1,5 @@
 {
-  "version": "20261215-company-page-refresh-v1",
+  "version": "20261215-company-page-refresh-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -337,9 +337,7 @@
     "account-room/settlement-single-request-20261215.js": "c420e21fe76386438e97de77d3a6ad2695dea067bfbae88e02381ed07e1a6ec8",
     "master-shared/po-task-lanes-single-request-20261215.js": "0e6e5fb90112507e66f64bf2a861b134e67ef9c8be8a24b2211847f8b32a672d",
     "master-shared/po-task-lanes-single-request-20261215.css": "5e7e5a99d733e9cb33e09464547cce46d3d0beed828c3d9fb752ebac6898604e",
-    "master-shared/prepare-supplier-document-20261215.js": "2af804329947e6101c87406890372dec99fea2df183274a4dcce5746ddffbcc8"
-  },
-  "overlay": {
+    "master-shared/prepare-supplier-document-20261215.js": "2af804329947e6101c87406890372dec99fea2df183274a4dcce5746ddffbcc8",
     "master-shared/workroom-location-20261215.js": "7394e91b1cc3e1033070f0b1ff2bf93cd36b96fa5b84b25bd4b38f2a6d933bbf",
     "purchase-live/company-page-refresh-20261215.js": "9516a4d5e5f502c6ede6bccbe12a1e62f9ab6e62c1e310848a83a867cb2e59d3",
     "purchase-live/company-page-refresh-20261215.html": "a9ca286d5b91e05b3431be641e4a8cf99d58cd2fd8232cc3a59645b35a177ffa",
@@ -351,5 +349,10 @@
     "warehouse-room/company-page-refresh-20261215.js": "5b940c271b0393381deec86efc9e84cd806f2eeb5ecf9593cca43f4911132ca2",
     "master-shared/warehouse-packing-location-20261215.js": "cf43eea50b6a3f641fcb8b829a6d201eb8932867ae2770e316ee8c0a9f5a384f",
     "warehouse-room/company-page-refresh-20261215.html": "bf84f3574f874c87504fa419c5ebafdcb06364973b3e49dcc01580cf4e96cff1"
+  },
+  "overlay": {
+    "purchase-live/company-page-refresh-menu-20261215.html": "787a64216a9dec082f088be9a6cd8c3d38181dda11b00ddbea69e8c2c81f60e7",
+    "account-room/company-page-refresh-menu-20261215.html": "85f048221694cca66ac06b1f22db2a54065f54eb54c9f1be1eb8e09ef544e9a0",
+    "warehouse-room/company-page-refresh-menu-20261215.html": "d1615fce111a7f2f10058b3941a916b51fdb7cde49f5e8727325185b68121ffb"
   }
 }
