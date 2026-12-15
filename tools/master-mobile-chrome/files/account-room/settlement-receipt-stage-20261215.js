@@ -19,17 +19,23 @@
   const handoff=row.procurementHandoff;
   if(!handoff?.submission?.paymentRequest?.documentWorkflowV2)return null;
   if(handoff.stale)return {label:'Payment request changed. Ask Purchase to update it.'};
-  if(handoff.stage==='SUBMITTED')return {kind:'handoff:TAKE_OWNERSHIP',label:'Take ownership'};
+  if(row.cancelled)return {label:'P.O. cancelled'};
+  if(handoff.stage==='SUBMITTED')return {kind:'handoff:TAKE_OWNERSHIP',label:'Accept payment request'};
+  const remaining=row.paymentHandoff?.instalmentBalanceCents;
+  const settled=Number.isSafeInteger(remaining)&&remaining<=0;
+  if(settled&&handoff.stage==='OWNED')return {label:'Payment request settled'};
   if(handoff.stage==='OWNED')return row.paymentHandoff?.review
    ?{kind:'handoff:PAYMENT_PROCESSING',label:handoffLabels.PAYMENT_PROCESSING}
    :{kind:'review',label:'Payment Review'};
-  if(['PROCESSING','UNKNOWN'].includes(handoff.stage))return {kind:'payment',label:'Record Payment'};
+  if(['PROCESSING','UNKNOWN'].includes(handoff.stage))return settled
+   ?{kind:'handoff:PAYMENT_RESOLVED',label:handoffLabels.PAYMENT_RESOLVED}
+   :{kind:'payment',label:'Record Payment'};
   return {label:'Waiting for a current payment request'};
  }
- function primaryReceiptAction(row){
+ function primaryReceiptAction(row,css=''){
   const step=receiptStep(row);
   if(!step)return null;
-  return step.kind?'<button data-settlement="'+step.kind+'" data-po="'+esc(row.id)+'">'+esc(step.label)+'</button>'
+  return step.kind?'<button type="button" class="'+esc(css)+'" data-settlement="'+step.kind+'" data-po="'+esc(row.id)+'">'+esc(step.label)+'</button>'
    :'<span class="document-note">'+esc(step.label)+'</span>';
  }
  function handoffTools(row){
@@ -72,10 +78,17 @@
   }else if(kind.startsWith('handoff:')){
    const action=kind.slice(8),bank=['REVIEW_LEGACY','RETURN_PROCUREMENT','PAYMENT_PROCESSING','PAYMENT_RESOLVED'].includes(action);
    body='<p>'+esc(row.number)+' · PO MYR '+money(Math.round(row.amount*100))+'</p>';
+   const acceptedRequest=action==='TAKE_OWNERSHIP'&&row.procurementHandoff?.submission?.paymentRequest?.documentWorkflowV2;
+   if(acceptedRequest){
+    const request=row.procurementHandoff.submission.paymentRequest;
+    const basis=(request.documents||[]).find(doc=>doc.fileId===request.basisFileId);
+    const basisLabel=basis?({PI:'Proforma Invoice',INV:'Final Invoice',SO:'Sales Order'}[basis.type]||basis.type)+' '+basis.number:'';
+    body='<p>Requested MYR '+money(request.requestedCents)+(basisLabel?' · '+esc(basisLabel):'')+'</p>';
+   }
    if(action==='PAYMENT_PROCESSING')body+='<p>Record payment processing. Purchase remains locked; no bank transfer is executed.</p>';
    if(action==='PAYMENT_RESOLVED')body+='<label class="account-field"><span>Actual Result</span><select name="bankOutcome"><option value="NOT_PAID">Confirmed Not Paid</option><option value="RECORDED">Paid and Proof Recorded</option></select></label><label class="account-field"><span>Payment Proof</span><select name="paymentId"><option value="">Select</option>'+(row.finance?.payments||[]).filter(p=>p.confirmed&&p.direction!=='REFUND'&&p.proof?.linked&&!(row.procurementHandoff.priorPaymentIds||[]).includes(p.id)&&p.at>=row.procurementHandoff.paymentStarted?.at).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.reference)+' · '+money(p.cents)+'</option>').join('')+'</select></label>';
    if(bank)body+='<label class="account-field"><span>Bank records checked; no unresolved payment</span><input name="bankClear" type="checkbox" required></label>';
-   modal(row,handoffLabels[action]||'Finance Review',body);
+   modal(row,acceptedRequest?'Accept payment request':handoffLabels[action]||'Finance Review',body);
   }else if(kind==='review'){
    const review=row.paymentHandoff?.review,declared=review?.requestedCents??row.procurementHandoff?.submission?.paymentRequest?.requestedCents??row.finance?.payableCents??row.documents.filter(doc=>doc.linked&&!doc.superseded&&['PI','SO','INV'].includes(doc.type)).at(-1)?.declaredCents;
    modal(row,'Payment Review',(row.documentReviewRequired?.length?'<p class="document-note">Procurement has changed or the document version is unknown. Current PO: MYR '+money(Number.isFinite(row.amount)?Math.round(row.amount*100):null)+'. Check the supplier amounts, quantities and any freight or CN differences against this PO. The original documents and their amounts are preserved.</p><label class="account-field"><span>I checked the supplier documents against the current PO</span><input name="confirmCurrentProcurement" type="checkbox" required></label>':'')+'<label class="account-field"><span>Supporting Documents</span><input name="paperReceived" type="checkbox" required '+(review?.paperReceived?'checked':'')+'></label><p class="document-note">Supplier documents and the payment request have been received.</p><label class="account-field"><span>Review Status</span><select name="reviewStage"><option value="RECEIVED">Documents Received</option><option value="REVIEWING">Reviewing</option></select></label><label class="account-field"><span>Requested MYR</span><input name="requestedAmount" inputmode="decimal" value="'+(Number.isSafeInteger(declared)?(declared/100).toFixed(2):'')+'" required></label>');
