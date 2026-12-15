@@ -1,0 +1,41 @@
+@media (min-width: 1024px) {
+  body .wb-head, body .wb-card { --wb-col-pad: clamp(8px, 1vw, 14px); }
+  body .wb-head > span:not(:first-child),
+  body .wb-row > div:not(:first-child),
+  body .wb-history-line > :not(:first-child) {
+    box-sizing: border-box;
+    min-width: 0;
+    padding-inline: var(--wb-col-pad);
+  }
+
+  body .wb-row > .wb-progress { padding-inline: var(--wb-col-pad) !important; }
+  .wb-head > span:nth-child(3), .wb-head > span:last-child,
+  .wb-row > div:nth-child(3), .wb-history-amount { text-align: right; }
+  .wb-row > div:nth-child(3) .wb-money { white-space: nowrap; }
+  .wb-row > div:nth-child(3) .wb-money small { margin-inline-end: 2px; }
+
+  .wb-card .wb-history { padding-inline: 0; }
+  .wb-card .wb-history-line { grid-template-columns: var(--wb-grid); }
+  .wb-history-line > b.wb-history-doc {
+    position: relative;
+    text-align: left;
+  }
+  .wb-history-line > b.wb-history-doc::before {
+    position: absolute;
+    left: calc(var(--wb-col-pad) - 7px);
+    top: .48em;
+    width: 4px;
+    height: 4px;
+    margin: 0;
+  }
+  .wb-history-amount > b {
+    color: #233e5a;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .wb-history-amount > span { display: block; }
+  .wb-history-amount > span:empty { display: none; }
+  .wb-history .po-lane-files button { padding-inline: 0; }
+  .wb-history summary { margin-inline-start: calc(44px + var(--wb-col-pad)); }
+}

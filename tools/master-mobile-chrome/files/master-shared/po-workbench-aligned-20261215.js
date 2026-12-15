@@ -1,0 +1,536 @@
+/* The workrooms supply their existing permission-checked controls. */
+(() => {
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+  const tz = 'Asia/Kuala_Lumpur';
+  const stamps = new Intl.DateTimeFormat('en-GB', {timeZone:tz,day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const dates = new Intl.DateTimeFormat('en-GB', {timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+  const money = cents => Number.isSafeInteger(cents) ? 'MYR ' + (cents / 100).toLocaleString('en-MY', {minimumFractionDigits:2,maximumFractionDigits:2}) : '';
+  const docNames = {PO:'Purchase Order', PI:'Proforma', SO:'Sales Order', INV:'Final Invoice', DO:'Delivery Order', GRN:'GRN', CN:'Credit Note', REBATE:'Rebate'};
+  const stepNames = {...docNames, PO:'P.O.', INV:'Final Inv.', DO:'DO', CN:'CN', PAYMENT:'Paid', REFUND:'Refund', AUDIT:'Audit'};
+  const paths = {
+    LOCK:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',REQUEST:'M3 4l18 8-18 8 3-8zM6 12h15',REFUND:'M3 9h12a6 6 0 0 1 0 12h-3M8 4 3 9l5 5',
+    PO:'M5 5h14v16H5zM9 3v4m6-4v4M8 11h8m-8 4h8m-8 3h4',
+    PAYMENT:'M3 6h18v12H3zM3 10h18m-15 5h5',
+    REFUND:'M3 9h10a5 5 0 0 1 0 10H9M3 9l5-5M3 9l5 5',
+    DO:'M2 6h12v10H2zM14 10h5l3 3v3h-3m-5 0h-3M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m9 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+    GRN:'M4 6h16v14H4zM4 10h16m-8-4v8m-4 2h3',
+    AUDIT:'M5 3h14v18H5zM8 8h8m-8 6 3 3 5-5',
+    CLOCK:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18m0-14v5l4 2',
+    ALERT:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18m0-14v6m0 3v.3',
+    DONE:'m5 12 5 5L20 7'
+  };
+  const icon = type => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+
+    (paths[type] || 'M5 3h14v18H5zM8 7h8m-8 4h8m-8 4h5')+'"/></svg>';
+  function lockIndicator(locked, blocked) {
+    const state = locked ? 'locked' : blocked ? 'hold' : 'unlocked';
+    const label = locked ? 'P.O. locked' : blocked ? 'P.O. unlocked, on hold' : 'P.O. unlocked';
+    const shackle = locked ? 'M8 10V6a4 4 0 0 1 8 0v4' : 'M8 10V6a4 4 0 0 1 8 0v1';
+    return '<span class="wb-step wb-lock" data-lock-state="'+state+'" role="img" aria-label="'+label+'" title="'+label+'">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+shackle+'" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'+
+      '<path fill="currentColor" fill-rule="evenodd" d="M6 9h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM12 12a1.6 1.6 0 0 1 .8 3v2a.8 .8 0 0 1-1.6 0v-2a1.6 1.6 0 0 1 .8-3z"/></svg></span>';
+  }
+  const validDate = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+  function formatStamp(value) {
+    if (!validDate(value)) return '';
+    const fields = Object.fromEntries(stamps.formatToParts(new Date(value)).map(({type,value}) => [type,value]));
+    return fields.day+'-'+fields.month+'-'+fields.year+' '+fields.hour+':'+fields.minute;
+  }
+  const dayLabel = value => validDate(value) ? dates.format(new Date(value)) : '';
+  const currentFiles = row => (row.documents || []).filter(file => file.linked === true && file.fileId &&
+    !file.superseded && !file.deletion && !file.invalidated && (!file.contentVersion || file.contentVersion === row.contentVersion));
+  const validProofs = payment => (payment.proofs || [payment.proof]).filter(file => file?.linked === true && file.fileId &&
+    !(payment.deletedProofs || []).some(removed => removed.fileId === file.fileId));
+
+  function paymentRequest(row) {
+    const submission = row.procurementHandoff?.submission;
+    const request = submission?.paymentRequest;
+    if (!request) return null;
+    const basis = request.documents?.find(doc => doc.fileId === request.basisFileId);
+    const referenced = (row.documents || []).find(doc => doc.fileId === request.basisFileId && basis?.sha256 && doc.sha256 === basis.sha256);
+    const file = basis || referenced;
+    const date = basis?.date || referenced?.date;
+    let due = '';
+    if (validDate(date) && Number.isSafeInteger(request.termDays)) {
+      const deadline = new Date(date.slice(0,10)+'T00:00:00Z');
+      deadline.setUTCDate(deadline.getUTCDate()+request.termDays);
+      if (Number.isFinite(deadline.getTime())) due = deadline.toISOString().slice(0,10);
+    }
+    return {submission, request, file, due};
+  }
+
+  function difference(row) {
+    const docs = row.docsWorkflow || {};
+    if (!Number.isSafeInteger(docs.overpaymentCents) || docs.overpaymentCents <= 0) return null;
+    const receipts = (row.quantityCases || []).filter(item => item.kind === 'RECEIPT' && item.status !== 'RESOLVED' && item.quantity > 0);
+    if (receipts.some(item => item.decision?.supplierDeliveryDecision === 'WAIT')) return {waiting:true};
+    const waitingDecision = receipts.some(item => !item.decision?.supplierDeliveryDecision);
+    return {waitingDecision, uncovered:Number.isSafeInteger(docs.creditCoverage) ? Math.max(0,docs.overpaymentCents-docs.creditCoverage) : null};
+  }
+
+  function requestBalance(row, request) {
+    if (Number.isSafeInteger(row.paymentHandoff?.instalmentBalanceCents)) return Math.max(0,row.paymentHandoff.instalmentBalanceCents);
+    const paid = row.finance?.paidCents, credits = row.finance?.creditAppliedCents ?? 0;
+    if (![paid,credits,request.paidCents,request.requestedCents].every(Number.isSafeInteger)) return null;
+    return Math.max(0,request.requestedCents-Math.max(0,paid-request.paidCents)-Math.max(0,credits-(request.creditAppliedCents||0)));
+  }
+
+  function shortReceiptStatus(row, finance) {
+    const cases = (row.quantityCases || []).filter(item => item.kind === 'RECEIPT' && item.status !== 'RESOLVED' && item.quantity > 0);
+    const claims = row.finance?.quantityClaims || [];
+    const pending = cases.filter(item => !claims.some(claim => claim.caseId === item.id && claim.signature === item.signature));
+    const describe = items => items.length === 1 ? items[0].quantity+' CTN short' : items.length ? items.length+' short receipt lines' : '';
+    const needsDecision = pending.filter(item => item.decision?.supplierDeliveryDecision !== 'WAIT' && (!item.decision || item.decision.supplierDecision === 'PENDING'));
+    if (needsDecision.length) {
+      return {tone:finance?'red':'orange',label:'Short receipt · Confirm supplier delivery',owner:'Purchase',action:finance?'shortAudit':'receipt',detail:describe(needsDecision)};
+    }
+    const cnRequired = pending.filter(item => item.decision?.supplierDecision === 'CN_PROMISED');
+    const missingCn = cnRequired.filter(item => row.cnRequirements?.find(requirement => requirement.caseId === item.id)?.pending !== false);
+    if (missingCn.length) return {tone:'red',label:'Short receipt · Supplier CN needed',owner:'Purchase',action:finance?'shortAudit':'credit',detail:describe(missingCn)};
+    if (cnRequired.length) return {tone:finance?'red':'blue',label:'Short receipt · Match supplier CN',owner:'Finance',action:finance?'shortAudit':'credit',detail:describe(cnRequired)};
+    const followUp = pending.filter(item => item.decision?.supplierDeliveryDecision === 'WAIT' || item.decision?.supplierDecision === 'REPLENISH');
+    const unresolved = pending.filter(item => !followUp.includes(item));
+    if (unresolved.length) {
+      return {tone:finance?'red':'blue',label:'Short receipt · Review supplier response',owner:'Finance',action:finance?'shortAudit':'receipt',detail:describe(unresolved)};
+    }
+    if (followUp.length) return {tone:'blue',label:'Awaiting remaining delivery',owner:'Warehouse',action:'receipt',detail:describe(followUp)};
+    return null;
+  }
+
+  function taskStatus(row, role, fallback, today) {
+    const finance = role === 'ACCOUNT';
+    const account = row.supplierAccount || {};
+    const flow = row.docsWorkflow || {};
+    const diff = difference(row);
+    const ownership = row.procurementHandoff || {};
+    const state = (tone,label,owner,action='',detail='') => ({tone,label,owner,action,detail});
+    if (account.reviewRequired) return state('red','Audit review required','Finance','audit');
+    if (row.state === 'HISTORY') return state('green','Archived','Audit complete','audit');
+    if (account.closed) return state('blue','Awaiting sales invoice','Audit complete','audit');
+    if (row.cancelled) return state('blue','Cancelled','');
+    if (ownership.stage === 'UNKNOWN' || ownership.stage === 'PROCESSING') {
+      return state(ownership.stage === 'UNKNOWN' ? 'red' : 'blue', ownership.stage === 'UNKNOWN' ? 'Resolve payment result' : 'Payment processing','Finance','review');
+    }
+    if (row.documentWorkflowV2) {
+      const shortage = shortReceiptStatus(row, finance);
+      if (shortage && shortage.action !== 'credit') return shortage;
+      if (flow.invoiceDifference===null&&flow.invoiceDeclaredDifference)
+        return state('red','Invoice difference · verify amount','Finance',finance?'amounts':'docs',money(Math.abs(flow.invoiceDeclaredDifference)));
+      if (flow.quantityMismatch) return state('red','Invoice quantity does not match GRN','Purchase',finance?'amounts':'docs');
+      if (flow.invoiceDifference > 0) {
+        const remaining = Math.max(0,flow.invoiceDifference-(flow.uploadedCreditCents||0));
+        return remaining
+          ? state('red','Supplier CN outstanding','Purchase',finance?'cn':'credit',money(remaining))
+          : state(finance?'orange':'blue','Awaiting Finance confirmation','Finance',finance?'amounts':'',money(flow.invoiceDifference));
+      }
+      if (flow.invoiceDifference < 0) return state('red','Invoice amount does not match GRN','Finance',finance?'amounts':'docs',money(-flow.invoiceDifference));
+      if (flow.recoveryCents > 0) return state('red','Refund outstanding',finance?'Finance':'Purchase',finance?'refund':'credit',money(flow.recoveryCents));
+      if (shortage) return shortage;
+      const basis=row.paymentHandoff?.financeBasis;
+      if(basis&&ownership.stage==='RETURNED')return state(finance?'orange':'blue','Finance review required','Finance',finance?'review':'');
+      if (basis&&ownership.submitted&&!row.cancelled&&!row.documentIssues?.some(issue=>issue.status!=='RESOLVED')) {
+        if (ownership.stage==='SUBMITTED') return state(finance?'orange':'blue','Awaiting Finance','Finance','review',money(basis.amount??ownership.submission.paymentRequest.requestedCents));
+        if (ownership.stage==='OWNED') {
+          const paid=row.finance?.paidCents>0;
+          const files=currentFiles(row);
+          if (paid&&!files.some(file=>file.type==='INV')) return state(finance?'blue':'orange','Final Invoice required','Purchase',finance?'':'docs');
+          if (paid&&!flow.current&&basis.amount!==0) return state(finance?'blue':'orange','Current GRN required','Purchase',finance?'':'receipt');
+          if (basis.blocker==='Verify Final Invoice and CN amounts') return state(finance?'orange':'blue',basis.blocker,'Finance',finance?'amounts':'');
+          if (basis.amount>0) {
+            const due=basis.dueDate;
+            const label=due&&due<today?'Payment overdue':due&&due>today?'Due '+dayLabel(due):basis.final?'Balance ready for review':'Review payment';
+            return state(finance?(due&&due<today?'red':due&&due>today?'blue':'orange'):'blue',
+              finance?label:'Awaiting Finance','Finance','review',money(basis.amount));
+          }
+          if (basis.blocker) return state(finance?'orange':'blue',basis.blocker,'Finance',finance?'amounts':'');
+          if (account.canClose) return state(finance?'orange':'blue','Awaiting Finance audit','Finance','audit');
+        }
+      }
+    }
+    if (flow.discrepancy) return state('red','GRN and Purchase Invoice differ','Finance','invoice');
+    if (row.documentIssues?.some(issue => issue.status !== 'RESOLVED') ||
+        ownership.stage === 'RETURNED' || ownership.stage === 'RETURN_REQUESTED' ||
+        (ownership.editable && ownership.stale) || row.paymentHandoff?.reviewStale) {
+      return state('red','Check supplier documents',finance ? 'Finance' : 'Purchase','docs');
+    }
+    const shortage = shortReceiptStatus(row, finance);
+    if (shortage && shortage.action !== 'credit') return shortage;
+    if (diff?.waiting) return state('blue','Awaiting remaining delivery','Warehouse','receipt');
+    if (diff?.waitingDecision) return state('orange','Review short receipt','Purchase','receipt');
+    if (diff?.uncovered > 0) return state('red',finance ? 'Credit note needed' : 'Follow up for supplier CN','Purchase follows up',finance ? 'cn' : '',money(diff.uncovered));
+    if (diff?.uncovered === null) return state('red','Review overpayment','Finance','audit');
+    if (diff?.uncovered === 0 && !flow.overpaymentResolved) return state(finance ? 'orange' : 'blue',finance ? 'Review supplier credit' : 'Awaiting Finance audit','Finance',finance?'creditReview':'audit');
+    if (shortage) return shortage;
+    if (account.canClose) return state(finance ? 'orange' : 'blue',finance ? 'Audit pending' : 'Awaiting Finance audit','Finance','audit');
+    const activeRequest = paymentRequest(row);
+    const requestStage = ['SUBMITTED','OWNED','REVIEWING'].includes(ownership.stage);
+    const remaining = activeRequest ? requestBalance(row,activeRequest.request) : null;
+    const settled = remaining === 0 || row.paymentCompleted || flow.reconciled || row.paymentHandoff?.status === 'PAID';
+    if (activeRequest && requestStage && !settled) {
+      const due = activeRequest.due;
+      const dateText = due ? (due < today ? 'Overdue · ' : due === today ? 'Due today · ' : 'Due ') + dayLabel(due) : 'Confirm due date';
+      return state(finance ? due && due < today ? 'red' : 'orange' : 'blue',
+        finance ? dateText : 'Awaiting Finance','Finance','review',money(remaining));
+    }
+    if (finance) {
+      if (row.finance?.paidCents > 0 && flow.current === false) return state('blue','Waiting for GRN','Support','receipt');
+      if (row.finance?.paidCents > 0 && !currentFiles(row).some(file => file.type === 'INV')) return state('blue','Awaiting Final Invoice','Purchase','docs');
+      if(row.financialRisk){
+        const blocker=account.blockers?.[0];
+        return state('red',blocker||'Review settlement','Finance','audit');
+      }
+      return state('blue','Check documents','Finance','audit');
+    }
+    return state(fallback.tone,fallback.label,fallback.tone === 'orange' ? 'Purchase' : '',fallback.open);
+  }
+
+  function entries(row) {
+    const docs = currentFiles(row);
+    const list = docs.filter(file => docNames[file.type]).map(file => ({
+      type:file.type, label:docNames[file.type], number:file.number, file,
+      cents:file.declaredCents, by:file.uploadedBy, at:file.uploadedAt || file.date,
+      verb:file.type === 'PO' && file.systemIssued === true ? 'Issued' : 'Uploaded'
+    }));
+    if (!list.some(item => item.type === 'PO') && row.number) {
+      list.push({type:'PO',label:'Purchase Order',number:row.number,by:row.createdBy,at:row.createdAt,
+        verb:'Created',detail:'No current PDF',unavailable:true});
+    }
+    const submission = paymentRequest(row);
+    if (submission) {
+      const {request,file} = submission;
+      list.push({type:'REQUEST',label:'Payment request',detail:file ? (docNames[file.type] || 'Supplier document')+' '+(file.number || '') : 'Basis to verify',
+        cents:request.requestedCents,by:submission.submission.by,at:submission.submission.at,verb:'Requested'});
+    }
+    for (const payment of row.finance?.payments || []) {
+      if (payment.confirmed !== true) continue;
+      const currentSubmission = row.procurementHandoff?.submission;
+      const version = payment.procurementInstruction?.version;
+      const origin = version && [currentSubmission,row.procurementHandoff?.previousSubmission].find(saved => saved?.version === version);
+      const basis = payment.procurementInstruction?.basis?.documents?.[0] ||
+        origin?.paymentRequest?.documents?.find(file => file.fileId === origin.paymentRequest.basisFileId);
+      list.push({type:row.documentWorkflowV2&&payment.direction==='REFUND'?'REFUND':'PAYMENT',label:payment.direction === 'REFUND' ? 'Refund' : 'Payment',number:payment.reference,payment,
+        cents:payment.cents,by:payment.by,at:payment.at || payment.date,verb:'Recorded',
+        detail:basis ? 'Against '+(docNames[basis.type] || 'supplier document')+' '+(basis.number || '') :
+          payment.direction === 'REFUND' ? '' : 'Basis to verify'});
+    }
+    const audit = row.supplierAccount?.closure;
+    if(row.documentWorkflowV2){
+      const eventNames={ACCOUNT_AMOUNTS:'Invoice and CN amounts verified',ACCOUNT_PAYMENT_REVIEW:'Payment reviewed',
+        ACCOUNT_PAYMENT_RESOLVED:'Bank result reconciled',
+        ACCOUNT_REOPEN_ACCOUNT:'Audit reopened',ACCOUNT_DOCUMENT_ISSUE_REPORT:'Document issue reported',
+        ACCOUNT_DOCUMENT_ISSUE_REVIEW:'Document correction reviewed',PAYMENT_TERM_CHANGED:'Payment terms updated'};
+      for(const event of row.history||[]){
+        if(event.action==='SUPPLIER_DOCUMENT_UPDATED'&&row.procurementHandoff?.ownership?.at&&event.time>=row.procurementHandoff.ownership.at){
+          const before=event.changes?.before,after=event.changes?.after;
+          if(after)list.push({type:after.type,label:(docNames[after.type]||'Document')+' updated',number:after.number,
+            cents:after.declaredCents,by:event.actor,at:event.time,verb:'Updated',
+            detail:[money(before?.declaredCents),money(after.declaredCents)].filter(Boolean).join(' → '),warning:true});
+        } else if(eventNames[event.action]&&event.action!=='ACCOUNT_REOPEN_ACCOUNT'){
+          list.push({type:'EDIT',label:eventNames[event.action],cents:event.changes?.after?.requestedCents,
+            by:event.actor,at:event.time,verb:'Recorded',warning:event.action==='ACCOUNT_DOCUMENT_ISSUE_REPORT'});
+        }
+      }
+    }
+    if (audit?.at) list.push({type:'AUDIT',label:audit.enabled ? 'Audit complete' : 'Audit reopened',by:audit.by,at:audit.at,verb:audit.enabled?'Audited':'Reopened',
+      detail:audit.snapshot?.supplierCreditCents > 0 ? 'Supplier credit · '+money(audit.snapshot.supplierCreditCents) : ''});
+    return list.sort((a,b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
+  }
+
+
+  const mobileStepNames = {...stepNames, REQUEST:'Requested'};
+  const mobileDate = new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'numeric',month:'short'});
+  const mobileTime = new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function moreSteps(row,steps) {
+    if(!row.documentWorkflowV2)return;
+    const flow=row.docsWorkflow||{},paid=row.finance?.paidCents>0;
+    if(paid)for(const type of ['INV','GRN'])if(!steps.has(type))steps.set(type,{pending:true});
+    if(flow.recoveryCents>0&&!steps.has('REFUND'))steps.set('REFUND',{pending:true});
+    if(flow.invoiceDifference>0&&!steps.has('CN'))steps.set('CN',{pending:true});
+  }
+  function stepTone(row,type,entry){
+    if(!row.documentWorkflowV2)return '';
+    const flow=row.docsWorkflow||{};
+    if(type==='REFUND'&&flow.recoveryCents>0||['INV','GRN'].includes(type)&&(flow.discrepancy||flow.invoiceDifference===null&&flow.invoiceDeclaredDifference)&&!entry.pending)return ' step-red';
+    if(entry.pending)return ' step-orange';
+    if(type==='INV'&&!flow.pi||type==='GRN'&&!flow.current||type==='CN'&&flow.uploadedCreditCents>0||
+      type==='PAYMENT'&&row.paymentCompleted!==true)return ' step-blue';
+    return ' step-green';
+  }
+
+  function renderMobile(row, {role,status,customers,control,action,orderLink,searchKey,hidden=false,extraRecords=''}) {
+    const history = entries(row);
+    const request = paymentRequest(row);
+    const balance = request ? requestBalance(row,request.request) : null;
+    const shortage = shortReceiptStatus(row,role==='ACCOUNT');
+    const steps = new Map();
+    for (const entry of history) {
+      if (!mobileStepNames[entry.type] || entry.unavailable || !row.documentWorkflowV2&&entry.payment?.direction==='REFUND') continue;
+      if (!steps.has(entry.type)) steps.set(entry.type,entry);
+    }
+    moreSteps(row,steps);
+    const ordered=[...steps].sort(([a],[b])=>a==='PO'||b==='AUDIT'?-1:b==='PO'||a==='AUDIT'?1:0);
+    const attention=ordered.filter(([type,entry])=>['INV','GRN','CN','REFUND'].includes(type)&&[' step-red',' step-orange'].includes(stepTone(row,type,entry)));
+    const progress = (ordered.length>4&&attention.length?[...attention,...ordered.filter(entry=>!attention.includes(entry))]:ordered).map(([type,entry])=>{
+      const partialReceipt = type==='GRN' && Boolean(shortage);
+      const label = partialReceipt?'Partial GRN':type==='PAYMENT'&&balance>0?'Part paid':mobileStepNames[type];
+      const tone = type==='PO'&&deskFacts(row).mismatch?' problem':partialReceipt?' problem':type==='REQUEST'&&balance>0?' pending':'';
+      const attr=entry.pending?'data-po-pending-step':'data-po-lane-jump';
+      const target=entry.pending?' data-po-step-order="'+esc(row.id)+'" data-po-step-role="'+esc(role)+'"':'';
+      return '<button type="button" class="po-mobile-step'+tone+stepTone(row,type,entry)+'" '+attr+'="'+esc(type)+'"'+target+' aria-label="'+esc(entry.pending?'Open '+label:'Show '+label+' in history')+'">'+
+        '<span class="po-mobile-icon">'+icon(type==='REQUEST'?'CLOCK':type)+'</span><span>'+esc(label)+'</span></button>';
+    });
+    const more=progress.length>4?progress.slice(3):[];
+    const due = role==='ACCOUNT' && status.action==='review' && request && balance>0
+      ? '<div class="po-mobile-due"><div><small>'+esc(request.due?'Due '+mobileDate.format(new Date(request.due+'T12:00:00Z')):'Due date to verify')+
+        '</small><strong>'+esc(money(balance))+'</strong></div><div><small>Payment basis</small><b>'+esc(request.file?
+          [docNames[request.file.type]||'Supplier document',request.file.number].filter(Boolean).join(' '):'Verify supplier document')+'</b></div></div>':'';
+    const terms=row.termDays===0?'Prepayment':row.termDays>0?'Net '+row.termDays:'';
+    const record=(entry,proof=false)=>{
+      const at=validDate(entry.at)?mobileDate.format(new Date(entry.at))+' '+mobileTime.format(new Date(entry.at)):'';
+      const actor=entry.by && entry.type==='PO' ? entry.verb+' by '+entry.by : entry.by;
+      const stamp=[actor,at].filter(Boolean).join(' · ');
+      const links=entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,
+        (entry.payment.direction==='REFUND'?'Refund proof':'Proof')+(all.length>1?' '+(i+1):''))||'').join(''):
+        entry.type==='EDIT'?'':control(entry,esc(entry.type==='REQUEST'?'View request':entry.type==='AUDIT'?'View audit':'View '+(mobileStepNames[entry.type]||entry.label)));
+      const ref=[entry.label,entry.number].filter(Boolean).join(' ');
+      return '<div class="po-lane-record po-mobile-record'+(proof?' proof':'')+(entry.warning?' po-lane-warning':'')+'" data-po-lane-record="'+esc(entry.type)+'"><div><strong>'+
+        esc(proof?(entry.payment.direction==='REFUND'?'Refund · ':'')+(money(entry.cents)||ref):ref)+'</strong>'+
+        (stamp?'<small>'+esc(stamp)+'</small>':'')+(!proof&&entry.detail?'<small>'+esc(entry.detail)+'</small>':'')+'</div>'+
+        (!proof&&money(entry.cents)?'<b>'+esc(money(entry.cents))+'</b>':'')+'<span class="po-lane-files">'+links+'</span></div>';
+    };
+    const preview=row.documentWorkflowV2?history.slice(-3).reverse():[];
+    const proofs=row.documentWorkflowV2?[]:history.filter(entry=>entry.payment&&validProofs(entry.payment).length);
+    const rest=row.documentWorkflowV2?history.filter(entry=>!preview.includes(entry)).reverse():history.filter(entry=>!proofs.includes(entry));
+    const paymentDetail = role==='PURCHASE' && status.label==='Awaiting Finance' && request?.file
+      ? [[docNames[request.file.type],request.file.number].filter(Boolean).join(' '),status.detail].filter(Boolean).join(' · ')
+      : [status.owner,status.detail].filter(Boolean).join(' · ');
+    const signal=icon(status.tone==='red'||shortage&&status.label.startsWith('Short receipt')?'ALERT':status.tone==='green'?'DONE':'CLOCK');
+    return '<article class="po-lane po-mobile-card '+esc(status.tone)+'"'+(searchKey===undefined?'':' data-mobile-po-search="'+esc(searchKey)+'"')+(hidden?' hidden':'')+'>'+
+      '<div class="po-mobile-task"><div class="po-mobile-identity">'+orderLink+'<strong>'+esc(row.supplierName||row.supplierShortName||'—')+'</strong>'+
+      '<div class="po-mobile-context">'+customers+(terms?'<span>'+(customers?' · ':'')+esc(terms)+'</span>':'')+'</div></div>'+due+
+      (progress.length?'<div class="po-mobile-progress" aria-label="Order progress">'+
+        (more.length?progress.slice(0,3).join('')+'<button type="button" class="po-mobile-step more" data-po-mobile-more aria-expanded="false" aria-label="Show '+more.length+' more steps">'+
+          '<span class="po-mobile-icon">+'+more.length+'</span><span>More</span></button>':progress.join(''))+'</div>':'')+
+      (more.length?'<div class="po-mobile-progress po-mobile-extra-steps" hidden>'+more.join('')+'</div>':'')+
+      '<div class="po-mobile-next">'+signal+'<div><strong>'+esc(status.label)+'</strong>'+
+      (paymentDetail?'<small>'+esc(paymentDetail)+'</small>':'')+'</div>'+action+'</div></div>'+
+      (proofs.length||rest.length||preview.length||extraRecords?'<div class="po-mobile-history">'+preview.map(entry=>record(entry)).join('')+proofs.map(entry=>record(entry,true)).join('')+(row.documentWorkflowV2?'':extraRecords)+
+        (rest.length?'<details class="po-lane-history"><summary>History <small>'+history.length+'</small></summary>'+rest.map(entry=>record(entry)).join('')+'</details>':'')+'</div>':'')+
+      '</article>';
+  }
+
+  document.addEventListener('click', event => {
+    const pending=event.target.closest('[data-po-pending-step]');
+    if(pending){
+      const card=pending.closest('.po-lane');
+      const type=pending.dataset.poPendingStep;
+      if(pending.dataset.poStepRole==='PURCHASE'&&['INV','GRN'].includes(type)){
+        document.dispatchEvent(new CustomEvent('purchase-open-document-step',{detail:{id:pending.dataset.poStepOrder,type}}));
+      }else card.querySelector('.po-lane-action')?.click();
+      return;
+    }
+    const more=event.target.closest('[data-po-mobile-more]');
+    if(more){
+      const extra=more.closest('.po-mobile-card').querySelector('.po-mobile-extra-steps');
+      extra.hidden=!extra.hidden;
+      more.setAttribute('aria-expanded',String(!extra.hidden));
+      return;
+    }
+    if(event.target.closest('button,a,input,select,textarea,summary'))return;
+    const task=event.target.closest('.po-mobile-task');
+    task?.querySelector('[data-po-mobile-default], .po-lane-order')?.click();
+  });
+
+function deskFacts(row) {
+    const hand=row.procurementHandoff||{},req=hand.submission?.paymentRequest,docs=currentFiles(row);
+    const locked=['OWNED','RETURN_REQUESTED','PROCESSING','UNKNOWN'].includes(hand.stage)||row.procurementContentLocked===true||row.finance?.paidCents>0;
+    const pos=docs.filter(d=>d.type==='PO'), finals=docs.filter(d=>d.type==='INV');
+    const bases=finals.length?finals:docs.filter(d=>['PI','SO'].includes(d.type));
+    const amounts=bases.map(d=>(row.finance?.amounts||[]).find(a=>a.fileId===d.fileId&&a.sha256===d.sha256)?.cents??d.declaredCents);
+    const po=Number.isFinite(row.amount)?Math.round(row.amount*100):null;
+    const current=hand.submitted&&!hand.stale?req:null;
+    const amount=current?.requestedCents??(amounts.length&&amounts.every(Number.isSafeInteger)&&!docs.some(d=>d.type==='CN')?amounts.reduce((a,b)=>a+b,0):null);
+    const delta=Number.isSafeInteger(amount)&&Number.isSafeInteger(po)?amount-po:null;
+    const lines=row.receiptLines||[],qty=lines.length&&lines.every(l=>Number.isFinite(l.planned))?lines.reduce((n,l)=>n+l.planned,0):null;
+    const submitted=hand.stage==='SUBMITTED'||hand.stage==='RETURNED'&&hand.bankClear&&!locked,changed=submitted&&hand.stale;
+    const inactive=row.state==='HISTORY'||row.supplierAccount?.closed||row.cancelled;
+    const mismatch=!inactive&&!locked&&delta!==null&&Math.abs(delta)>100;
+    const missing=!inactive&&!locked&&(pos.length!==1||row.procurementSavePending);
+    return {hand,req,locked,docs,bases,po,amount,delta,qty,submitted,changed,inactive,mismatch,missing};
+  }
+  function deskStatus(row,role,status) {
+    const f=deskFacts(row),finance=role==='ACCOUNT';
+    if(f.inactive||f.locked||row.supplierAccount?.reviewRequired)return status;
+    if(f.mismatch)return {label:'P.O. difference',tone:'red',owner:'Purchase',action:'po',detail:money(Math.abs(f.delta))+' · Adjust P.O.'};
+    if(f.missing)return {label:'Current PDF required',tone:'red',owner:'Purchase',action:'po',detail:'Issue P.O.'};
+    if(f.changed)return {label:'Request changed',tone:'red',owner:'Purchase',action:'update',detail:'Review before locking'};
+    if(status.tone==='red'||status.action==='receipt'&&/short/i.test(status.label))return status;
+    if(f.submitted&&f.req?.documentWorkflowV2)return {label:finance?'Review required':'Awaiting Finance',tone:'orange',owner:'Finance',action:'review',detail:'Unlocked'};
+    if(!f.hand.submitted&&!f.req&&!f.bases.length)return {label:'Supplier document needed',tone:'orange',owner:'Purchase',action:'docs'};
+    if(!f.hand.submitted&&!f.req&&f.amount>0&&f.delta!==null)return {label:'Ready to request payment',tone:'orange',owner:'Purchase',action:'request',detail:'Within MYR 1.00'};
+    return status;
+  }
+  function deskHead(finance){
+    return '<div class="wb-head" aria-hidden="true"><span>Row</span><span>P.O. &amp; supplier</span><span>'+(finance?'Requested &amp; due':'P.O. amount &amp; customer')+'</span><span>Documents &amp; progress</span><span>Current status</span><span>Next action</span></div>';
+  }
+  function render(row,{role,status,customers,control,action,orderLink,searchKey,hidden=false,headingExtra='',adjust='',update='',editable=false}){
+    const f=deskFacts(row),finance=role==='ACCOUNT',id=esc(row.id);
+    const {hand,locked,submitted,req,qty,inactive,docs}=f;
+    const has=type=>docs.some(d=>d.type===type);
+    const verified=hand.ownership,paid=row.finance?.paidCents,rem=row.paymentHandoff?.financeBasis?.amount??row.paymentHandoff?.instalmentBalanceCents;
+    const partial=paid>0&&rem>0,progress=hand.stage==='PROCESSING'||hand.stage==='UNKNOWN';
+    const terminal=inactive&&!row.supplierAccount?.reviewRequired;
+    const lockNow=submitted&&!locked&&status.action==='review'&&req?.documentWorkflowV2;
+    const onlyOther=finance?status.owner==='Purchase'&&!['cn','amounts','refund','shortAudit'].includes(status.action):status.owner==='Finance'&&!['docs','receipt'].includes(status.action);
+    const blocked=f.missing||f.mismatch||f.changed;
+    const tones={orange:'wait',green:'done',red:'urgent',blue:'edit'};
+    let tone=terminal?'done':tones[status.tone]||'wait',label=status.label;
+    if(!terminal&&partial&&status.action==='review'&&!progress){tone='urgent';label='Balance due';}
+    if(!terminal&&status.action==='review'&&locked&&rem>0&&tone!=='urgent')tone='wait';
+    if(onlyOther||terminal||blocked&&finance)action='';
+    if(!finance&&lockNow){action=adjust;tone='edit';}
+    if(locked&&!terminal&&verified&&status.action==='review'&&!partial&&!progress&&status.tone!=='red'){
+      label=finance?'Locked by '+verified.by:'Locked by Finance';
+      tone=finance?'wait':'done';
+      status={...status,detail:[finance?'':verified.by,formatStamp(verified.at)].filter(Boolean).join(' · ')};
+    }
+    if(locked&&!terminal&&!finance&&status.action==='receipt'&&status.label==='Current GRN required'){
+      action='<button type="button" data-mobile-po-open="'+id+'" data-mobile-po-section="receipt">Upload GRN</button>';
+    }
+    if(finance&&partial&&status.action==='review'&&!progress)action=action.replace(/>[^<]+<\/button>$/, '>Continue payment</button>');
+    const paymentPanel=finance&&locked&&!terminal&&!progress&&status.action==='review'&&rem>0&&action.startsWith('<button')&&!row.paymentHandoff?.review;
+    const savedAction=action;
+    if(paymentPanel)action='<button type="button" data-wb-review aria-expanded="false">'+(partial?'Continue payment':'Review payment')+'</button>';
+    if(finance&&blocked&&submitted)action='<button type="button" data-wb-review aria-expanded="false">Review change</button>';
+    if(!finance&&blocked)action=f.mismatch?adjust:f.missing?'<button data-mobile-po-open="'+id+'" data-mobile-po-section="po">Review P.O.</button>':update;
+    if(finance&&lockNow&&action.includes('handoff:TAKE_OWNERSHIP'))action='<button type="button" data-wb-review aria-expanded="false">Review P.O.</button>';
+    const trigger=(attr,text)=>'<button type="button" '+attr+'>'+text+'</button>';
+    const purchaseDoc=(section,text)=>!finance&&!terminal?trigger('data-mobile-po-open="'+id+'" data-mobile-po-section="'+section+'"',text):'';
+    const steps=[];
+    const add=(type,text,state,button='')=>{
+      const active=state!=='done'&&state!=='off'&&button.startsWith('<button')&&!terminal;
+      const mark='<span class="wb-square">'+icon(type)+(state==='done'?'<i>'+icon('DONE')+'</i>':'')+'</span><span>'+esc(text)+'</span>';
+      const attrs=' class="wb-step" data-tone="'+state+'"';
+      const node=active?button.slice(0,button.indexOf('>')).replace(/ class="[^"]*"/g,'')+attrs+' aria-label="'+esc(text)+'">'+mark+'</button>':'<span'+attrs+'>'+mark+'</span>';
+      steps.push(node);
+    };
+    add('PO','P.O.',terminal||locked?'done':f.mismatch||f.missing?'urgent':'edit',!finance?(f.missing?action:adjust):'');
+    const fileStep=(type,text,section)=>{
+      const error=row.documentIssues?.some(i=>i.status!=='RESOLVED'&&docs.some(d=>d.fileId===i.fileId&&d.type===type));
+      const file=docs.find(d=>d.type===type);
+      const difference=['INV','GRN'].includes(type)&&Boolean(row.docsWorkflow?.discrepancy||row.docsWorkflow?.invoiceDifference||row.docsWorkflow?.quantityMismatch);
+      const canEdit=!finance&&editable&&file&&['INV','GRN'].includes(type)&&!progress&&!error;
+      const edit=canEdit?trigger('data-po-edit-document="'+esc(file.fileId)+'" data-po-edit-order="'+id+'"',text):'';
+      add(type,text,error||difference?'urgent':file?(canEdit&&!terminal?'edit':'done'):'wait',error?purchaseDoc(section,text):file?edit:purchaseDoc(section,text));
+    };
+    if(has('PI'))fileStep('PI','Proforma','docs');
+    if(has('SO'))fileStep('SO','Sales order','docs');
+    if(has('INV')&&(!req||req.documents?.some(d=>d.type==='INV')))fileStep('INV','Final Inv.','docs');
+    if(!f.bases.length&&!terminal)add('INV','Supplier doc','wait',purchaseDoc('docs','Supplier documents'));
+    const requestActive=status.action==='request'||status.action==='update';
+    add('REQUEST','Request',f.changed?'urgent':hand.submitted?'done':requestActive?'wait':'off',!finance&&requestActive?action:'');
+    steps.push(lockIndicator(locked,blocked&&submitted));
+    const payNow=finance&&status.action==='review'&&locked;
+    if(submitted||locked||paid>0)add('PAYMENT',paid>0&&rem===0&&!progress?'Paid':'Payment',partial?'urgent':paid>0&&rem===0&&!progress?'done':locked&&!terminal?(progress||status.tone==='red'&&status.action==='review'?'urgent':'wait'):'off',payNow?action:'');
+    if((paid>0||has('INV'))&&req&&!req.documents?.some(d=>d.type==='INV'))fileStep('INV','Final Inv.','docs');
+    if(has('DO'))add('DO','DO','done');
+    if(has('GRN')||paid>0||status.action==='receipt')fileStep('GRN','GRN','receipt');
+    if(has('CN')||['cn','credit','creditReview'].includes(status.action))add('CN','CN',has('CN')&&status.action!=='cn'?'done':'urgent',finance&&status.action==='cn'?action:'');
+    if(row.docsWorkflow?.recoveryCents>0||status.action==='refund'||row.finance?.payments?.some(p=>p.direction==='REFUND'&&p.confirmed))add('REFUND','Refund',status.action==='refund'||row.docsWorkflow?.recoveryCents>0?'urgent':'done',finance&&status.action==='refund'?action:'');
+    if(status.action==='audit'||row.supplierAccount?.closed)add('AUDIT','Audit',terminal?'done':tone==='urgent'?'urgent':'wait',finance?action:'');
+    const items=entries(row);
+    if(verified?.at&&locked)items.push({type:'LOCK',label:'P.O. locked',verb:'Confirmed',by:verified.by,at:verified.at,cents:hand.submission?.amountCents});
+    items.reverse().sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
+    const line=(entry,index)=>{
+      const stamp=formatStamp(entry.at)||dayLabel(entry.at);
+      const link=entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,'View proof'+(all.length>1?' '+(i+1):''))||'').join(''):
+        ['EDIT','LOCK'].includes(entry.type)||entry.unavailable?'':control(entry,esc(entry.type==='REQUEST'?'View request':entry.type==='AUDIT'?'View audit':'View '+(stepNames[entry.type]||entry.label)));
+      const amount=money(entry.cents??(entry.type==='PO'&&!entry.unavailable?f.po:null));
+      const documentName=[entry.label,entry.number].filter(Boolean).join(' · ');
+      const editedBy=[entry.by?entry.verb+' by '+entry.by:'',stamp].filter(Boolean).join(' · ');
+      return '<div class="wb-history-line'+(entry.warning?' wb-risk':'')+'" data-po-lane-record="'+esc(entry.type)+'">'+
+        '<span>'+(index===0&&items.length>1?'<small>Latest</small>':'')+'</span>'+
+        '<b class="wb-history-doc">'+esc(documentName)+'</b>'+
+        '<span class="wb-history-amount"><b>'+esc(amount)+'</b><span>'+esc(entry.detail)+'</span></span>'+
+        '<span class="wb-history-editor">'+esc(editedBy)+'</span><span aria-hidden="true"></span>'+
+        '<span class="po-lane-files">'+link+'</span></div>';
+    };
+    const records=items.map(line),terms=row.termDays===0?'Prepayment':row.termDays>0?row.termDays+' days':'Not recorded';
+    const due=row.paymentHandoff?.financeBasis?.dueDate||paymentRequest(row)?.due;
+    const amount=finance?req?.requestedCents:f.po;
+    const caption=[qty!=null?qty+' CTN':'',finance&&due?'Due '+dayLabel(due):''].filter(Boolean).join(' · ');
+    const sub=terminal?'':!finance&&lockNow?'Editable until Finance locks':!finance&&requestActive&&f.bases[0]?'Basis · '+docNames[f.bases[0].type]:onlyOther?'Waiting for '+status.owner:lockNow?'Requested by '+(hand.submission?.by||'Purchase'):partial?money(paid)+' paid':status.owner;
+    const head='<div class="wb-row"><div class="wb-num"></div><div>'+orderLink+'<div class="wb-supplier">'+esc(row.supplierName||row.supplierShortName)+'</div><div class="wb-sub">Terms · '+esc(terms)+'</div>'+headingExtra+'</div>'+
+      '<div><div class="wb-money">'+(Number.isSafeInteger(amount)?'<small>MYR</small> '+esc(money(amount).slice(4)):'—')+'</div><div class="wb-sub">'+esc(caption)+(finance?'':customers)+'</div></div>'+
+      '<div class="wb-progress"><div class="wb-steps" data-count="'+steps.length+'">'+steps.join('')+'</div></div><div class="wb-state"><b>'+icon(tone==='urgent'?'ALERT':tone==='done'?'DONE':'CLOCK')+esc(label)+'</b><div class="wb-sub">'+esc(status.detail)+'</div></div>'+
+      '<div class="wb-action">'+(action||'<span class="wb-passive">'+esc(terminal?label:onlyOther&&locked&&status.action==='review'?'Awaiting payment':onlyOther?'Waiting for '+status.owner:'No action')+'</span>')+'<div class="wb-sub">'+esc(!action&&onlyOther?'':sub)+'</div></div></div>';
+    const review=finance&&(lockNow||blocked&&submitted)?lockReview(row,f,control):paymentPanel?paymentReview(row,f,savedAction,rem):'';
+    return '<article class="wb-card po-lane" data-tone="'+tone+'"'+(searchKey===undefined?'':' data-mobile-po-search="'+esc(searchKey)+'"')+' data-work="'+(terminal?'closed':onlyOther||!action||finance&&blocked?'waiting':'mine')+'"'+(hidden?' hidden':'')+'>'+head+review+
+      '<div class="wb-history">'+records.slice(0,3).join('')+(records.length>3?'<details><summary>History ('+(records.length-3)+')</summary>'+records.slice(3).join('')+'</details>':'')+'</div></article>';
+  }
+  function paymentReview(row,f,action,remaining){
+    const docs=row.paymentHandoff?.financeBasis?.documents||f.req?.documents||[];
+    const showReturn=f.hand.stage==='OWNED'&&row.finance?.paidCents===0&&!row.finance?.payments?.some(p=>p.confirmed&&p.direction!=='REFUND');
+    return '<section class="wb-review" hidden><div><h3>Approved payment basis</h3><div class="wb-compare"><b>Document</b><b>Approved</b><b>Paid</b><b>Balance</b><span>'+
+      esc(docs.map(d=>[docNames[d.type],d.number].join(' ')).join(' · '))+'</span><span>'+esc(money(f.req?.requestedCents))+'</span><span>'+esc(money(row.finance?.paidCents))+'</span><b>'+esc(money(remaining))+'</b></div>'+
+      (showReturn?'<p>Need a correction? Return only if no payment or bank transfer is pending.</p><button type="button" data-settlement="handoff:RETURN_PROCUREMENT" data-po="'+esc(row.id)+'">Return to Purchase</button>':'')+
+      '</div><aside><h3>'+(row.finance?.paidCents?'Payment in progress':'Payment review')+'</h3><p>Remaining · '+esc(money(remaining))+'</p><div><button type="button" data-wb-review>Close</button>'+action+'</div></aside></section>';
+  }
+  function lockReview(row,f,control){
+    const request=f.req,basis=f.bases.map(d=>docNames[d.type]+' '+d.number).join(' · ');
+    const links=f.docs.filter(d=>d.type==='PO'||f.bases.includes(d)).map(file=>control({type:file.type,file},'View '+esc(stepNames[file.type]))).join(' ');
+    const safe=f.delta!=null&&Math.abs(f.delta)<=100&&!f.changed&&!f.missing;
+    return '<section class="wb-review" hidden><div><h3>Payment basis · '+esc(basis)+'</h3><div class="wb-compare"><b>Item</b><b>P.O.</b><b>Supplier docs</b><b>Request</b>'+
+      (f.qty!=null?'<span>Order quantity</span><span>'+esc(f.qty)+' CTN</span><span>Manual check</span><span>—</span>':'')+
+      '<b>Amount</b><b>'+esc(money(f.po))+'</b><b>'+esc(money(request.documentCents))+'</b><b>'+esc(money(request.requestedCents))+'</b></div><div class="po-lane-files">'+links+'</div></div><aside><h3>'+(safe?'Confirm &amp; Lock P.O.':'P.O. on hold')+'</h3><p>'+(safe?'Purchase cannot change this P.O. after confirmation. This does not record a payment.':'Wait for Purchase to correct the P.O. or supplier documents. The difference must be within MYR 1.00.')+'</p><b>Difference · '+esc(money(f.delta===null?null:Math.abs(f.delta)))+'</b><div><button type="button" data-wb-review>Close</button> '+(safe?'<button type="button" data-wb-lock data-po="'+esc(row.id)+'" data-version="'+esc(row.version)+'">Confirm &amp; Lock P.O.</button>':'<b>Waiting for Purchase</b>')+'</div></aside></section>';
+  }
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest('[data-wb-review]');
+    if(!trigger)return;
+    const card=trigger.closest('.wb-card'),panel=card?.querySelector('.wb-review');
+    if(!panel)return;
+    panel.hidden=!panel.hidden;
+    card.querySelectorAll('[data-wb-review]').forEach(el=>el.setAttribute('aria-expanded',String(!panel.hidden)));
+  });
+
+  document.addEventListener('click', event => {
+    const step = event.target.closest('button[data-po-lane-jump]');
+    const lane = step?.closest('.po-lane');
+    if (!lane) return;
+    const records = [...lane.querySelectorAll('.po-lane-record')];
+    records.forEach(record => record.classList.remove('po-lane-record-highlight'));
+    let firstRecord;
+    for (const record of records) {
+      if (record.dataset.poLaneRecord !== step.dataset.poLaneJump) continue;
+      const details = record.closest('details');
+      if (details) details.open = true;
+      if (record.parentElement.closest('details:not([open])')) continue;
+      void record.offsetWidth; // Restart the two flashes if the same icon is clicked again.
+      record.classList.add('po-lane-record-highlight');
+      firstRecord ||= record;
+    }
+    if (firstRecord && (firstRecord.getBoundingClientRect().bottom > window.innerHeight || lane.classList.contains('po-mobile-card') && firstRecord.getBoundingClientRect().top < 0)) {
+      firstRecord.scrollIntoView({block:'nearest'});
+    }
+  });
+  document.addEventListener('animationend', event => {
+    if (event.animationName === 'po-history-flash') event.target.classList.remove('po-lane-record-highlight');
+  });
+  function previewFile(file) {
+    const url = URL.createObjectURL(file);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'po-lane-pdf';
+    dialog.setAttribute('aria-label', file.name || 'PDF preview');
+    dialog.innerHTML = '<header><strong></strong><div><a download>Download PDF</a><button type="button" class="wb-pdf-close" aria-label="Close PDF preview" title="Close PDF preview">×</button></div></header><iframe title="PDF preview"></iframe>';
+    dialog.querySelector('strong').textContent = file.name || 'PDF preview';
+    const link = dialog.querySelector('a');
+    link.href = url;
+    link.download = file.name || 'document.pdf';
+    dialog.querySelector('iframe').src = url;
+    dialog.querySelector('button').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {dialog.remove(); URL.revokeObjectURL(url);}, {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  window.poTaskLanes = {render,renderMobile,deskHead,deskFacts,taskStatus:(row,role,fallback,today)=>deskStatus(row,role,taskStatus(row,role,fallback,today)),shortReceiptStatus,currentFiles,dayLabel,previewFile};
+})();
