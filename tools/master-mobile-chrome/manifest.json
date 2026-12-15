@@ -1,5 +1,5 @@
 {
-  "version": "20261215-single-payment-request-v1",
+  "version": "20261215-company-page-refresh-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -329,9 +329,7 @@
     "account-room/purchase-order-receipt-stage-20261215.html": "aec5ec68e0b12bad9f749127264d69bd7ead4015e51c5854af010b14d964e728",
     "account-room/purchase-payments-receipt-stage-20261215.js": "242e093bb25394e55786cf62b2d86d1043eceab542fc249ba8ce4c823f2e5d8f",
     "account-room/settlement-receipt-stage-20261215.js": "5974812dbfc61b3c71a270cc1b20325365ebbecb81af4c8e3fac4c1932044119",
-    "account-room/payment-layout-receipt-stage-20261215.js": "081c0cfc7150490c6616aaeac0a3b04c3019f8b32e266c236dd01f141a12d3e9"
-  },
-  "overlay": {
+    "account-room/payment-layout-receipt-stage-20261215.js": "081c0cfc7150490c6616aaeac0a3b04c3019f8b32e266c236dd01f141a12d3e9",
     "purchase-live/single-payment-request-20261215.html": "ef0bc35dd2a3fa0d002b106214b395cc40836f00b6540465e07f99e18cdf07c6",
     "purchase-live/app-single-payment-request-20261215.js": "9f0bd9f4f3c81aec1daafe109d5ebb2b5e292b3b7d4ecb89a503692ebcb034db",
     "account-room/single-payment-request-20261215.html": "8fedc9ccd146a2146ceb34aaf64c567ff79c6ba65bfda881816b1f32e27eb8ec",
@@ -340,5 +338,18 @@
     "master-shared/po-task-lanes-single-request-20261215.js": "0e6e5fb90112507e66f64bf2a861b134e67ef9c8be8a24b2211847f8b32a672d",
     "master-shared/po-task-lanes-single-request-20261215.css": "5e7e5a99d733e9cb33e09464547cce46d3d0beed828c3d9fb752ebac6898604e",
     "master-shared/prepare-supplier-document-20261215.js": "2af804329947e6101c87406890372dec99fea2df183274a4dcce5746ddffbcc8"
+  },
+  "overlay": {
+    "master-shared/workroom-location-20261215.js": "7394e91b1cc3e1033070f0b1ff2bf93cd36b96fa5b84b25bd4b38f2a6d933bbf",
+    "purchase-live/company-page-refresh-20261215.js": "9516a4d5e5f502c6ede6bccbe12a1e62f9ab6e62c1e310848a83a867cb2e59d3",
+    "purchase-live/company-page-refresh-20261215.html": "a9ca286d5b91e05b3431be641e4a8cf99d58cd2fd8232cc3a59645b35a177ffa",
+    "support-room/company-page-refresh-20261215.js": "3205804b0688508480cdb682db1314fc9d350ba13e6d03f5ed1b452aafb39f70",
+    "support-room/company-page-refresh-20261215.html": "ac6a3ad392549009d0f6b01a066680bf03123670cab77b935e9ebbb48eeb0f92",
+    "account-room/company-page-refresh-20261215.js": "5f1524185e3c1cdf482411062e34426344cae89c74ad7461121d33dab8ad1291",
+    "account-room/supplier-accounts-refresh-20261215.js": "ff6d71119b266c57731bd1f14517473087118a92ebaaa4ae6d93be450a76623e",
+    "account-room/company-page-refresh-20261215.html": "e065f3097ac9a96b4006ae16fc56cbc6f9c34f45cd3da83de2743e73ec031376",
+    "warehouse-room/company-page-refresh-20261215.js": "5b940c271b0393381deec86efc9e84cd806f2eeb5ecf9593cca43f4911132ca2",
+    "master-shared/warehouse-packing-location-20261215.js": "cf43eea50b6a3f641fcb8b829a6d201eb8932867ae2770e316ee8c0a9f5a384f",
+    "warehouse-room/company-page-refresh-20261215.html": "bf84f3574f874c87504fa419c5ebafdcb06364973b3e49dcc01580cf4e96cff1"
   }
 }
