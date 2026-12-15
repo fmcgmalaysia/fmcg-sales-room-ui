@@ -1,0 +1,6 @@
+@media (min-width: 1024px) {
+  .wb-row .wb-steps .wb-lock { color: #f58a00; }
+  .wb-row .wb-steps .wb-lock[data-lock-state="locked"] { color: #15946f; }
+  .wb-row .wb-steps .wb-lock[data-lock-state="hold"] { color: #e51b2b; }
+  .wb-row .wb-lock > svg { width: 21px; height: 21px; margin-block: 3.5px; }
+}

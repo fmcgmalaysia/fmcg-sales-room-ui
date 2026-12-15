@@ -1,5 +1,5 @@
 {
-  "version": "20261215-po-workbench-compact-v1",
+  "version": "20261215-po-workbench-lock-indicator-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -364,11 +364,15 @@
     "account-room/settlement-po-workbench-20261215.js": "16d96a4c10343deb4e2b4264a28515043e0aaabd25e2693eb929b360340ef45d",
     "account-room/supplier-po-workbench-20261215.js": "005e906f01645bbbcbc4a37fde97683b4bf89486af4d3e21d65d185644188777",
     "purchase-live/po-workbench-20261215.html": "9b59a2fc7376aa49b7bf5f9ab2a07b854f00c8af403d161b5b82f34faa69d40a",
-    "account-room/po-workbench-20261215.html": "bd487577ef7fc243182b830961982466b1c6c08ce9d63c6e40493dee8c159dd3"
-  },
-  "overlay": {
+    "account-room/po-workbench-20261215.html": "bd487577ef7fc243182b830961982466b1c6c08ce9d63c6e40493dee8c159dd3",
     "master-shared/po-workbench-compact-20261215.css": "c287dbe13689cd1c80839bc8834c9a7e40af34c094897fec92e7ff652b0944f5",
     "account-room/po-workbench-compact-20261215.html": "c10123fb9e9294cc5f15d395390332b49db7b8fee8eeb926f9543b598658c9d3",
     "purchase-live/po-workbench-compact-20261215.html": "4780aaa47b28e8b082a5b6d9acd1dd1adbd7b5a2e791359b93ca1f43e1b42f15"
+  },
+  "overlay": {
+    "master-shared/po-workbench-lock-indicator-20261215.js": "3f4afd5e48e77f9dbe885ee926dd9f4d1bd5119d7435424109e91b344c2f6d53",
+    "master-shared/po-workbench-lock-indicator-20261215.css": "5bf025cfa350ac7e886d37c36de5d92842b0e36294ffa32b9154973158fea1b3",
+    "account-room/po-workbench-lock-indicator-20261215.html": "8214db43d168a0be98cf133958e4e3a36e7c57722c26c25f4f06eef8c7dff3b1",
+    "purchase-live/po-workbench-lock-indicator-20261215.html": "b160a2e070d5c9d4f84ae61db982ba4fd4c668245916ec425405f54ca949b885"
   }
 }
