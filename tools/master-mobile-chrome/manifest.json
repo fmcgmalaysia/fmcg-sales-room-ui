@@ -1,5 +1,5 @@
 {
-  "version": "20261215-po-workbench-aligned-v1",
+  "version": "20261215-po-workbench-lock-review-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -371,12 +371,16 @@
     "master-shared/po-workbench-lock-indicator-20261215.js": "402095c612a403b450d04adffc27b659a7b0ce89325e0d8a8d25c3283ca3e4d1",
     "master-shared/po-workbench-lock-indicator-20261215.css": "06f425574268c523322f0b5fd440a038052ae49a949483543099df16dd18f694",
     "account-room/po-workbench-lock-indicator-20261215.html": "8214db43d168a0be98cf133958e4e3a36e7c57722c26c25f4f06eef8c7dff3b1",
-    "purchase-live/po-workbench-lock-indicator-20261215.html": "b160a2e070d5c9d4f84ae61db982ba4fd4c668245916ec425405f54ca949b885"
-  },
-  "overlay": {
+    "purchase-live/po-workbench-lock-indicator-20261215.html": "b160a2e070d5c9d4f84ae61db982ba4fd4c668245916ec425405f54ca949b885",
     "master-shared/po-workbench-aligned-20261215.js": "b393284f432628d27e3c2f4ccbf803923bc51d8dc1cf5cf0cc0fa2d146195a04",
     "master-shared/po-workbench-aligned-20261215.css": "5ee5b2f2f8c2bce45b7a7fdb1cb4824f39755332739c450aba2659f836d41046",
     "purchase-live/po-workbench-aligned-20261215.html": "28564b3fa0d017028438e2d37b7a475e3d0625544a4b80b4166ff9a3b9f16a67",
     "account-room/po-workbench-aligned-20261215.html": "1b60af5981c77721eb9db7b0b8dc32885fb481559c9ab108bb505ee38cd3b88f"
+  },
+  "overlay": {
+    "master-shared/po-workbench-lock-review-20261215.js": "eddc7f5a20f9c227a573fb795209c46e2d7208a2c15956620905ca434cfa63f2",
+    "master-shared/po-workbench-lock-review-20261215.css": "9c45dfedf3e64fac5b47ae4ee79d675f409b1833a798e4ddfec9eb114912f520",
+    "purchase-live/po-workbench-lock-review-20261215.html": "7c56aa4fdccdbbee5f286617004f034ce6152d6f5e874fddb97fac47c50e92fa",
+    "account-room/po-workbench-lock-review-20261215.html": "a8a875c9fb45cd9362baa387176947b0d33c6fafbb39e9c1b652590511b8bbb5"
   }
 }

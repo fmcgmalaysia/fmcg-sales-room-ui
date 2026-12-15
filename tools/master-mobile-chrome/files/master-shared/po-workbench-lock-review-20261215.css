@@ -1,0 +1,37 @@
+@media (min-width: 1024px) {
+  body .wb-head > span:nth-child(4),
+  body .wb-history-line > .wb-history-editor {
+    padding-inline-start: calc(var(--wb-col-pad) + 6px);
+  }
+  body .wb-row > .wb-progress {
+    padding-inline-start: calc(var(--wb-col-pad) + 6px) !important;
+  }
+  .wb-row .wb-progress > .wb-steps {
+    width: 100%;
+    margin-inline-start: calc((28px - min(57px, 100cqi / var(--columns))) / 2);
+  }
+  .wb-row .wb-lock > svg {
+    width: 23px;
+    height: 23px;
+    margin-block: 2.5px;
+  }
+  .wb-row .wb-lock-label { color: #994c00; }
+  .wb-row .wb-lock[data-lock-state="locked"] .wb-lock-label { color: #08785b; }
+  .wb-row .wb-lock[data-lock-state="hold"] .wb-lock-label { color: #c02a39; }
+  .wb-row button.wb-lock:hover .wb-lock-label { text-decoration: underline; }
+  .wb-row button.wb-lock:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+  .wb-history .po-lane-files > small[role="status"]:empty { display: none; }
+  .wb-history .po-lane-files > small[role="status"]:not(:empty) { flex-basis: 100%; }
+  .wb-history .po-lane-files > button { text-align: right; }
+
+  .wb-row .wb-action > .wb-passive {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    line-height: 1.3;
+    text-align: center;
+  }
+}
