@@ -1,5 +1,5 @@
 {
-  "version": "20261216-warehouse-loading-short-form-close-v1",
+  "version": "20261216-warehouse-packing-list-host-width-v2",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -410,10 +410,11 @@
     "master-shared/desk-delivery-support-loading-list-20261216.js": "7d415de5437bc029c9560cff0cb1c0e96e671d75b01ea3fc16791d03f1fd5049",
     "warehouse-room/loading-list-20261216.html": "fb2fc56b760e6604ad25179c2a72f3c5a62151885f731854050c88c863fa94fa",
     "support-room/loading-list-20261216.html": "b4a9c9306c859cfb39395ae1f55124e83572a40df37315a64255352100448e8d",
-    "warehouse-room/loading-list-host-width-20261216.html": "60244b8247cf750d4803c5328cfdd7b75dfd09d504f027de7a2ecf12055f8dd4"
-  },
-  "overlay": {
+    "warehouse-room/loading-list-host-width-20261216.html": "60244b8247cf750d4803c5328cfdd7b75dfd09d504f027de7a2ecf12055f8dd4",
     "warehouse-room/loading-list-short-form-close-20261216.html": "db5713a979cadb4c2c51859b747a5fb60e757236ac081114bace4252e7bb39ee",
     "master-shared/warehouse-loading-short-form-close-20261216.js": "190ec27ada9f5520e03f477d95577ded16ef05402d602cc44579a28339bc3509"
+  },
+  "overlay": {
+    "warehouse-room/packing-list-host-width-close-20261216.html": "854792161538dec49fde48870084a914f6fd83cd8ad7c6a6deddcf44dcde0150"
   }
 }
