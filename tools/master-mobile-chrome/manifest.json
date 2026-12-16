@@ -1,5 +1,5 @@
 {
-  "version": "20261216-ready-stock-cost-mobile-v1",
+  "version": "20261216-warehouse-loading-list-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -403,9 +403,14 @@
     "purchase-live/po-coverage-lock-20261216.html": "b6c038ea0b5b23a16e1ec779cb18788184d2d7be64a219393af47d4696df78a0",
     "purchase-live/task-grid-coverage-lock-20261216.js": "7f3062482261cabf543235eeb767c11e2dd9fd732a0f87a399598a0c289ef280",
     "purchase-live/ready-stock-cost-20261216.html": "b88296689b5e04b15a091d0364691a459a1c374abc9a0bbf88f33b5b30f42686",
-    "purchase-live/task-grid-ready-stock-cost-20261216.js": "1a583277facafdc265b7b617a25082ad22748e1720236a139004702d1360b1e5"
+    "purchase-live/task-grid-ready-stock-cost-20261216.js": "1a583277facafdc265b7b617a25082ad22748e1720236a139004702d1360b1e5",
+    "purchase-live/ready-stock-cost-mobile-20261216.html": "365f89a26c43767658e4a83e391187298818e37593e3123ac0d4a126c26a4101"
   },
   "overlay": {
-    "purchase-live/ready-stock-cost-mobile-20261216.html": "365f89a26c43767658e4a83e391187298818e37593e3123ac0d4a126c26a4101"
+    "warehouse-room/app-loading-list-20261216.js": "013568a88c33e1c0de15d449a270bf5a5e275113052f4403121e4913f3c51816",
+    "master-shared/warehouse-loading-list-20261216.js": "ba14ab7209bae81163887c072996eeffda2cb0e9ddcfc74a4496e6abdc9a474b",
+    "master-shared/desk-delivery-support-loading-list-20261216.js": "339d2d35f58bc80d00870dd2ae7808d85271870083b161ff09f33cb9251ff3ab",
+    "warehouse-room/loading-list-20261216.html": "9d4fa1f0af08b7ff55cb2536cfed1224cba2af11dbee5d6f5c6c54c9d518d605",
+    "support-room/loading-list-20261216.html": "b4a9c9306c859cfb39395ae1f55124e83572a40df37315a64255352100448e8d"
   }
 }
