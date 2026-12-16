@@ -47,7 +47,9 @@
     if(ids.length>productSortLimit)return {unavailable:true};
     const signature=JSON.stringify([...ids].sort()),saved=productOrders.get(key);
     if(saved?.signature===signature)return saved;
-    const state={key,signature,rank:null,error:''};
+    // Removing a task cannot change the Sort ID order of the remaining tasks.
+    if(saved&&!saved.error&&ids.every(id=>saved.members.has(id)))return saved;
+    const state={key,signature,members:new Set(ids),rank:null,error:''};
     // Show the last verified order in this tab while Pointbase confirms the current one.
     try{
       const previous=JSON.parse(sessionStorage.getItem('support-sort:'+key)),members=new Set(ids);
@@ -284,7 +286,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     for(const change of changes)deskAssignmentQueue.changes.set(change.taskId,change);
     if(first){
       deskBusy=true;
-      render();
+      renderDeskAssignmentUpdate();
       if(!bulk)document.querySelector('[data-desk-task="'+CSS.escape(changes[0].taskId)+'"]')?.focus({preventScroll:true});
     }
     updateDeskAssignmentStatus();
@@ -480,6 +482,12 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       enqueueDeskAssignments(selected.map(line=>({taskId:line.taskId,desk,name:line.name||line.taskId,pendingOnly:true})),true);
     };
   }
+  function renderDeskAssignmentUpdate(){
+    const scroller=document.scrollingElement;
+    const scrollTop=scroller.scrollTop;
+    render();
+    scroller.scrollTop=scrollTop;
+  }
   function updateDeskAssignmentStatus(){
     const status=$('desk-assignment-status');
     if(!status)return;
@@ -514,7 +522,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
           updateDeskAssignmentStatus();
           return;
         }
-        render();
+        renderDeskAssignmentUpdate();
       }
     }
     while(queue.changes.size&&!queue.error){
@@ -557,7 +565,7 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       }
       queue.current=null;
       queue.inFlight=null;
-      updateDeskAssignmentStatus();
+      renderDeskAssignmentUpdate();
     }
     for(const desk of queue.affectedDesks)window.DeskDelivery?.invalidate(company,selectedCustomer,desk);
     queue.affectedDesks.clear();
@@ -566,13 +574,13 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       if(!await load([1,2],true,false,true))queue.error='Desk saves confirmed. Retry to refresh before opening a Warehouse task.';
     }
     queue.running=false;
-    if(queue.error){if(queue.bulk)render();else updateDeskAssignmentStatus();return;}
+    if(queue.error){if(queue.bulk)renderDeskAssignmentUpdate();else updateDeskAssignmentStatus();return;}
     if(queue.changes.size){void saveQueuedDeskAssignments();return;}
     deskAssignmentQueue=null;
     deskBusy=false;
     if(queue.bulk)deskBulkResult=number(queue.bulk.saved)+' saved'+(queue.bulk.skipped?' · '+number(queue.bulk.skipped)+' skipped':'')+'.';
     if(queue.saved)$('notice').textContent='Desk assignments saved.';
-    render();
+    renderDeskAssignmentUpdate();
   }
   let deskSplitDialog;
   async function openPendingCancellation(line){
@@ -1538,7 +1546,8 @@ const currency=container.querySelector('#charge-currency');$('charge-document-id
       const restoring=Boolean(restoredLocation);
       if(restoring)applyRememberedLocation();
       const filter=restoring?selectedCustomer:$('customer-filter').value;$('customer-filter').innerHTML='<option value="">Select Customer</option>'+[...data.customers].sort((a, b) => compareCustomerText(a.name, b.name) || compareCustomerText(a.id, b.id)).map(row=>'<option value="'+esc(row.id)+'">'+esc(row.name)+'</option>').join('');$('customer-filter').value=data.customers.some(row=>row.id===filter)?filter:'';
-    }catch(error){data=null;$('refresh').hidden=false;$('notice').textContent=error.message;}render();
+    }catch(error){data=null;$('refresh').hidden=false;$('notice').textContent=error.message;}
+    if(forceProjection&&deskAssignmentQueue)renderDeskAssignmentUpdate();else render();
     return currentDeskRead&&Boolean(data?.deskAvailable);
   }
   let lastWarehouseRefresh=0;
