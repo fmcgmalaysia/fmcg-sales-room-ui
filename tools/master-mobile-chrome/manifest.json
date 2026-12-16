@@ -1,5 +1,5 @@
 {
-  "version": "20261216-purchase-coverage-lock-v1",
+  "version": "20261216-ready-stock-cost-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -398,11 +398,13 @@
     "master-quotations/live-desk-inter-host-width-20261216.html": "525a334dfa20f159842c818b303d535deb455ced76706292b0fd8842c8cca15b",
     "purchase-live/app-po-cancelled-20261216.js": "f710a9b4b4aa805ca75d67975997e9a97a8a186b2936fc216063033f817739e0",
     "purchase-live/po-cancelled-20261216.html": "456d24bc8b5627f71727db17ac6f1ac89200cd76edd144108478fa1f54fb0518",
-    "purchase-live/task-grid-cancelled-po-20261216.js": "a76b6d4463b940fa5a69563785786e03ac00a6934f37146c6ffd21d318a9c99a"
-  },
-  "overlay": {
+    "purchase-live/task-grid-cancelled-po-20261216.js": "a76b6d4463b940fa5a69563785786e03ac00a6934f37146c6ffd21d318a9c99a",
     "purchase-live/app-po-coverage-lock-20261216.js": "474da0da41487183b5940977f0fb115c6ac563d11dc2852fcd578bec80c13a18",
     "purchase-live/po-coverage-lock-20261216.html": "b6c038ea0b5b23a16e1ec779cb18788184d2d7be64a219393af47d4696df78a0",
     "purchase-live/task-grid-coverage-lock-20261216.js": "7f3062482261cabf543235eeb767c11e2dd9fd732a0f87a399598a0c289ef280"
+  },
+  "overlay": {
+    "purchase-live/ready-stock-cost-20261216.html": "b88296689b5e04b15a091d0364691a459a1c374abc9a0bbf88f33b5b30f42686",
+    "purchase-live/task-grid-ready-stock-cost-20261216.js": "1a583277facafdc265b7b617a25082ad22748e1720236a139004702d1360b1e5"
   }
 }
