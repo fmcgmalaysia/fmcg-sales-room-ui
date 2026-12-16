@@ -1,21 +1,25 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta name="warehouse-receipt-item-return-build" content="20261215-warehouse-receipt-item-return-v1"><meta name="master-workroom-location-build" content="20261215-company-page-refresh-v2"><script src="../master-shared/workroom-location-20261215.js"></script><meta name="container-photos-build" content="20261214-warehouse-container-photos-v1"><meta name="packing-photo-save-build" content="20261214-warehouse-packing-photo-save-v1"><meta name="packing-sort-build" content="20261214-warehouse-packing-sort-v1"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="warehouse-packing-release" content="20261212-warehouse-packing-controls-v1"><meta name="build" content="20261207-warehouse-incoming-cbm-v1"><title>Warehouse Department</title><meta name="warehouse-loading-list-build" content="20261216-warehouse-loading-list-v1"><style>.dd-loading-items { padding: 12px; }
-.dd-loading-items ul { list-style: none; padding: 0; margin: 0; }
-.dd-loading-progress, .dd-loading-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.dd-loading-progress { margin-bottom: 12px; }
-.dd-loading-row { position: relative; padding: 12px 8px; border-top: 1px solid #d5dee7; }
-.dd-loading-row-checked { margin: 6px 0; border: 1px solid #b5dec0; border-radius: 8px; background: #ecfdf0; color: #166534; }
-.dd-loading-row strong { display: block; overflow-wrap: anywhere; }
-.dd-loading-row small { display: block; color: #475569; }
-.dd-loading-quantity { display: flex; align-items: center; text-align: right; gap: 10px; flex-shrink: 0; }
+.dd-loading-items > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+.dd-loading-progress { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dd-loading-row { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-width: 0; min-height: 108px; padding: 14px; border: 1px solid #cbdce9; border-radius: 12px; background: #fff; color: #17344e; box-shadow: 0 2px 5px #17344e0b; }
+.dd-loading-row:has(.dd-loading-open:not(:disabled)):hover { border-color: #86acd6; background: #f9fbff; }
+.dd-loading-row-checked { border-color: #b5dec0; background: #ecfdf0; color: #166534; }
+.dd-loading-product strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.dd-loading-row small { color: #475569; }
+.dd-loading-product small { display: block; margin-top: 3px; }
+.dd-loading-quantity { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
 .dd-loading-quantity .dd-loading-checked { background: #dcfce7; color: #166534; }
 .dd-loading-quantity .dd-loading-verified { color: #166534; }
 .dd-loading-quantity .dd-loading-shortage { color: #b91c1c; font-weight: 600; }
-.dd-loading-buttons { display: inline-flex; align-items: center; gap: 6px; }
-.dd-loading-open { padding: 4px 8px; border: 0; border-radius: 6px; background: #e3efff; color: #184b80; font-weight: 600; }
+.dd-loading-buttons { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.dd-loading-open { display: inline-flex; align-items: baseline; gap: 8px; padding: 5px 10px; border: 0; border-radius: 8px; background: #e3efff; color: #184b80; font-weight: 600; white-space: nowrap; }
+.dd-loading-open span { font-size: 11px; }
+.dd-loading-open strong { font-size: 17px; line-height: 1.25; }
+.dd-loading-open small { font-size: 10px; color: inherit; }
 .dd-loading-open:not(:disabled) { cursor: pointer; }
-.dd-loading-open:not(:disabled)::after { content: ""; position: absolute; inset: 0; border-radius: 6px; }
+.dd-loading-open:not(:disabled)::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 .dd-loading-open:focus-visible::after { outline: 2px solid #2563eb; outline-offset: -2px; }
 .dd-loading-edit { position: relative; z-index: 1; min-width: 40px; min-height: 40px; }
 .dd-execution-modal:has([data-loading-yes]) { width: min(288px, calc(100vw - 32px)); padding: 0; border-radius: 10px; }
@@ -24,8 +28,9 @@
 .dd-execution-modal:has([data-loading-yes]) footer button { min-height: 44px; }
 @media (max-width: 550px) {
   .dd-loading-items { padding: 10px; }
-  .dd-loading-row { align-items: start; flex-direction: column; gap: 6px; }
-  .dd-loading-quantity { justify-content: space-between; width: 100%; flex-wrap: wrap; }
+  .dd-loading-items > ul { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dd-loading-row { min-height: 96px; gap: 9px; padding: 12px; }
+  .dd-loading-quantity { flex-wrap: wrap; }
   .dd-loading-progress .dd-action { white-space: normal; }
   .dd-loading-items .dd-action { min-height: 40px; }
 }

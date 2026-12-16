@@ -512,10 +512,10 @@
      actions='<span role="status">Saving… 正在保存</span>';
     }else if(!locked){
      actions='<span class="dd-loading-buttons"><button type="button" class="dd-loading-open" data-loading-confirm="'+key+'" aria-label="'+esc(line.name+(line.packed?' · Packed '+number(line.packed)+' CTN':' · Not loaded'))+'" '+(available?'':'disabled')+'>'+
-      (line.packed?'Packed '+number(line.packed)+' CTN':'Not loaded 本柜未装')+'</button>'+
+      (line.packed?'<span>Packed</span><strong>'+number(line.packed)+' <small>CTN</small></strong>':'Not loaded 本柜未装')+'</button>'+
       (line.packed?'<button type="button" class="dd-loading-edit" data-loading-edit="'+key+'" aria-label="Edit loaded quantity '+esc(line.name)+'" '+(available?'':'disabled')+'>✎</button>':'')+'</span>';
     }
-    return '<li class="dd-loading-row'+(isChecked?' dd-loading-row-checked':'')+'" data-loading-item="'+key+'"><div><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></div>'+
+    return '<li class="dd-loading-row'+(isChecked?' dd-loading-row-checked':'')+'" data-loading-item="'+key+'"><div class="dd-loading-product"><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></div>'+
      '<div class="dd-loading-quantity">'+actions+'</div></li>';
    };
    return '<section class="dd-loading-items" aria-label="Container loading">'+
