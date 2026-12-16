@@ -1,5 +1,5 @@
 {
-  "version": "20261216-finance-stock-viewport-v1",
+  "version": "20261216-finance-stock-viewport-gutter-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -421,11 +421,14 @@
     "account-room/stock-adjustment-compact-20261216.js": "8dfea89c60fb5b9087f00048f3399be4017a3233a964e016defd0cef31829764",
     "account-room/stock-list-dark-headers-20261216.html": "9b88ee1d6c8cfd79afb7b7345e36db9b2d94a19f0a15c6244402421e430ddd2d",
     "account-room/stock-list-link-dark-headers-20261216.js": "cefe0f4d9b5483c294069473dda753f0f226da94726dda3b95f293e3d6e2297c",
-    "account-room/finance-stock-dark-headers-20261216.html": "db8bc599f8b8b274ea11c37d4d4e0a86d6a4722ec222ab4687134043b73f809e"
-  },
-  "overlay": {
+    "account-room/finance-stock-dark-headers-20261216.html": "db8bc599f8b8b274ea11c37d4d4e0a86d6a4722ec222ab4687134043b73f809e",
     "account-room/stock-list-viewport-20261216.html": "9bc9b65b8997e84196f2dc8deb1ccf280d499b02cec8a5394f8312f1c217c8b9",
     "account-room/stock-list-link-viewport-20261216.js": "3b77be047be1bbee550b27cec504b5f7994271a8b8185ae436309b62b44ac1ca",
     "account-room/finance-stock-viewport-20261216.html": "0b8b484da8e7194615111bc09a2003c968a701fb0000ba3aab7fa15cf1d50768"
+  },
+  "overlay": {
+    "account-room/stock-list-viewport-gutter-20261216.html": "7b8ba5bf5442c20036b288d1f46f2e1f6beb33b098628ca000c4dbf291c91219",
+    "account-room/stock-list-link-viewport-gutter-20261216.js": "a848891cd32f47d68ffb21e3f73d77b8d76088c76a21aeabe93cfad3b6b93cdc",
+    "account-room/finance-stock-viewport-gutter-20261216.html": "7b0dbfd366a97dc26ce8339ef30da94ff78322e9083cf2e644907c17c6d32ba3"
   }
 }
