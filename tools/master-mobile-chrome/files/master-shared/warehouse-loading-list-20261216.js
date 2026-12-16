@@ -423,7 +423,7 @@
    });
    state.container.querySelectorAll('[data-loading-confirm]').forEach(button=>button.onclick=()=>{
     const line=selected.lines.find(row=>row.taskId===button.dataset.loadingConfirm);
-    submitLoadingCheck(selected,line,line.packed,'');
+    confirmLoadingCheck(selected,line);
    });
    state.container.querySelectorAll('[data-loading-edit]').forEach(button=>button.onclick=()=>{
     const line=selected.lines.find(row=>row.taskId===button.dataset.loadingEdit);
@@ -498,28 +498,31 @@
    const canFinish=!locked&&!state.queue.length&&!state.readyUnavailable&&!unconfirmed.length&&!waiting&&takingStock;
    const renderRow=line=>{
     const actual=line.containerCheck?.actual??line.loaded;
+    const isChecked=loadingChecked(line);
     const available=!locked&&!state.queue.length&&!state.readyUnavailable&&!line.resolution?.issue&&!line.resolution?.packingSplit;
     const key=esc(line.taskId);
+    const saving=state.queue[0]?.listId===list.id&&state.queue[0]?.draft.confirmLoading?.taskId===line.taskId;
     let actions='';
-    if(loadingChecked(line)){
-     actions='<span class="dd-status '+(line.resolution?.issue?'dd-issue':'dd-stable')+'">'+number(actual)+' CTN</span>';
-     if(line.resolution?.issue)actions+='<small>Awaiting Support 等待客服</small>';
+    if(isChecked){
+     actions='<span class="dd-status dd-loading-checked">'+number(actual)+' CTN</span>';
+     actions+=line.resolution?.issue?'<small class="dd-loading-shortage">Awaiting Support 等待客服</small>':'<small class="dd-loading-verified">Checked 已核对</small>';
     }else if(!available&&(line.resolution?.issue||line.resolution?.packingSplit)){
      actions='<small>'+(line.resolution.issue?'Awaiting Support 等待客服':'Confirm packing 确认备货')+'</small>';
+    }else if(saving){
+     actions='<span role="status">Saving… 正在保存</span>';
     }else if(!locked){
-     actions='<span class="dd-loading-buttons"><button type="button" class="dd-action" data-loading-confirm="'+key+'" '+(available?'':'disabled')+'>'+
-      (line.packed?'Confirm '+number(line.packed)+' CTN':'Not loaded 本柜未装')+'</button>'+
+     actions='<span class="dd-loading-buttons"><button type="button" class="dd-loading-open" data-loading-confirm="'+key+'" aria-label="'+esc(line.name+(line.packed?' · Packed '+number(line.packed)+' CTN':' · Not loaded'))+'" '+(available?'':'disabled')+'>'+
+      (line.packed?'Packed '+number(line.packed)+' CTN':'Not loaded 本柜未装')+'</button>'+
       (line.packed?'<button type="button" class="dd-loading-edit" data-loading-edit="'+key+'" aria-label="Edit loaded quantity '+esc(line.name)+'" '+(available?'':'disabled')+'>✎</button>':'')+'</span>';
     }
-    return '<li class="dd-loading-row" data-loading-item="'+key+'"><div><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></div>'+
-     '<div class="dd-loading-quantity">'+(loadingChecked(line)?'':number(line.packed)+' CTN')+actions+'</div></li>';
+    return '<li class="dd-loading-row'+(isChecked?' dd-loading-row-checked':'')+'" data-loading-item="'+key+'"><div><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></div>'+
+     '<div class="dd-loading-quantity">'+actions+'</div></li>';
    };
    return '<section class="dd-loading-items" aria-label="Container loading">'+
     '<div class="dd-loading-progress"><strong>'+checked.length+' of '+rows.length+' checked</strong>'+
     (locked?'':'<button type="button" class="dd-action" data-loading-finish '+(canFinish?'':'disabled')+'>Complete loading 完成装柜</button>')+'</div>'+
-    (unconfirmed.length?'<ul>'+unconfirmed.map(renderRow).join('')+'</ul>':'')+
     (waiting?'<p class="dd-notice">Support must arrange the remaining cartons. 等待客服安排余量。</p>':'')+
-    (checked.length?'<details '+(unconfirmed.length?'':'open')+'><summary>Checked 已核对 · '+checked.length+'</summary><ul>'+checked.map(renderRow).join('')+'</ul></details>':'')+'</section>';
+    '<ul>'+rows.map(renderRow).join('')+'</ul></section>';
   }
   function queueLoading(list,draft){
    if(state.queue.length||state.readyUnavailable||!loadingPage())return;
@@ -529,6 +532,22 @@
   function submitLoadingCheck(list,line,actual,reason){
    if(!line||loadingChecked(line))return;
    queueLoading(list,{confirmLoading:{taskId:line.taskId,membershipVersion:line.membershipVersion||'',actual,reason,openingPickVersion:line.openingPickVersion||''}});
+  }
+  function confirmLoadingCheck(list,line){
+   if(!line||dialog.open||state.queue.length||loadingChecked(line))return;
+   packingItem=null;
+   dialog.classList.remove('dd-field-dialog','dd-packing-item');
+   const question=line.packed?'确定上货 '+number(line.packed)+' 箱？':'确定本柜不装这款？';
+   dialog.setAttribute('aria-label',question);
+   dialog.innerHTML='<h2>'+esc(question)+'</h2><footer><button type="button" data-loading-no autofocus>No</button><button type="button" class="dd-action" data-loading-yes>Yes</button></footer>';
+   dialog.oncancel=null;
+   dialog.querySelector('[data-loading-no]').onclick=()=>dialog.close();
+   dialog.querySelector('[data-loading-yes]').onclick=event=>{
+    event.currentTarget.disabled=true;
+    dialog.close();
+    submitLoadingCheck(list,line,line.packed,'');
+   };
+   dialog.showModal();
   }
   function editLoadingCheck(list,line){
    if(!line||loadingChecked(line))return;
