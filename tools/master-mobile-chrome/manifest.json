@@ -1,5 +1,5 @@
 {
-  "version": "20261216-finance-stock-measured-height-v1",
+  "version": "20261216-support-desk-move-stable-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -430,11 +430,13 @@
     "account-room/finance-stock-viewport-gutter-20261216.html": "7b0dbfd366a97dc26ce8339ef30da94ff78322e9083cf2e644907c17c6d32ba3",
     "account-room/stock-list-source-viewport-20261216.html": "434a81ddd41c1fe45056e3e0a771643652a1f727c48e009b2433e57a7f91e280",
     "account-room/stock-list-link-source-viewport-20261216.js": "81dbb3b53bdaab7a9cc386b4a70984f0930e826ccf86a071e68b46332f71ab31",
-    "account-room/finance-stock-source-viewport-20261216.html": "87ea16612f43d8b7408967fe78b0702074682521876f5a25cc40ca2a67be0727"
-  },
-  "overlay": {
+    "account-room/finance-stock-source-viewport-20261216.html": "87ea16612f43d8b7408967fe78b0702074682521876f5a25cc40ca2a67be0727",
     "account-room/stock-list-measured-height-20261216.html": "05f71cdd2323ba828986ab59d8c960e7c6749ce3bae0b085c790200116ce7beb",
     "account-room/stock-list-link-measured-height-20261216.js": "3a488c4963e370c0a5a14b709c6fb12c3a5dea88ce37baa0cc9e9215b7f1bcd5",
     "account-room/finance-stock-measured-height-20261216.html": "24205abaa00bcfd29ab153d5fc52aad310705102f63ad8bf08fdb8c5fe03c2e8"
+  },
+  "overlay": {
+    "support-room/desk-move-stable-20261216.html": "4b9cb67d399066600c8ba00546016634890ae21cbdab77311fe7a346d48c3489",
+    "support-room/desk-move-stable-20261216.js": "0a25191e3643a96fe025f7c7c6072cb017a20d860ea813454cfd20fea1236351"
   }
 }
