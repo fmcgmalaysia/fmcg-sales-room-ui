@@ -1,5 +1,5 @@
 {
-  "version": "20261217-purchase-sources-only-v1",
+  "version": "20261217-purchase-etd-stock-layout-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -439,10 +439,13 @@
     "support-room/desk-confirm-mobile-fit-20261216.js": "1fff2da3ba3b4c71bf00c35fdc30db7bb5f87278d67a07c7b7e4b350c5884b69",
     "support-room/desk-confirm-mobile-fit-20261216.html": "95b34ccc0316b29866d87db4b1d085af4b007e951ee364b90d9ef6850f81d59c",
     "purchase-live/supplier-allocation-cancelled-history-20261216.js": "e75491f5a152dde56ecfcddf70fd8cf62e29427ba0115dd1395194fed59aa966",
-    "purchase-live/supplier-split-cancelled-history-20261216.html": "843b896c36076d2db09f586e3de341f3211f6ff3773c15a11c03cb8b97f83aa0"
-  },
-  "overlay": {
+    "purchase-live/supplier-split-cancelled-history-20261216.html": "843b896c36076d2db09f586e3de341f3211f6ff3773c15a11c03cb8b97f83aa0",
     "purchase-live/purchase-sources-only-20261217.html": "5a6076f0aa8a5974823863a2e7103ec1ff15325f4f3dfb52125abcfc4c2965ca",
     "purchase-live/task-grid-purchase-sources-20261217.js": "f94c8981791cce05dbe10d9e5aaea0081adc384018f6d0726cd13cc9d360ca8d"
+  },
+  "overlay": {
+    "purchase-live/purchase-etd-stock-layout-20261217.html": "ec468c98293a2e769b1329eacab8a82b73b4eb213260422273c8dd902d43fc6c",
+    "purchase-live/app-confirmed-etd-20261217.js": "5f2fc7dace3635ffee159b5648d66243bf9dc40e1abffe8e555672db1758462f",
+    "purchase-live/task-grid-stock-note-alignment-20261217.js": "d5398e0ddd9379aa3e7dfb1a20085f1547f3da6e1543eb49453a902ff31a9717"
   }
 }
