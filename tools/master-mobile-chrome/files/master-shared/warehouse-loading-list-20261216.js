@@ -363,8 +363,8 @@
     }
     if(!selected.stockAtDeparture)html+=loadingAction;
     if(sortNotice)html+='<div class="dd-sort-status">'+sortNotice+'</div>';
-    if(loadingPage()&&selected.stockAtDeparture){
-     html+=loadingItems(selected,locked||Boolean(selected.batchLoadedAt));
+    if(selected.stockAtDeparture&&(loadingPage()||state.history&&selected.lines.some(line=>line.containerCheck?.loadingList))){
+     html+=loadingItems(selected,state.history||locked||Boolean(selected.batchLoadedAt));
     }else if(field||selected.packingWorkflow===2){
      if(selected.packingWorkflow===2&&selected.lines.length)html+='<p class="warehouse-task-quantity-guide dd-packed-guide"><b>CTN</b> <span>上 已备 · 下 客户所需</span></p>';
      if(selected.packingWorkflow!==2&&hasQuantityGuide&&!state.history&&selected.lines.length)html+='<p class="warehouse-task-quantity-guide"><b>CTN</b> <span>上 已装 · 下 应装</span></p>';
@@ -424,10 +424,6 @@
    state.container.querySelectorAll('[data-loading-confirm]').forEach(button=>button.onclick=()=>{
     const line=selected.lines.find(row=>row.taskId===button.dataset.loadingConfirm);
     confirmLoadingCheck(selected,line);
-   });
-   state.container.querySelectorAll('[data-loading-edit]').forEach(button=>button.onclick=()=>{
-    const line=selected.lines.find(row=>row.taskId===button.dataset.loadingEdit);
-    editLoadingCheck(selected,line);
    });
    state.container.querySelector('[data-loading-finish]')?.addEventListener('click',()=>{
     const openingPickVersions=Object.fromEntries(selected.lines.filter(line=>line.openingPickVersion).map(line=>[line.taskId,line.openingPickVersion]));
@@ -493,35 +489,37 @@
    const rows=list.lines.filter(line=>loadingTarget(line)>0||loadingChecked(line));
    const checked=rows.filter(loadingChecked);
    const unconfirmed=rows.filter(line=>!loadingChecked(line));
-   const waiting=checked.some(line=>line.resolution?.issue);
+   const canCheck=!locked&&!state.queue.length&&!state.readyUnavailable;
+   const lineReady=line=>!line.resolution?.issue&&!line.resolution?.packingSplit;
    const takingStock=checked.some(line=>line.containerCheck?.actual>0);
-   const canFinish=!locked&&!state.queue.length&&!state.readyUnavailable&&!unconfirmed.length&&!waiting&&takingStock;
-   const renderRow=line=>{
+   const canFinish=canCheck&&!unconfirmed.length&&takingStock;
+   const renderRow=(line,index)=>{
     const actual=line.containerCheck?.actual??line.loaded;
+    const shortage=line.containerCheck?.loadingList?Math.max(0,(line.containerCheck.requested??line.requestedQuantity??line.quantity)-actual):0;
     const isChecked=loadingChecked(line);
-    const available=!locked&&!state.queue.length&&!state.readyUnavailable&&!line.resolution?.issue&&!line.resolution?.packingSplit;
+    const available=canCheck&&lineReady(line);
     const key=esc(line.taskId);
     const saving=state.queue[0]?.listId===list.id&&state.queue[0]?.draft.confirmLoading?.taskId===line.taskId;
-    let actions='';
+    const quantity=(value,label)=>'<strong class="dd-loading-count">'+number(value)+'</strong>'+(label?'<span class="dd-loading-caption">'+label+'</span>':'');
+    let actions='<span class="dd-loading-quantity">'+quantity(line.packed,'Packed')+'</span>';
+    let message='';
     if(isChecked){
-     actions='<span class="dd-status dd-loading-checked">'+number(actual)+' CTN</span>';
-     actions+=line.resolution?.issue?'<small class="dd-loading-shortage">Awaiting Support 等待客服</small>':'<small class="dd-loading-verified">Checked 已核对</small>';
+     actions='<span class="dd-loading-quantity dd-loading-checked" aria-label="Loaded '+number(actual)+' CTN">'+quantity(actual)+'</span>';
+     message=shortage?'<small class="dd-loading-shortage">'+number(shortage)+' CTN not loaded · 已核对</small>':'<small class="dd-loading-verified">Checked 已核对</small>';
     }else if(!available&&(line.resolution?.issue||line.resolution?.packingSplit)){
-     actions='<small>'+(line.resolution.issue?'Awaiting Support 等待客服':'Confirm packing 确认备货')+'</small>';
+     message='<small>'+(line.resolution.issue?'Awaiting Support 等待客服':'Confirm packing 确认备货')+'</small>';
     }else if(saving){
-     actions='<span role="status">Saving… 正在保存</span>';
+     actions='<span class="dd-loading-quantity">'+quantity(line.packed)+'</span>';
+     message='<small role="status">Saving… 正在保存</small>';
     }else if(!locked){
-     actions='<span class="dd-loading-buttons"><button type="button" class="dd-loading-open" data-loading-confirm="'+key+'" aria-label="'+esc(line.name+(line.packed?' · Packed '+number(line.packed)+' CTN':' · Not loaded'))+'" '+(available?'':'disabled')+'>'+
-      (line.packed?'<span>Packed</span><strong>'+number(line.packed)+' <small>CTN</small></strong>':'Not loaded 本柜未装')+'</button>'+
-      (line.packed?'<button type="button" class="dd-loading-edit" data-loading-edit="'+key+'" aria-label="Edit loaded quantity '+esc(line.name)+'" '+(available?'':'disabled')+'>✎</button>':'')+'</span>';
+     actions='<button type="button" class="dd-loading-open" data-loading-confirm="'+key+'" aria-label="'+esc(line.name+(line.packed?' · Packed '+number(line.packed)+' CTN':' · Not loaded'))+'" '+(available?'':'disabled')+'><span class="dd-loading-quantity">'+quantity(line.packed,'Packed')+'</span><span class="dd-loading-chevron" aria-hidden="true">›</span></button>';
     }
-    return '<li class="dd-loading-row'+(isChecked?' dd-loading-row-checked':'')+'" data-loading-item="'+key+'"><div class="dd-loading-product"><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small></div>'+
-     '<div class="dd-loading-quantity">'+actions+'</div></li>';
+    return '<li class="dd-loading-row'+(shortage?' dd-loading-row-short':isChecked?' dd-loading-row-checked':'')+'" data-loading-item="'+key+'"><div class="dd-loading-media"><span class="dd-loading-index">'+String(index+1).padStart(3,'0')+'</span><div class="dd-loading-thumb">'+image(line)+'</div></div>'+
+     '<div class="dd-loading-product"><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small>'+message+'</div>'+actions+'</li>';
    };
    return '<section class="dd-loading-items" aria-label="Container loading">'+
     '<div class="dd-loading-progress"><strong>'+checked.length+' of '+rows.length+' checked</strong>'+
     (locked?'':'<button type="button" class="dd-action" data-loading-finish '+(canFinish?'':'disabled')+'>Complete loading 完成装柜</button>')+'</div>'+
-    (waiting?'<p class="dd-notice">Support must arrange the remaining cartons. 等待客服安排余量。</p>':'')+
     '<ul>'+rows.map(renderRow).join('')+'</ul></section>';
   }
   function queueLoading(list,draft){
@@ -538,29 +536,34 @@
    packingItem=null;
    dialog.classList.remove('dd-field-dialog','dd-packing-item');
    const question=line.packed?'确定上货 '+number(line.packed)+' 箱？':'确定本柜不装这款？';
+   const header=title=>'<p class="dd-loading-dialog-product">'+esc(line.name)+'</p><h2>'+esc(title)+'</h2>';
+   const buttons='<footer><button type="button" data-loading-no>No</button><button type="button" class="dd-action" data-loading-yes>Yes</button></footer>';
+   function commit(event,actual,reason){event.currentTarget.disabled=true;dialog.close();submitLoadingCheck(list,line,actual,reason);}
+   function review(actual,reason){
+    const title='是否确定最终上货 '+number(actual)+' 箱？';
+    dialog.setAttribute('aria-label',title);
+    dialog.innerHTML=header(title)+'<p class="dd-loading-dialog-note">已备 '+number(line.packed)+' 箱 · '+number(line.packed-actual)+' 箱未上货</p>'+buttons;
+    dialog.querySelector('[data-loading-no]').onclick=()=>adjust(actual,reason);
+    dialog.querySelector('[data-loading-no]').focus();
+    dialog.querySelector('[data-loading-yes]').onclick=event=>commit(event,actual,reason);
+   }
+   function adjust(value='',selected=''){
+    dialog.setAttribute('aria-label','最终上货数量');
+    dialog.innerHTML=header(question)+'<form data-loading-adjustment><div><label for="dd-load-actual">最终上货数量</label><input id="dd-load-actual" type="number" inputmode="numeric" min="0" max="'+(line.packed-1)+'" step="1" placeholder="输入 0–'+(line.packed-1)+'" required></div>'+
+     '<div><label for="dd-load-reason">未上货原因</label><select id="dd-load-reason" required><option value="" disabled>Select reason</option><option value="DAMAGED">发现货有问题</option><option value="MISSING">找不到货</option><option value="ACCIDENT">意外</option></select></div><footer><button type="submit" class="dd-action" disabled>Save</button></footer></form>';
+    const form=dialog.querySelector('form'),count=form.querySelector('input'),reason=form.querySelector('select'),save=form.querySelector('button');
+    const validate=()=>{save.disabled=!count.validity.valid||!reason.value;};
+    count.value=value;reason.value=selected;
+    form.addEventListener('input',validate);form.addEventListener('change',validate);validate();
+    form.onsubmit=event=>{event.preventDefault();if(!save.disabled)review(count.valueAsNumber,reason.value);};
+    count.focus({preventScroll:true});
+   }
    dialog.setAttribute('aria-label',question);
-   dialog.innerHTML='<h2>'+esc(question)+'</h2><footer><button type="button" data-loading-no autofocus>No</button><button type="button" class="dd-action" data-loading-yes>Yes</button></footer>';
+   dialog.innerHTML=header(question)+buttons;
    dialog.oncancel=null;
-   dialog.querySelector('[data-loading-no]').onclick=()=>dialog.close();
-   dialog.querySelector('[data-loading-yes]').onclick=event=>{
-    event.currentTarget.disabled=true;
-    dialog.close();
-    submitLoadingCheck(list,line,line.packed,'');
-   };
+   dialog.querySelector('[data-loading-no]').onclick=()=>line.packed?adjust():dialog.close();
+   dialog.querySelector('[data-loading-yes]').onclick=event=>commit(event,line.packed,'');
    dialog.showModal();
-  }
-  function editLoadingCheck(list,line){
-   if(!line||loadingChecked(line))return;
-   modal('Loaded quantity 实装箱数','<p><strong>'+esc(line.name)+'</strong></p><label>Cartons <input data-loaded-actual type="number" inputmode="numeric" min="0" max="'+line.packed+'" value="'+line.packed+'"></label>'+
-    '<label>Reason <select data-loaded-reason><option value="">Select reason</option><option value="CAPACITY">Container full 货柜装不下</option><option value="DAMAGED">Damaged stock 货物损坏</option><option value="REVIEW">Supervisor review 主管查看</option></select></label>',()=>{
-     const count=dialog.querySelector('[data-loaded-actual]');
-     const reason=dialog.querySelector('[data-loaded-reason]').value;
-     const actual=Number(count.value);
-     if(!count.value||!Number.isSafeInteger(actual)||actual<0||actual>line.packed||actual<line.packed&&!reason){
-      dialog.querySelector('#dd-error').textContent='Enter 0–'+line.packed+' cartons and select a reason for any shortage.';return;
-     }
-     dialog.close();submitLoadingCheck(list,line,actual,reason);
-   });
   }
   function openContainerCheck(list){
    const lines=list.lines.filter(line=>line.packed>0);
