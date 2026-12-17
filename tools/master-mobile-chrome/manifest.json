@@ -1,5 +1,5 @@
 {
-  "version": "20261217-purchase-mixed-quantities-v1",
+  "version": "20261217-purchase-stopped-shortfall-v3",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -446,12 +446,16 @@
     "purchase-live/app-confirmed-etd-20261217.js": "5f2fc7dace3635ffee159b5648d66243bf9dc40e1abffe8e555672db1758462f",
     "purchase-live/task-grid-stock-note-alignment-20261217.js": "d5398e0ddd9379aa3e7dfb1a20085f1547f3da6e1543eb49453a902ff31a9717",
     "purchase-live/purchase-source-quantity-position-20261217.html": "460902a73145d87cf2d5cdac24d23b22f20a8c46ec25870197931f3e8c70f346",
-    "purchase-live/task-grid-source-quantity-position-20261217.js": "82f10e0ff35490de322f13f8aede466999c32a147b2683c898c8fe226257b8ad"
-  },
-  "overlay": {
+    "purchase-live/task-grid-source-quantity-position-20261217.js": "82f10e0ff35490de322f13f8aede466999c32a147b2683c898c8fe226257b8ad",
     "purchase-live/app-mixed-quantities-20261217.js": "3d889ffd887f52b88e2831c4dd179e327841abb2beb50c41c7ee333ceb983283",
     "purchase-live/task-grid-mixed-quantities-20261217.js": "03e0bcfe837278fe480ffb09440b544af5f3551bcfdfbf2f07eaa68f0385fe5f",
     "purchase-live/task-info-mixed-quantities-20261217.js": "c54c3a9297923f0bbd37941d3b50d934b61c1105d953240497fd5552db76ee17",
     "purchase-live/purchase-mixed-quantities-20261217.html": "afd893f96e443c7e43fd7d1053d40efe9ff4c09d8ff19cf6a168a98104611422"
+  },
+  "overlay": {
+    "purchase-live/app-stopped-shortfall-20261217.js": "106ca9af4fa691d3efc5635dc2534ebcccff4de32a7ab23ea8b5ff123d3648e0",
+    "purchase-live/purchase-stopped-shortfall-20261217.html": "d0d87d007d899cdf0ae48c5f4cf8705614337a52e90a2c9d4cc64bf8dca84d85",
+    "purchase-live/task-grid-stopped-shortfall-20261217.js": "31c80075b159250e5e61ab2ac06ef711dbbab2226c1089d38cb1a5d6617318d2",
+    "purchase-live/task-info-stopped-shortfall-20261217.js": "5157ca8fbc6b33569c842f3eeda2f8f5b17e05b874edc158add1e367f630cbeb"
   }
 }
