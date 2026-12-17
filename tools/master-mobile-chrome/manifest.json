@@ -1,5 +1,5 @@
 {
-  "version": "20261217-purchase-feedback-v1",
+  "version": "20261217-support-desk-move-continuous-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -460,12 +460,14 @@
     "purchase-live/supplier-packet-form-20261217.js": "5f1b5bcc2f5ed6beb31831c9a525c176c64e57ca2bd9bc38086a98c7a3a8878a",
     "account-room/supplier-packet-20261217.html": "e5a7d50fc03f543127842f0823470f3619cbe2dbf42a56645b8169e494c2ef3f",
     "account-room/settlement-supplier-packet-20261217.js": "9625e4c008d349e40fe1a1c42d927125fbac3420110bd9913fa91c3dd87e6488",
-    "master-shared/po-workbench-supplier-packet-20261217.js": "5d148ee5c83151784bbe3890bbf618bce2972c40a9468359e5df25f0cdf8948b"
-  },
-  "overlay": {
+    "master-shared/po-workbench-supplier-packet-20261217.js": "5d148ee5c83151784bbe3890bbf618bce2972c40a9468359e5df25f0cdf8948b",
     "purchase-live/app-purchase-feedback-20261217.js": "188bfc1f05b4b1be80205ffe8f876bed456f790505911007dfb45b0e6a4dcc89",
     "purchase-live/customer-allocation-purchase-feedback-20261217.js": "5826358c54efa95ebcf80343f959b34e7d8ea936931ebe99272e5ff88aa0ddc5",
     "purchase-live/purchase-feedback-20261217.html": "c53983216b8e2d7a3c8f3e906d8665e03a15fca834fc79232f0dcdd43cc87ab7",
     "purchase-live/supplier-allocation-purchase-feedback-20261217.js": "702f978e385c09f528437cafe3806340386706ca163d50b6c9eb1e69aaad5b0e"
+  },
+  "overlay": {
+    "support-room/desk-move-continuous-20261217.html": "a7d38eb5a50e3a17ce40c593b375ae020ce411541c89fffe7d1e82e065124946",
+    "support-room/desk-move-continuous-20261217.js": "8030275cccdfd617f45e2c4e2361f30da604c2cc9d89fa2d598793f7d69308ae"
   }
 }
