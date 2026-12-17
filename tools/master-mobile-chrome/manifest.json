@@ -1,5 +1,5 @@
 {
-  "version": "20261217-purchase-stop-waiting-008-v2",
+  "version": "20261217-purchase-stop-feedback-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -471,13 +471,19 @@
     "account-room/settlement-return-pdf-20261217.js": "f4886276ad6b22d277a6a754d6d5fb40a3c466da99038f143546c5b7b17b8649",
     "master-shared/po-workbench-return-pdf-20261217.js": "c2fb726977dc6b838930aac030e37d73408885415ec30e77eb0545f48961b8e1",
     "purchase-live/app-return-pdf-20261217.js": "9bc95a5205c24d2578bee036f96cc417fbf53156419c9445c23a9780b4aec31f",
-    "purchase-live/po-return-pdf-20261217.html": "a7be312b820370076e303d50a44da4bf0e963ce779e61d5f71f3b85c7b9a2fc2"
-  },
-  "overlay": {
+    "purchase-live/po-return-pdf-20261217.html": "a7be312b820370076e303d50a44da4bf0e963ce779e61d5f71f3b85c7b9a2fc2",
     "purchase-live/app-stop-waiting-008-20261217.js": "29df39af32e9a84684e25cd37f76616e5515ac14ba79b8b79426d7b3a5acc1ac",
     "purchase-live/purchase-stop-waiting-008-20261217.html": "cb3fe43ce91290017cce9508fcc4e18adfd3175bade9108a364d40df8514f257",
     "purchase-live/supplier-allocation-stop-waiting-008-20261217.js": "94b0b298df0730bfb688ca6b356a9818dc077852405c238cab3fd557d48ea31c",
     "purchase-live/task-grid-stop-waiting-008-20261217.js": "6cec80b98621f37ab9fe9051c4bf667589cc833a27fcacd0dd679526081e9d59",
     "purchase-live/task-info-stop-waiting-008-20261217.js": "c8f6668667abf088abcf3397dc47d36ed21ab1f81c3afb417546c4f75b067aaf"
+  },
+  "overlay": {
+    "purchase-live/purchase-stop-feedback-20261217.html": "8f874e5ced9f87c3b48912e5ff87fada20a34d78a02c8f870db02ec5cbf7f289",
+    "purchase-live/app-stop-feedback-20261217.js": "498c1202c4dd5f74ffdccced6a88979bb3cdfc14ed6d8f9c278e9709f5d2b347",
+    "purchase-live/task-grid-stop-feedback-20261217.js": "409b98b86c54b9c66b1c164660ba04c27d6c53d2b275dc04a85493f1a4224000",
+    "purchase-live/active-layout-row-polish-20261217.js": "e06156cac26b8bb9fab4a8474f8789f1147d02165f0dfd0d8bc156ecc73ae0d8",
+    "purchase-live/supplier-allocation-row-polish-20261217.js": "1a107223718dd7bb4a0d8e74d50f488f30739f158e42c09fbfa79e45bc83093c",
+    "purchase-live/task-info-row-polish-20261217.js": "4a341648313600523b7ced9dfa8cfd40e97201a36088efc800378e2e08ac6f80"
   }
 }
