@@ -1,5 +1,5 @@
 {
-  "version": "20261217-purchase-supplier-split-actions-v1",
+  "version": "20261217-purchase-supplier-split-mobile-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -485,11 +485,12 @@
     "purchase-live/task-info-row-polish-20261217.js": "4a341648313600523b7ced9dfa8cfd40e97201a36088efc800378e2e08ac6f80",
     "purchase-live/purchase-stop-queue-pill-20261217.html": "62361357d34c8b94811e2406330d4d83c56af507c08f56383acd565c489ed3a8",
     "purchase-live/app-stop-queue-20261217.js": "02af175e21147791cb089f892fdce8ef1088f8e2a52e9a4858a3d11a9a027de2",
-    "purchase-live/task-grid-stop-queue-20261217.js": "acac23b42c423995a20ccfe5c9d2b8fd7aa18ed274cec80f0a630050371a1259"
-  },
-  "overlay": {
+    "purchase-live/task-grid-stop-queue-20261217.js": "acac23b42c423995a20ccfe5c9d2b8fd7aa18ed274cec80f0a630050371a1259",
     "purchase-live/purchase-supplier-split-actions-20261217.html": "3a4ac0bc07e111fc6a00b23df443c040ef1f7ea663ed0b53907efc1cdcdf1a1c",
     "purchase-live/app-supplier-split-actions-20261217.js": "5409b7827e9028185e85a37eb1514e1cb16aeda93d108749725c77c9efe24159",
     "purchase-live/supplier-allocation-actions-20261217.js": "68dc37af367e84ad9be4c0d58fecfb7d317946182c9c0be6e39b0bb0a4e0e5d5"
+  },
+  "overlay": {
+    "purchase-live/purchase-supplier-split-mobile-20261217.html": "88b19c9f6ca5aa06369bf6a4d0dcee95a0a29dbe941bb11363cf977f30bbd9c1"
   }
 }
