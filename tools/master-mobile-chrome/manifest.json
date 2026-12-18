@@ -1,5 +1,5 @@
 {
-  "version": "finance-page-cache-v1",
+  "version": "finance-overview-parallel-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -505,9 +505,7 @@
     "purchase-live/supplier-packet-locked-basis-20261218.js": "54bcacbee0fcfe20d538185ea995309675ce6c26785938fb99f6d32322786f6d",
     "master-shared/po-workbench-locked-basis-20261218.js": "1abb0623f224bd2a1cb57ec7d5272557debc987f8d4d02b3ed2d76ee69d2dda6",
     "purchase-live/purchase-pdf-preview-refresh.html": "dcbdfc2dfc9413c2a94bb42c0c8e222eccfce8646fa1d808464142ac2b049dae",
-    "purchase-live/app-pdf-preview-refresh.js": "09de984794fc93562d36922e77eb19dc97dc457aa5715670b687e1a07c3aca36"
-  },
-  "overlay": {
+    "purchase-live/app-pdf-preview-refresh.js": "09de984794fc93562d36922e77eb19dc97dc457aa5715670b687e1a07c3aca36",
     "account-room/supplier-page-cache.js": "c11698bd8a2008f0ce9476cb942b0426302e17055c9b857fbecdf9f080bbcdc2",
     "account-room/layout-page-cache.js": "8091ec9b9e5289cda9b5315f62cf64a72cae9a6d56e061b5ed1a23d06d486b09",
     "account-room/company-page-cache.js": "f717b5ec6743289626271db0973162733544e08c5cce852146ad3e5f8129c383",
@@ -518,5 +516,10 @@
     "account-room/finance-stock-retained.js": "90388e41fcad155bfd5bc64dc914b3fc179adc806edd5a17de5b1b412068c6ce",
     "account-room/stock-list-retained.html": "d6ea5fb02da973f4900a81891f25e94dd2f9dd2a9c06ad68b8a85d886f483ce1",
     "account-room/finance-page-cache.html": "4f6b3793d3b788b7e872ec3809dfeb6d7c41b0ab8d3357bdd28a6f2973dfd32f"
+  },
+  "overlay": {
+    "account-room/finance-overview-parallel.html": "2ad6b7da8371e9ced95e7e5c27a8043985f78bdc3dde6572609a4105bf8c255b",
+    "account-room/finance-overview-parallel.js": "df9808590078409ec2581ccf9cad5f3b555516241b70bbc7dbd8c02ff1ba23ce",
+    "account-room/supplier-page-overview-parallel.js": "7d4f25a4de552e17c4268689a2e8520aabc5bf8e81e1c43e8b41c1ec3e1c8853"
   }
 }
