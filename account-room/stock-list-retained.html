@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="20261031-stock-list-purchase-v1"><title>Stock List · Finance</title><meta name="stock-adjustment-build" content="20261216-finance-stock-measured-height-v1"><link rel="stylesheet" href="../warehouse-room/stock-control.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../warehouse-room/stock-control-embedded.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/stock-list.css?v=20261031-stock-list-purchase-v1"><link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="opening-stock-build" content="20261216-finance-stock-measured-height-v1"><link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
+<link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
+<script defer src="../master-shared/master-mobile-chrome.js?v=20261129-master-mobile-filter-labels-v1"></script>
+<script type="module">
+  if (!new URLSearchParams(location.search).has('embedded')) {
+    void import('../account-menu/workroom-account.js?v=20261129-master-unified-mobile-menu-v1');
+  }
+</script>
+<style>
+body[data-department="ACCOUNT"] dialog.stock-entry {
+  width: min(424px, calc(100% - 20px));
+  max-width: none;
+  max-height: var(--opening-height, calc(100dvh - 24px));
+  position: fixed;
+  inset: var(--opening-top, 12px) 0 auto;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c5d5e4;
+  border-radius: 12px;
+  background: #fff;
+  color: #153452;
+  font-size: 12px;
+}
+.stock-entry form { display: flex; flex-direction: column; max-height: inherit; }
+.stock-entry .dialog-heading { flex: none; gap: 8px; padding: 9px 13px 9px 16px; background: #133858; color: #fff; border-bottom: 1px solid #133858; }
+.stock-entry .dialog-heading h2 { margin: 0; color: #fff; font-size: 17px; line-height: 1.3; }
+.stock-entry .dialog-heading button { width: 34px; min-height: 34px; padding: 0; color: #fff; }
+.stock-entry .dialog-heading button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.stock-entry .dialog-body { display: grid; gap: 10px; max-height: none; padding: 13px 16px; overflow: auto; }
+.stock-entry p { margin: 0; }
+.stock-entry p:empty, .stock-entry footer:not(:has(button:not([hidden]))) { display: none; }
+.stock-entry footer { flex: none; padding: 9px 16px; }
+.stock-entry .opening-lookup, .stock-entry .opening-fields { display: grid; gap: 8px; }
+.stock-entry .opening-lookup { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.stock-entry .opening-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stock-entry .opening-fields > label:only-child { grid-column: 1 / -1; }
+.stock-entry fieldset { display: grid; gap: 9px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.stock-entry label:not(.opening-confirmation, .stock-entry-choice, .stock-entry-metric) { display: grid; gap: 4px; }
+.stock-entry :is(input:not([type="checkbox"], [type="radio"]), select) { width: 100%; min-width: 0; max-width: none; min-height: 34px; }
+.stock-entry .opening-lookup button { min-height: 34px; white-space: nowrap; }
+.stock-entry .opening-product { font-weight: 650; overflow-wrap: anywhere; }
+.stock-entry :is([data-quantities], [data-adjustment-preview], .footnote) { color: #536d84; font-size: 11px; }
+.stock-entry .stock-entry-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 4px; border-radius: 8px; background: #f1f5f9; }
+.stock-entry .stock-entry-metric { display: grid; grid-template-rows: auto 35px auto; align-items: center; justify-items: center; gap: 2px; min-width: 0; padding: 6px 2px; border-radius: 6px; text-align: center; font-weight: 600; }
+.stock-entry .stock-entry-metric:last-child { background: #e6effa; color: #23528d; }
+.stock-entry .stock-entry-metric strong { font-size: 23px; line-height: 1; font-variant-numeric: tabular-nums; }
+.stock-entry .stock-entry-metric small { color: #526e85; font-size: 10px; }
+.stock-entry .stock-entry-metric input { padding: 2px 3px; width: 100%; max-width: 89px; height: 33px; text-align: center; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; appearance: textfield; }
+.stock-entry .stock-entry-metric input::-webkit-inner-spin-button, .stock-entry .stock-entry-metric input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.stock-entry .stock-entry-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 7px; background: #f1f5f9; }
+.stock-entry .stock-entry-choice { position: relative; color: #3b5774; font-weight: 650; text-align: center; }
+.stock-entry .stock-entry-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.stock-entry .stock-entry-choice span { display: block; padding: 6px 4px; border: 1px solid transparent; border-radius: 5px; }
+.stock-entry .stock-entry-choice input:checked + span { border-color: #cbd9e7; background: #fff; color: #153452; }
+.stock-entry .stock-entry-choice input:focus-visible + span { outline: 2px solid #3766a2; outline-offset: 1px; }
+.stock-entry[data-kind="REDUCE"] [name="quantity"] { color: #a0203c; }
+.stock-entry .opening-confirmation { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 7px; }
+.stock-entry .opening-confirmation small { display: block; margin-top: 2px; color: #536d84; }
+.stock-entry .opening-confirmation input { width: 15px; height: 15px; margin: 1px 0 0; accent-color: #3766a2; }
+.stock-entry button[name="save"]:disabled { background: #e9eff5; color: #49627c; border-color: #d5e0ea; }
+.stock-entry[data-saved] button[name="save"] { color: #216344; }
+.stock-entry[data-saved] [role="status"] { color: #216344; }
+.stock-entry[data-saved] :is(input,select) { opacity: 1; color: #3b5774; }
+@media (max-width: 700px) {
+  .stock-entry .opening-lookup button, .stock-entry :is(input:not([type="checkbox"], [type="radio"]), select), .stock-entry .dialog-heading button, .stock-entry footer button { min-height: 44px; }
+  .stock-entry :is(input:not([type="checkbox"], [type="radio"]), select) { font-size: 16px; }
+  .stock-entry .opening-confirmation { min-height: 38px; align-content: center; }
+  .stock-entry .stock-entry-metric { grid-template-rows: auto 45px auto; }
+  .stock-entry .stock-entry-metric input { max-width: 75px; font-size: 20px; }
+  .stock-entry .stock-entry-choice span { min-height: 40px; padding-top: 11px; }
+}
+body[data-department="ACCOUNT"] #source-dialog .dialog-heading {
+  background: #133858;
+  color: #fff;
+}
+body[data-department="ACCOUNT"] #source-dialog .dialog-heading :is(h2, p, button) { color: #fff; }
+body[data-department="ACCOUNT"] #source-dialog .dialog-heading button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 450px) {
+  body[data-department="ACCOUNT"] main > .heading.finance-stock-heading {
+    align-items: start;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finance-stock-heading .finance-stock-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+    width: min(100%, calc(var(--finance-stock-visible-width, 272px) - 12px));
+  }
+  .finance-stock-actions button { min-height: 44px; white-space: nowrap; }
+  body[data-department="ACCOUNT"] :is(dialog.stock-entry, #source-dialog) {
+    /* Wix can report the unclipped iframe width. Keep the verified phone cap as a separate limit. */
+    width: min(320px, calc(100% - 24px), calc(var(--finance-stock-visible-width, 272px) - 24px));
+    inset-inline: 12px auto;
+    margin-inline: 0;
+  }
+}
+
+html[data-finance-stock-centered] body { background: transparent; }
+html[data-finance-stock-centered] body > :is(header, nav) { visibility: hidden; }
+html[data-finance-stock-centered] body > main {
+  position: fixed;
+  inset: var(--finance-stock-backdrop-top) auto auto var(--finance-stock-backdrop-left);
+  width: var(--finance-stock-backdrop-width);
+  box-sizing: border-box;
+}
+html[data-finance-stock-centered] body[data-department="ACCOUNT"] :is(dialog.stock-entry, #source-dialog) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: calc(100dvh - 48px);
+}
+
+html[data-finance-stock-mobile-source] body[data-department="ACCOUNT"] #source-dialog[open] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  inset-inline: max(12px, calc(var(--finance-stock-backdrop-left, 0px) + 12px)) auto;
+  margin-inline: 0;
+  width: min(320px, calc(100% - 48px), calc(var(--finance-stock-visible-width, 272px) - 24px));
+  block-size: fit-content;
+  --finance-stock-source-visible-height: min(100dvh, var(--finance-stock-source-host-height, 60dvh));
+  inset-block: calc(var(--finance-stock-source-visible-height) / 2) auto;
+  margin-block: 0;
+  transform: translateY(-50%);
+  max-block-size: calc(var(--finance-stock-source-visible-height) - 32px);
+  overflow: hidden;
+}
+html[data-finance-stock-mobile-source] #source-dialog > :is(.dialog-heading, footer) { flex: none; }
+html[data-finance-stock-mobile-source] #source-dialog > .dialog-heading > div { min-width: 0; overflow-wrap: anywhere; }
+html[data-finance-stock-mobile-source] #source-dialog > .dialog-body {
+  min-block-size: 0;
+  max-block-size: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 355px) { .stock-entry .opening-fields { grid-template-columns: 1fr; } }
+body:has(#opening-stock[hidden]) .opening-cost-action{display:none}
+.opening-cost-action{color:#744400;background:#fff0d9;border-color:#e7c99b;font-weight:600}
+.stock-summary[data-customer-reservations]>div:not(:nth-child(2)){display:none}
+.tools .reserved-for{display:flex;align-items:center;gap:8px}
+</style>
+</head>
+<body data-department="ACCOUNT"><header data-master-workroom-header><strong><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><span>Finance Department</span><select id="company" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select><b id="staff"></b></header><nav><b>Stock List</b></nav>
+<main><div class="heading finance-stock-heading"><div><h1>Stock List</h1><span id="read-at"></span></div><div class="finance-stock-actions"><button id="opening-stock" type="button" class="primary" hidden>Opening Stock</button> <button id="stock-adjustment" type="button" class="primary" hidden>Stock Adjustment</button><button id="login" hidden>Sign in</button></div></div>
+<p class="scope-note">Recorded physical stock only. Values use remaining source net purchase costs in MYR; freight, tax, later credits and write-downs are excluded.</p>
+<div class="stock-summary"><div><span>On Hand</span><b id="count-stock">—</b><small>CTN</small></div><div><span id="reserved-total-label">Reserved</span><b id="count-review">—</b><small>CTN</small></div><div><span>Available</span><b id="count-free">—</b><small>CTN</small></div><div><span>Isolated</span><b id="count-isolated">—</b><small>CTN</small></div><div class="value-summary"><span>Known Stock Value</span><b id="stock-value">—</b><small id="cost-coverage"></small></div></div>
+<div class="tools"><input id="search" type="search" maxlength="100" placeholder="Product, barcode or packing" aria-label="Search products"><select id="filter" aria-label="Stock filter"><option value="ON_HAND">Current Stock</option><option value="AVAILABLE">Available Stock</option><option value="ISOLATED">Isolated Stock</option><option value="REVIEW">Quantity Review</option><option value="ALL">Include Zero Balances</option></select><div class="reserved-for"><label for="reserved-for">Reserved for</label><select id="reserved-for" aria-label="Reserved for" data-dd-select disabled><option value="">All customers</option></select></div><span id="total"></span></div>
+<p id="notice" role="status">Reading stock…</p><button type="button" id="refresh" class="primary" hidden>Retry stock read</button><div class="frame"><table><thead><tr><th>Product</th><th class="num">On Hand<small>CTN</small></th><th class="num"><span id="reserved-column-label">Reserved</span><small>CTN</small></th><th class="num">Available<small>CTN</small></th><th class="num">Isolated<small>CTN</small></th><th class="num">Avg Purchase Cost<small>MYR per CTN</small></th><th class="num">Stock Value<small>MYR</small></th><th>Cost Status</th></tr></thead><tbody id="stock-rows"></tbody></table></div>
+<div class="pager"><span id="page-label"></span><button id="previous" disabled>Previous</button><button id="next" disabled>Next</button></div><p class="footnote">Totals cover the full filtered list. Isolated goods remain in physical stock and purchase value until Finance records month-end loss. Written-off goods awaiting disposal are shown separately. Unknown costs are not zero. Select a product to inspect its sources.</p></main>
+<dialog id="source-dialog"><div class="dialog-heading"><div><h2 id="source-name"></h2><p id="source-product"></p></div><button id="close-source" aria-label="Close">×</button></div><div class="dialog-body"><div id="source-summary" class="source-summary"></div><div class="frame"><table class="sources"><thead><tr><th>Source</th><th class="num">On Hand</th><th>Customer Reservation</th><th class="num">Available</th><th class="num">Isolated</th><th class="num">Purchase Cost<small>MYR per CTN</small></th><th class="num">Value<small>MYR</small></th></tr></thead><tbody id="sources"></tbody></table></div><p id="source-review" class="review-notes"></p><p class="footnote">Read-only source breakdown. Borrowing changes ownership; it does not change source purchase costs. Source amounts round to cents before summation.</p></div><footer><button id="done-source">Close</button></footer></dialog>
+<script src="finance-stock-retained.js?v=finance-page-cache-v1"></script><script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script><dialog id="opening-stock-dialog" class="stock-entry" aria-labelledby="opening-stock-title">
+  <form novalidate>
+    <div class="dialog-heading">
+      <h2 id="opening-stock-title">Opening Stock</h2>
+      <button type="button" name="close" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="opening-lookup"><label>Unit barcode <input name="barcode" inputmode="numeric" enterkeyhint="search" pattern="[0-9]{6,24}" maxlength="24" required></label>
+        <button type="button" name="preview" class="primary">Check stock</button></div>
+      <p data-product class="opening-product"></p><p data-quantities></p>
+      <fieldset data-count-fields hidden>
+<div class="opening-count-result stock-entry-metrics" hidden>
+          <div class="stock-entry-metric"><span>On hand</span><strong data-on-hand>—</strong><small>CTN</small></div>
+          <div class="stock-entry-metric"><span>To add</span><strong data-to-add aria-live="polite">—</strong><small>CTN</small></div>
+          <label class="stock-entry-metric"><span>Total counted</span><input name="counted" type="number" value="0" min="0" max="999999" step="1" required><small>CTN</small></label>
+        </div>
+        <div class="opening-fields">
+          <label>Counted at (MYT) <input name="countedAt" type="datetime-local" required></label>
+        </div>
+      </fieldset>
+      <fieldset data-cost-fields hidden>
+        <div class="opening-fields">
+          <label>Reference <input name="reference" maxlength="120" required></label>
+          <label data-cost-input>Cost per CTN (MYR) <input name="unitCost" type="number" min="0" max="999999.9999" step="0.0001"></label>
+        </div>
+        <p class="footnote" data-cost-help>Enter 0 for verified free stock (FOC). Leave it blank if cost is pending.</p>
+      </fieldset>
+      <label class="opening-confirmation" hidden><input type="checkbox" name="countConfirmed" required><span><strong data-confirm-label></strong><small data-confirm-help></small></span></label>
+      <p data-feedback role="status" aria-live="polite"></p>
+    </div>
+    <footer><button type="button" name="retry" hidden>Retry same save</button><button type="submit" class="primary" name="save" hidden>Post opening stock</button></footer>
+  </form>
+</dialog>
+<dialog id="stock-adjustment-dialog" class="stock-entry" aria-labelledby="stock-adjustment-title">
+  <form>
+    <div class="dialog-heading">
+      <div><h2 id="stock-adjustment-title">Stock Adjustment</h2></div>
+      <button type="button" name="close" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="opening-lookup"><label>Unit barcode <input name="barcode" inputmode="numeric" enterkeyhint="search" pattern="[0-9]{6,24}" maxlength="24" required></label>
+        <button type="button" name="lookup">Check stock</button></div>
+      <p data-adjustment-details class="opening-product"></p>
+      <fieldset hidden>
+        <div class="stock-entry-modes" role="group" aria-label="Adjustment">
+          <label class="stock-entry-choice"><input type="radio" name="kind" value="ADD" checked><span>+ Add stock</span></label>
+          <label class="stock-entry-choice"><input type="radio" name="kind" value="REDUCE"><span>− Reduce stock</span></label>
+        </div>
+        <div class="stock-entry-metrics">
+          <div class="stock-entry-metric"><span>On hand</span><strong data-adjustment-on-hand>—</strong><small>CTN</small></div>
+          <label class="stock-entry-metric"><span data-adjustment-quantity-label>To add</span><input name="quantity" type="number" min="1" max="9999" step="1" inputmode="numeric" required><small>CTN</small></label>
+          <div class="stock-entry-metric"><span>After adjustment</span><strong data-adjustment-after aria-live="polite">—</strong><small>CTN</small></div>
+        </div>
+        <label data-adjustment-source hidden>Stock source <select name="stockSource"></select></label>
+        <label data-adjustment-cost>Unit cost (MYR per CTN) <input name="cost" type="number" min="0" max="999999.9999" step="0.0001"></label>
+        <p data-adjustment-preview aria-live="polite"></p>
+        <label>Reason <input name="reason" maxlength="120" required></label>
+        <label class="opening-confirmation"><input type="checkbox" name="confirmed" required> I confirm this adjustment and any reservation changes.</label>
+      </fieldset>
+      <p data-adjustment-feedback role="status" aria-live="polite"></p>
+    </div>
+    <footer><button type="button" name="retry" hidden>Retry same adjustment</button><button type="submit" class="primary" name="save" disabled>Save adjustment</button></footer>
+  </form>
+</dialog>
+<script src="opening-stock-compact-20261216.js?v=20261216-finance-stock-entry-compact-v1"></script><script src="stock-adjustment-compact-20261216.js?v=20261216-finance-stock-entry-compact-v1"></script><script>(() => {
+  const root = document.documentElement;
+  const heading = document.querySelector('.finance-stock-heading');
+
+  // The parent iframe can be wider than the part of it visible on the phone.
+  // Observe the heading itself so sizing the buttons does not change what is measured.
+  const observeWidth = new IntersectionObserver(([entry]) => {
+    const width = Math.floor(entry.intersectionRect.width);
+    if (entry.isIntersecting && width > 0) root.style.setProperty('--finance-stock-visible-width', `${width}px`);
+  }, {threshold: Array.from({length: 101}, (_, index) => index / 100)});
+  observeWidth.observe(heading);
+
+  const frame = window.frameElement;
+  const desktop = (frame ? window.parent : window).matchMedia('(min-width: 750px)');
+  const dialogs = document.querySelectorAll('dialog');
+  const sourceDialog = document.getElementById('source-dialog');
+  function updateDialogPlacement() {
+    const mobileSource = !desktop.matches && sourceDialog.open;
+    const centered = mobileSource || (desktop.matches && [...dialogs].some(dialog => dialog.open));
+    root.toggleAttribute('data-finance-stock-mobile-source', mobileSource);
+    if (centered === root.hasAttribute('data-finance-stock-centered')) return;
+    if (frame) {
+      const host = frame.parentElement;
+      if (centered) {
+        // Preserve the list in place while its iframe fills the desktop viewport.
+        const {top, left, width} = frame.getBoundingClientRect();
+        root.style.setProperty('--finance-stock-backdrop-top', `${top - window.scrollY}px`);
+        root.style.setProperty('--finance-stock-backdrop-left', `${left}px`);
+        root.style.setProperty('--finance-stock-backdrop-width', `${width}px`);
+        host.style.setProperty('--finance-stock-list-height', `${host.offsetHeight}px`);
+      }
+      frame.toggleAttribute('data-finance-stock-dialog-frame', centered);
+      if (!centered) host.style.removeProperty('--finance-stock-list-height');
+    }
+    root.toggleAttribute('data-finance-stock-centered', centered);
+  }
+
+  const observeDialogs = new MutationObserver(updateDialogPlacement);
+  for (const dialog of dialogs) observeDialogs.observe(dialog, {attributes: true, attributeFilter: ['open']});
+  desktop.addEventListener('change', updateDialogPlacement);
+})();
+</script></body></html>

@@ -1,5 +1,5 @@
 {
-  "version": "purchase-pdf-preview-refresh-v1",
+  "version": "finance-page-cache-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -503,10 +503,20 @@
     "purchase-live/purchase-locked-payment-basis-20261218.html": "96191e3158b98df2ba427b7586263c34586989024b27f4391a15c3e00412857e",
     "purchase-live/app-locked-payment-basis-20261218.js": "1bb394da2f3cb9c37d7b59253caf105589ee375554900395fa93457ba1144bfd",
     "purchase-live/supplier-packet-locked-basis-20261218.js": "54bcacbee0fcfe20d538185ea995309675ce6c26785938fb99f6d32322786f6d",
-    "master-shared/po-workbench-locked-basis-20261218.js": "1abb0623f224bd2a1cb57ec7d5272557debc987f8d4d02b3ed2d76ee69d2dda6"
-  },
-  "overlay": {
+    "master-shared/po-workbench-locked-basis-20261218.js": "1abb0623f224bd2a1cb57ec7d5272557debc987f8d4d02b3ed2d76ee69d2dda6",
     "purchase-live/purchase-pdf-preview-refresh.html": "dcbdfc2dfc9413c2a94bb42c0c8e222eccfce8646fa1d808464142ac2b049dae",
     "purchase-live/app-pdf-preview-refresh.js": "09de984794fc93562d36922e77eb19dc97dc457aa5715670b687e1a07c3aca36"
+  },
+  "overlay": {
+    "account-room/supplier-page-cache.js": "c11698bd8a2008f0ce9476cb942b0426302e17055c9b857fbecdf9f080bbcdc2",
+    "account-room/layout-page-cache.js": "8091ec9b9e5289cda9b5315f62cf64a72cae9a6d56e061b5ed1a23d06d486b09",
+    "account-room/company-page-cache.js": "f717b5ec6743289626271db0973162733544e08c5cce852146ad3e5f8129c383",
+    "account-room/stock-list-link-retained.js": "ebf6ae8e3d9c932fe9862c2f1325c7ef16ae1fbbe5313f23d962366d632bb7f2",
+    "account-room/inventory-outlook-retained.js": "212590afc1f538011d4177b4eedc0cba3a8a4b2f844a1c29811b17db6399e25f",
+    "account-room/finance-overview-cached.js": "9f43fd84411b31b2c3c762142a10f8f1d436c61591fbaac94e056a6b94c6c0ee",
+    "account-room/customer-debtors-cached.js": "bebdd589ee914b8f40fd5f38935eaaf57c12d4a5526fceff2cf16e276e201389",
+    "account-room/finance-stock-retained.js": "90388e41fcad155bfd5bc64dc914b3fc179adc806edd5a17de5b1b412068c6ce",
+    "account-room/stock-list-retained.html": "d6ea5fb02da973f4900a81891f25e94dd2f9dd2a9c06ad68b8a85d886f483ce1",
+    "account-room/finance-page-cache.html": "4f6b3793d3b788b7e872ec3809dfeb6d7c41b0ab8d3357bdd28a6f2973dfd32f"
   }
 }
