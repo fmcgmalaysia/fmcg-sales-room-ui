@@ -1,5 +1,5 @@
 {
-  "version": "purchase-active-orders-fast-return-v1",
+  "version": "master-order-presentation-20261220-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -526,10 +526,15 @@
     "purchase-live/purchase-support-quantity-20261219.html": "512bc971cd4ad6ee14cae39165e3febbc3d2566d40dd831a5cb0b2cd31f15416",
     "purchase-live/app-support-quantity-20261219.js": "7ff4493a8a40eeb3b8b9d2c70f175cb906076a76a1869dde2fd1c5b751debd68",
     "support-room/desktop-desk-layout-20261220.html": "992ffe63fdc6310f29dcb038ae80f3a3ff05862fc464315911b3ec440ccc0da4",
-    "support-room/desktop-desk-layout-20261220.js": "84033b9e3fc6880cfe4a88942378f3b55caa8f332267775f325c39aee74e101f"
-  },
-  "overlay": {
+    "support-room/desktop-desk-layout-20261220.js": "84033b9e3fc6880cfe4a88942378f3b55caa8f332267775f325c39aee74e101f",
     "purchase-live/purchase-active-orders-fast-return-20261220.html": "1e1b2a8b655578ab09ce0340c638d08bd45da7fcbd79e5a5a33176c15e0a11b4",
     "purchase-live/app-active-orders-fast-return-20261220.js": "95fb81b646c343b81b19ae2cf65bf98a7df9619427f2e5754afb2bfe6d0540bb"
+  },
+  "overlay": {
+    "purchase-live/purchase-order-presentation-20261220.html": "d8404c9c57416f25a0326baf6d6cac37cd67ce11be662fad4e5a871740c3c427",
+    "purchase-live/app-order-presentation-20261220.js": "caa5fb04b77d2ba9ac63e9d55d4b642fe57c579de833bd6adeb36c6d7e1bf1a3",
+    "purchase-live/task-grid-order-presentation-20261220.js": "b88e677b54a1c6776d8e2fd20c732946687d28781ea4197f4365fd41ff116b28",
+    "support-room/desktop-order-presentation-20261220.html": "8ef20ea47d1b2f090d1fb82ff28b65cdc472b3bd0b4015fad84fdd659a63bb42",
+    "support-room/desktop-order-presentation-20261220.js": "537c21914a58e298922e6cf5af6ff58ecd20ccbec2bc7020ce3f8f5f68027902"
   }
 }
