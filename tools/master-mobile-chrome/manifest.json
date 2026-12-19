@@ -1,5 +1,5 @@
 {
-  "version": "support-desk-quantity-v1",
+  "version": "20261220-support-desktop-layout-speed-v3",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -520,12 +520,14 @@
     "account-room/finance-overview-parallel.js": "df9808590078409ec2581ccf9cad5f3b555516241b70bbc7dbd8c02ff1ba23ce",
     "account-room/supplier-page-overview-parallel.js": "7d4f25a4de552e17c4268689a2e8520aabc5bf8e81e1c43e8b41c1ec3e1c8853",
     "account-room/company-page-restore.js": "7922c1fb15debcb43c2ad21c83faa5ba8a2485e6637b345ec8522155a2626adf",
-    "account-room/finance-refresh-location.html": "e3e0afa5e3eb945e28b1bdecd1b3edefaf59330aa292bc1c842a343b61e51e7c"
-  },
-  "overlay": {
+    "account-room/finance-refresh-location.html": "e3e0afa5e3eb945e28b1bdecd1b3edefaf59330aa292bc1c842a343b61e51e7c",
     "support-room/desk-quantity-20261219.html": "4559898e4334d659223296287ecd73fe48c10dca2f69e428ca08e2e8e34a55f9",
     "support-room/desk-quantity-20261219.js": "b719d266da172b6272c4f56697d05d9c740f4a46a794aad12099fc2737cbfb5f",
     "purchase-live/purchase-support-quantity-20261219.html": "512bc971cd4ad6ee14cae39165e3febbc3d2566d40dd831a5cb0b2cd31f15416",
     "purchase-live/app-support-quantity-20261219.js": "7ff4493a8a40eeb3b8b9d2c70f175cb906076a76a1869dde2fd1c5b751debd68"
+  },
+  "overlay": {
+    "support-room/desktop-desk-layout-20261220.html": "992ffe63fdc6310f29dcb038ae80f3a3ff05862fc464315911b3ec440ccc0da4",
+    "support-room/desktop-desk-layout-20261220.js": "84033b9e3fc6880cfe4a88942378f3b55caa8f332267775f325c39aee74e101f"
   }
 }
