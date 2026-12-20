@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta name="warehouse-packing-supply-build" content="warehouse-packing-mobile-type-v1"><style>
+<head><meta name="warehouse-packing-supply-build" content="warehouse-packing-mobile-type-header-v1"><style>
 .warehouse-workroom .dd-field-product .dd-packing-notice { display:block; margin-top:3px; font-size:11px; line-height:1.3; overflow-wrap:anywhere; }
 .dd-packing-item .dd-packing-notice { display:block; margin:8px 0; font-size:11px; }
 .dd-carton-dimensions { margin-top:10px; border:1px solid #eac686; border-radius:7px; background:#fff8eb; }
@@ -300,6 +300,22 @@ html.loading-host-constrained .warehouse-workroom #entry.warehouse-completed-rec
 }
 #entry.warehouse-completed-receipt #receiptDetails summary { min-height:36px; padding:8px 0; color:#174f8d; font-weight:700; }
 .warehouse-workroom #entry.warehouse-completed-receipt #entryFooter { background:#f1f6fb; }
+@media (max-width:700px) {
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header { background:#132f45; color:#fff; }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > strong { min-width:0; color:inherit; }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > button[data-dd-close] {
+    display:grid;
+    place-items:center;
+    flex:0 0 44px;
+    width:44px;
+    min-height:44px;
+    padding:0;
+    border-radius:6px;
+    background:transparent;
+    color:inherit;
+  }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > button[data-dd-close]:hover { background:#315b7a; }
+}
 </style>
 </head>
 <body class="warehouse-workroom">
