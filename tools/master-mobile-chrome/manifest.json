@@ -1,5 +1,5 @@
 {
-  "version": "packing-carton-dimensions-v1",
+  "version": "warehouse-packing-stock-cards-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -547,12 +547,14 @@
     "purchase-live/purchase-active-stock-receipt-toolbar-v2.html": "f6512b0ef5711220ffb8cb5d01675d163cd14a4671dd77356da14c877e2b217f",
     "warehouse-room/loading-dispatch-panel.html": "f103e5f4a4cef895bb699a4e7a646b53741c01a4449e96f71f09fb7855e2ffb6",
     "master-shared/warehouse-loading-dispatch-panel.js": "d328112bf84cb807a69e147456c09084fdd42792bc3f3491658721f843f2f942",
-    "warehouse-room/dispatch-loading-confirmation.js": "eacf614e30760f87ae81738233156db61b53d89d69904a7d4650b8b78d088a55"
-  },
-  "overlay": {
+    "warehouse-room/dispatch-loading-confirmation.js": "eacf614e30760f87ae81738233156db61b53d89d69904a7d4650b8b78d088a55",
     "warehouse-room/packing-supply-clarity.html": "c80fe320efcdf2ca6187278b8c9286be67ebc7b819aac3339347b327bccce77e",
     "master-shared/warehouse-packing-supply-clarity.js": "5cd1b15d0190b41e392bb20e79b8ae1b5703da98b3ab6988233d1d8ffc813087",
     "support-room/packing-carton-dimensions.html": "ff7a01794d5a152a4b08e153cd58b988c0b69dad2355eaa42dd40a3439e65f22",
     "support-room/packing-carton-dimensions.js": "5aae2909a95dc059a80d06ce09241b5c4d59ef170d3dca4a6abfbd1804be4c2d"
+  },
+  "overlay": {
+    "master-shared/warehouse-packing-stock-cards.js": "fbb4b257a2e00e4749d00b70008c700bf5b676abdd4dd48d3ab61f1f05b81e75",
+    "warehouse-room/packing-stock-cards.html": "dd33a4b1602697ef6373c318a1556a2dfb04241feced03adacd3fc16a5372558"
   }
 }
