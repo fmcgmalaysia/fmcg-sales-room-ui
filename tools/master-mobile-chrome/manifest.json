@@ -1,5 +1,5 @@
 {
-  "version": "warehouse-mobile-navigation-v2",
+  "version": "warehouse-mobile-followup-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -563,11 +563,16 @@
     "warehouse-room/mobile-navigation.css": "57b32fa394b7d796276253f4e1fd98acddf85717df0b90f25a57b158494ee531",
     "warehouse-room/mobile-navigation.js": "60d3c69d198ae73354ec58f0e0faaa491b5d3a5c26d930494a8abfb123a847a2",
     "warehouse-room/app-mobile-navigation.js": "3066d6380713a156f2feaf46fe4c7db57a76ba66b192d3f152d41f14b1f34716",
-    "master-shared/warehouse-mobile-packing.js": "eb82fd3f4c72ecc13d54b575418ec169fe4f275948c9b2d4ae9a4efad55c1627"
-  },
-  "overlay": {
+    "master-shared/warehouse-mobile-packing.js": "eb82fd3f4c72ecc13d54b575418ec169fe4f275948c9b2d4ae9a4efad55c1627",
     "warehouse-room/mobile-navigation-v2.html": "74f76b018d8e1f55788caf6c4e829b46474c6bbcadac4422ccd852f70d4fddbf",
     "warehouse-room/mobile-navigation-v2.css": "9ed15ea7ba4d20b2e31ea325889d407a52973b02df2ac5387daaf239575c85ae",
     "warehouse-room/mobile-navigation-v2.js": "c072076048017e59cd06a8f436e9dcfa46fbccd805bfeaef08f9e1c023a307a0"
+  },
+  "overlay": {
+    "warehouse-room/mobile-followup-v1.css": "0309373c964c8cc7d854c4b505f6c38669d7ccc6a222088080abb3870f75a1fe",
+    "warehouse-room/mobile-followup-v1.js": "d5f95a5fa8e63a17ac9fa8d7c6890cf1a2a60e8df6c6d5381bbd8ae5a77219de",
+    "warehouse-room/app-mobile-followup-v1.js": "1aa553134cbe9801f26e3089d778804c0b553342ed73f92cc7eaaf536cdb4e1a",
+    "master-shared/warehouse-packing-followup-v1.js": "c3601bd193a1de18371d7a5599e974e8ede9d74d6290749de8b2ffbcc1fd7edd",
+    "warehouse-room/mobile-followup-v1.html": "ff71e2e4294c9229623c9bc62d18669ca8ef11ad0321d9e3b41674d2fb766d80"
   }
 }
