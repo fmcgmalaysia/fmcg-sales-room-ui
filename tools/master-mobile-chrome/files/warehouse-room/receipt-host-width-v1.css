@@ -1,0 +1,6 @@
+@media (max-width:700px) {
+  html body.wh-mobile #entry.incoming-receipt.outdoor-receipt:not(.warehouse-completed-receipt) {
+    width:calc(var(--loading-host-width,100vw) - 20px) !important;
+    left:10px; right:auto; margin-inline:0;
+  }
+}

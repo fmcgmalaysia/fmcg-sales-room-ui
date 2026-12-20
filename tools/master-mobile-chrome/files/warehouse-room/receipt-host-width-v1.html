@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="warehouse-packing-supply-build" content="warehouse-packing-mobile-type-header-v1"><style>
+.warehouse-workroom .dd-field-product .dd-packing-notice { display:block; margin-top:3px; font-size:11px; line-height:1.3; overflow-wrap:anywhere; }
+.dd-packing-item .dd-packing-notice { display:block; margin:8px 0; font-size:11px; }
+.dd-carton-dimensions { margin-top:10px; border:1px solid #eac686; border-radius:7px; background:#fff8eb; }
+.dd-carton-dimensions summary { cursor:pointer; padding:9px; font-size:12px; font-weight:700; color:#704b13; }
+.dd-carton-dimensions-body { padding:0 8px 8px; }
+.dd-carton-dimensions-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; grid-template-rows:auto 42px; gap:4px 5px; }
+.dd-packing-item .dd-carton-dimensions-row label { display:contents; margin:0; font-size:10px; font-weight:600; color:#574833; }
+.dd-carton-dimensions-row label:nth-child(1) { --dimension-column:1; }
+.dd-carton-dimensions-row label:nth-child(2) { --dimension-column:2; }
+.dd-carton-dimensions-row label:nth-child(3) { --dimension-column:3; }
+.dd-carton-dimensions-row label span { grid-column:var(--dimension-column); grid-row:1; display:flex; justify-content:space-between; gap:2px; }
+.dd-carton-dimensions-row label small { font:inherit; }
+.dd-packing-item .dd-carton-dimensions-row input { grid-column:var(--dimension-column); grid-row:2; box-sizing:border-box; width:100%; min-width:0; height:42px; margin:0; text-align:center; font-size:16px; }
+.dd-packing-item .dd-carton-dimensions-row button { grid-column:4; grid-row:2; box-sizing:border-box; min-width:52px; height:42px; margin:0; padding:0 6px; background:#ffb133; color:#3b2704; font-size:11px; }
+.dd-carton-dimensions-row button:disabled { background:#e8eef5; color:#536780; }
+[data-dimensions-warning] { margin:0 0 6px; padding:5px 7px; background:#fce8eb; color:#94182b; font-size:11px; line-height:1.35; }
+[data-dimensions-feedback]:not(:empty) { display:block; padding-top:5px; font-size:10px; }
+@media (min-width:701px) {
+ .warehouse-workroom .dd-field-line:is([data-tone="done"],[data-tone="action"]) .dd-packing-supply-status {
+  width:fit-content; max-width:100%; padding:2px 6px; border-radius:4px;
+ }
+ .warehouse-workroom .dd-field-line[data-tone="done"] .dd-packing-supply-status { background:#2563eb; color:white; }
+ .warehouse-workroom .dd-field-line[data-tone="action"] .dd-packing-supply-status { background:#ffad24; color:#281801; }
+}
+@media (max-width:700px) {
+ .warehouse-workroom .dd-field-product .dd-packing-notice, .dd-packing-item .dd-packing-notice { font-size:10px; }
+ .dd-packing-notice b { font-size:11px; font-weight:700; }
+ .warehouse-workroom .dd-field-workspace .dd-field-product strong { font-size:14px; }
+ .warehouse-workroom .dd-field-workspace .dd-field-product .dd-field-packing { font-size:11px; }
+}
+</style><meta name="warehouse-receipt-item-return-build" content="20261215-warehouse-receipt-item-return-v1"><meta name="master-workroom-location-build" content="20261215-company-page-refresh-v2"><script src="../master-shared/workroom-location-20261215.js"></script><meta name="container-photos-build" content="20261214-warehouse-container-photos-v1"><meta name="packing-photo-save-build" content="20261214-warehouse-packing-photo-save-v1"><meta name="packing-sort-build" content="20261214-warehouse-packing-sort-v1"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="warehouse-packing-release" content="20261212-warehouse-packing-controls-v1"><meta name="build" content="20261207-warehouse-incoming-cbm-v1"><title>Warehouse Department</title><meta name="warehouse-packing-host-width-build" content="20261216-warehouse-packing-list-host-width-v2"><meta name="warehouse-loading-list-build" content="warehouse-loading-dispatch-panel-v2"><style>.dd-loading-items { padding: 12px; }
+.dd-loading-items > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+.dd-loading-progress { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dd-packing-review { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.dd-review-jump { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:52px; padding:5px 9px; border:1px solid #1955ce; border-radius:9px; background:#2563eb; color:white; text-align:left; cursor:pointer; }
+.dd-review-jump[data-kind="cbm"] { border-color:#ad142e; background:#c72134; }
+.dd-review-label { display:grid; gap:1px; font-size:12px; font-weight:700; line-height:1.15; }
+.dd-review-value { white-space:nowrap; }
+.dd-review-value strong { font-size:26px; line-height:1; }
+.dd-review-value small { font-size:9px; }
+.dd-review-jump .quote-jump-icon { flex:0 0 16px; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; border-radius:2px; background:#ffffff26; box-shadow:0 0 0 4px #ffffff26; margin-right:4px; }
+.dd-review-jump:disabled { border-color:#cdd9e7; background:#e2ebf4; color:#4a637d; cursor:default; opacity:1; }
+.packing-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr)); gap:10px; list-style:none; margin:10px 0; padding:0; }
+.packing-cards li { min-width:0; }
+.packing-cards .packing-card { display:flex; flex-direction:column; width:100%; height:100%; padding:0; border:1px solid var(--edge); border-radius:11px; overflow:hidden; background:var(--surface); color:var(--ink); text-align:left; line-height:1.2; white-space:normal; overflow-wrap:anywhere; cursor:pointer; }
+.packing-card[data-tone="action"] { --surface:#ffb333; --band:#ffa71c; --edge:#f19a14; --rule:#e89412; --ink:#2f2007; }
+.packing-card[data-tone="idle"] { --surface:#fff0d5; --band:#ffe9c3; --edge:#e7ca9b; --rule:#efd4a8; --ink:#613a0c; }
+.packing-card[data-tone="done"] { --surface:#2563eb; --band:#2055cc; --edge:#1b55ce; --rule:#ffffff45; --ink:#fff; }
+.packing-card[data-tone="issue"] { --surface:#fbe6e9; --band:#f8d7dd; --edge:#e6a7b3; --rule:#edb7c1; --ink:#822138; }
+.packing-card[data-tone="loaded"] { --surface:#e7f8ed; --band:#d5efdf; --edge:#aedcbd; --rule:#c0e3cc; --ink:#14532d; }
+.packing-card[data-tone="neutral"] { --surface:#e7eef5; --band:#dce7f2; --edge:#bbccde; --rule:#cbd8e6; --ink:#264b69; }
+.packing-card:is(.dd-packing-jump-target,:focus-visible) { outline:3px solid #14344e; outline-offset:1px; }
+.pc-product { display:flex; align-items:center; gap:10px; padding:8px 11px 5px; flex:1; }
+.pc-product strong { display:block; font-size:15px; font-weight:750; }
+.pc-product .pc-size { display:block; margin-top:3px; font-size:12px; font-weight:500; }
+.pc-photo { display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr); place-items:center; flex:0 0 64px; width:64px; height:64px; border-radius:6px; background:white; color:#6a7b89; overflow:hidden; }
+.pc-photo .dd-zoom-image { width:100%; height:100%; min-height:0; object-fit:contain; }
+.pc-metrics,.pc-band { display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; box-sizing:border-box; }
+.pc-metrics { padding:2px 11px 0; font-size:11px; font-weight:600; }
+.pc-metrics b { font-size:15px; line-height:1; margin-left:3px; }
+.pc-meter { height:4px; margin:5px 11px 8px; border-radius:3px; background:#26241a29; align-self:stretch; }
+.pc-meter span { display:block; height:100%; border-radius:inherit; background:currentColor; }
+[data-tone="idle"] .pc-meter span { background:#865624; }
+[data-tone="action"] .pc-meter span { background:#674308; }
+.pc-band { min-height:40px; padding:7px 11px; border-top:1px solid var(--rule); background:var(--band); }
+.pc-band > :first-child { min-width:0; }
+.pc-verb { font-size:16px; font-weight:750; line-height:1.15; }
+.pc-verb span { display:inline-block; font-size:12px; font-weight:650; margin-left:3px; }
+:is([data-tone="neutral"],[data-tone="issue"]) .pc-verb { font-size:14px; }
+.pc-detail { display:block; font-size:10px; line-height:1.35; font-weight:500; margin-top:4px; }
+.pc-detail b { font-size:11px; font-weight:700; }
+.pc-pick { display:inline-block; font-weight:600; color:white; background:#14344e; padding:3px 7px; border-radius:5px; }
+.pc-pick svg { width:16px; height:16px; vertical-align:middle; margin-right:5px; stroke:currentColor; stroke-width:1.6; fill:none; }
+.pc-pick span { display:inline-block; padding-left:6px; margin-left:2px; border-left:1px solid #8297ab; }
+.pc-amount { display:flex; flex:none; align-items:center; gap:6px; font-size:28px; font-weight:750; line-height:1; white-space:nowrap; }
+.pc-amount small,.pc-metrics small { font-size:9px; font-weight:700; }
+.pc-end-mark { display:grid; place-items:center; flex:0 0 18px; }
+.pc-amount .dd-loading-tick { width:18px; height:16px; fill:currentColor; stroke:none; }
+.pc-next { width:7px; height:7px; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg); }
+@media (min-width:701px) {
+ .dd-packing-review { min-width:310px; }
+ .pc-band { min-height:59px; }
+}
+@media (max-width:700px) {
+ .packing-cards { gap:8px; }
+ .pc-photo { flex-basis:50px; width:50px; height:50px; }
+}
+body:has(.packing-cards) > button[data-master-back-to-top] { width:60px; height:60px; background:#0878f0d9; border:1px solid #b9deff9c; border-radius:50%; box-shadow:0 6px 18px #11335244; }
+body:has(.packing-cards) > button[data-master-back-to-top]::before { width:14px; height:14px; border-width:5px 0 0 5px; transform:translateY(4px) rotate(45deg); border-radius:2px; }
+body:has(.packing-cards) > button[data-master-back-to-top]::after { display:none; }
+.warehouse-workroom .dd-field-etd.dd-etd-due,
+.warehouse-workroom .dd-etd-desktop.dd-etd-due { background: #fbe3e7; color: #972238; border-radius: 4px; padding: 2px 5px; }
+.warehouse-workroom .dd-etd-due :is(b, small, time) { color: inherit; }
+.dd-loading-row { position: relative; display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 0; padding: 8px 9px; border: 1px solid #ffad24; border-radius: 12px; background: #ffad24; color: #281801; }
+@media (hover: hover) {
+  .dd-loading-row:has(.dd-loading-open:not(:disabled)):hover { border-color: #9b510b; }
+}
+.dd-loading-row-checked { border-color: #b5dec0; background: #ecfdf0; color: #166534; }
+.dd-loading-row-short { border-color: #ff6373; background: #bc2132; color: #fff; }
+.dd-loading-index { display: block; margin-bottom: 2px; font-size: 10px; font-weight: 600; line-height: 1.15; }
+.dd-loading-thumb { display: grid; place-items: center; aspect-ratio: 1; background: white; color: #657586; }
+.dd-loading-thumb img { display: block; width: 100%; height: 100%; aspect-ratio: 1; object-fit: contain; }
+.dd-loading-product { min-width: 0; color: inherit; }
+.dd-loading-product strong { display: block; font-size: 14px; line-height: 1.22; overflow-wrap: anywhere; }
+.dd-loading-product small { display: block; margin-top: 3px; color: inherit; font-size: 11px; }
+.dd-loading-product .dd-loading-verified { font-weight: 600; }
+.dd-loading-product .dd-loading-shortage { font-weight: 650; }
+.dd-loading-quantity { display: grid; justify-items: center; gap: 2px; min-width: 42px; }
+.dd-loading-count { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
+.dd-loading-checked .dd-loading-count { font-size: 30px; }
+.dd-loading-tick { display: block; width: 21px; height: 18px; color: inherit; }
+.dd-loading-checked .dd-loading-tick { margin-top: 3px; }
+.dd-loading-dispatch-panel { display: grid; gap: 9px; margin: 10px 0 0; padding: 12px; background: #203a50; color: #edf6ff; border-radius: 10px; }
+.dd-loading-dispatch-status { display: grid; gap: 4px; }
+.dd-loading-completed-heading { display:flex; align-items:baseline; gap:6px 12px; justify-content:space-between; flex-wrap:wrap; }
+.dd-loading-completed-date { margin-inline-start:auto; color:#c7dded; font-size:11px; line-height:1.25; text-align:right; white-space:nowrap; }
+.dd-loading-dispatch-status strong { display: flex; align-items: center; gap: 8px; color: #e3f8ea; font-size: 15px; }
+.dd-loading-dispatch-status strong .dd-loading-tick { flex: none; color: #7fce49; }
+.dd-loading-dispatch-status small { font-size: 12px; color: #d7e6f1; }
+.dd-loading-invoice-wait { margin: 0; padding-top: 8px; border-top: 1px solid #496277; color: #ffcf79; font-size: 13px; }
+.dd-loading-dispatch-panel button.dd-loading-dispatch-action { width: 100%; min-height: 44px; padding: 8px; border: 1px solid #ffad24; border-radius: 8px; background: #ffad24; color: #281801; font-size: 14px; font-weight: 700; white-space: normal; }
+.dd-loading-dispatch-panel button.dd-loading-dispatch-action:hover:not(:disabled) { background: #ffc45b; }
+.dd-loading-dispatch-panel button.dd-loading-dispatch-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.dd-loading-dispatch-panel button.dd-loading-dispatch-action:disabled { border-color: #617387; background: #617387; color: #fff; }
+.dd-loading-caption { font-size: 11px; font-weight: 600; }
+.dd-loading-open { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; white-space: nowrap; }
+.dd-loading-chevron { font-size: 22px; line-height: 1; }
+.dd-loading-open:not(:disabled) { cursor: pointer; }
+.dd-loading-open:not(:disabled)::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.dd-loading-open:focus-visible::after { outline: 2px solid #2563eb; outline-offset: -2px; }
+.dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]) { width: min(366px, calc(100vw - 24px)); padding: 14px; border-radius: 12px; }
+.dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]) h2 { margin: 0 0 12px; font-size: 18px; }
+.dd-execution-modal:has([data-loading-yes]) { text-align: center; }
+.dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]) footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; background: transparent; }
+.dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]) footer button { min-height: 44px; }
+.dd-loading-dialog-product, .dd-loading-dialog-note { margin: 0 0 6px; font-size: 12px; color: #52697e; }
+.dd-loading-adjustment-top { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: start; gap: 8px; }
+.dd-loading-adjustment-top .dd-loading-dialog-product { overflow-wrap: anywhere; }
+.dd-loading-adjustment-top [data-loading-close] { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid #c5d5e2; border-radius: 6px; background: #fff; color: #17324b; font-size: 24px; line-height: 1; }
+[data-loading-adjustment] { display: grid; gap: 8px; }
+[data-loading-adjustment] label { display: block; margin-bottom: 3px; font-weight: 650; }
+[data-loading-adjustment] :is(input,select) { box-sizing: border-box; width: 100%; min-height: 42px; padding: 7px 10px; font: inherit; font-size: 16px; }
+.dd-execution-modal [data-loading-yes], [data-loading-adjustment] .dd-action:not(:disabled) { background: #b45300; border-color: #b45300; color: #fff; }
+[data-loading-adjustment] .dd-action:disabled { background: #e3eaf0; border-color: #e3eaf0; color: #627586; }
+@media (max-width: 550px) {
+  .dd-loading-items { padding: 10px; }
+  .dd-loading-items > ul { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dd-loading-row { grid-template-columns: clamp(56px, 18vw, 70px) minmax(0, 1fr) auto; }
+  .dd-loading-progress { gap: 6px; }
+  .dd-loading-progress .dd-action { white-space: normal; }
+  .dd-loading-items .dd-action { min-height: 40px; }
+  :is(html,body):has(nav [data-view="loading"].active) { background: #162b3d; }
+  body:has(nav [data-view="loading"].active) :is(main, .dd-workspace, .dd-loading-items) { background-color: #162b3d; color: #f1f6fb; }
+  body:has(nav [data-view="loading"].active) #title { color: #f1f6fb !important; }
+  body:has(nav [data-view="loading"].active) :is(.dd-heading h2, .dd-company-caption, .dd-empty, .dd-loading-progress) { color: #f1f6fb; }
+  body:has(nav [data-view="loading"].active) :is(.dd-field-desk-header, .dd-field-stats, .dd-container-photos) { background-color: #203a50; border-color: #496277; color: #f1f6fb; }
+  body:has(nav [data-view="loading"].active) :is(.dd-field-stats dt, .dd-container-photos > strong span, .dd-photo-lock, .dd-photo-progress) { color: #c7daea; }
+  .dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]) { margin: auto auto max(12px, env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); overflow: auto; }
+}
+</style><link rel="stylesheet" href="../account-room/style.css?v=20261111-warehouse-desk-workflow-v1"><link rel="stylesheet" href="style.css?v=20261129-master-unified-mobile-menu-v1"><link rel="stylesheet" href="../master-shared/task-signals.css?v=20261018-warehouse-workroom-v1"><script src="../master-shared/task-signals.js?v=20261018-task-chat-drive-v1"></script><link rel="stylesheet" href="../master-shared/stock-exceptions.css?v=20261114-warehouse-stock-issues-v1"><link rel="stylesheet" href="../master-shared/workroom-theme.css?v=20261018-warehouse-workroom-v1"><script defer src="../master-shared/fixed-header.js?v=20261018-warehouse-workroom-v1"></script><link rel="stylesheet" href="../master-shared/task-chat.css?v=20261115-master-compact-workrooms-v1"><link rel="stylesheet" href="workroom.css?v=20261117-warehouse-receipt-scroll-v1"><link rel="stylesheet" href="../master-shared/mobile-menu.css?v=20261117-mobile-menu-icon-v1"><link rel="stylesheet" href="../master-shared/quantity-alignment.css?v=20261018-department-mobile-qty-v1"><script src="../master-shared/shipment-batches.js?v=20261101-customer-loaded-records-v1"></script><link rel="stylesheet" href="../master-shared/action-affordances.css?v=20261020-action-affordances-v1"><link rel="stylesheet" href="../master-shared/desk-delivery.css?v=20261207-warehouse-outdoor-delivery-v7"><link rel="stylesheet" href="../master-shared/workroom-app-header.css?v=20261117-workroom-header-v1">
+<link rel="stylesheet" href="../master-shared/company-switch.css?v=20261129-master-mobile-company-name-alignment-v1"><link rel="stylesheet" href="../master-shared/workroom-masthead.css?v=20261125-master-masthead-v1"><meta name="header-account-menu-build" content="20261126-ltpos-account-v1">
+<link rel="stylesheet" href="../account-menu/account-menu.css?v=20261126-ltpos-account-v1">
+<meta name="warehouse-outdoor-delivery-build" content="20261207-warehouse-mobile-list-quantities-v5"><meta name="warehouse-history-stock-build" content="20261211-warehouse-completion-badges-v1"><meta name="warehouse-outdoor-receiving-build" content="20261209-receipt-simple-correction-v1"><link rel="stylesheet" href="mobile-incoming-packing-controls-20261212.css?v=20261212-warehouse-packing-controls-v1">
+<script type="module" src="../account-menu/workroom-account.js?v=20261126-ltpos-account-v1"></script>
+<link rel="stylesheet" href="warehouse-dialogs.css?v=20261211-warehouse-completion-badges-v1">
+<meta name="warehouse-receipt-close-release" content="20261212-warehouse-receipt-discard-v1">
+<style>
+  #receiptDiscard { width:min(360px,calc(100vw - 24px)); }
+  #receiptDiscard .dialog-body { padding:16px; font-size:16px; line-height:1.45; }
+  #receiptDiscard footer { display:grid; grid-template-columns:1fr 1fr; padding:12px; }
+  #receiptDiscard button { min-height:48px; padding:6px; font-size:14px; font-weight:650; line-height:1.25; }
+  #receiptDiscard button span { display:block; }
+  #receiptDiscardDraft { color:#b42330; border-color:#d4a2a7; }
+</style>
+<link rel="stylesheet" data-master-mobile-styles href="../master-shared/master-mobile-chrome.css?v=20261129-master-mobile-filter-labels-v1">
+<script type="module" src="../master-shared/mobile-workroom-select.js?v=20261129-master-mobile-wide-filters-v1"></script>
+<meta name="warehouse-cbm-warning-build" content="20261213-warehouse-packing-cbm-v1">
+<style>
+.dd-cbm-badge{display:inline-block;width:fit-content;margin-top:3px;padding:2px 6px;border-radius:4px;background:#a52535;color:#fff;font-size:13px;font-weight:750}
+.dd-modal .dd-packing-cbm-warning{margin:8px 0;padding:8px 10px;border-radius:6px;background:#fff1f3;color:#922436}
+.dd-modal .dd-packing-cbm-warning strong{display:block;font-size:16px}
+</style><meta name="packing-desktop-images-build" content="20261214-warehouse-packing-desktop-images-v1">
+<link rel="stylesheet" href="packing-desktop-images-20261214.css?v=20261214-warehouse-packing-desktop-images-v1">
+<meta name="packing-photo-remove-build" content="20261214-warehouse-packing-photo-remove-v1">
+<style>
+.dd-packing-item .packing-draft-photo{position:relative;display:inline-flex;vertical-align:middle}
+.dd-packing-item [data-pack-remove-photo]{position:absolute;top:0;right:0;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid #c4d1de;border-radius:5px;background:#fff;color:#173953;font:700 22px/1 Arial,sans-serif;cursor:pointer}
+.dd-packing-item [data-pack-remove-photo]:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+</style>
+<style>
+body:has(nav :is([data-view="loading"], [data-view="customers"]).active) { max-inline-size: var(--loading-host-width, none); }
+body:has(nav [data-view="loading"].active) .dd-field-desk-header > div { min-width: 0; }
+.dd-dispatch-confirmation .dialog-header { background: #132f45 !important; color: #fff !important; }
+.dd-dispatch-confirmation .dialog-header :is(h2,strong) { color: inherit !important; overflow-wrap: anywhere; }
+.dd-dispatch-confirmation .dialog-header h2 { font-size: 16px !important; }
+.dd-dispatch-confirmation .dialog-header h2 small { display: block; margin-top: 3px; color: #d6e5f1 !important; font-size: .8em; }
+.dd-dispatch-confirmation .dialog-body { overflow-wrap: anywhere; }
+@media (max-width: 550px) {
+  .dd-dispatch-confirmation {
+    width: min(366px, calc(100vw - 24px)) !important;
+    max-width: min(366px, calc(100vw - 24px)) !important;
+  }
+  html.loading-host-constrained .dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]),
+  html.loading-host-constrained .dd-execution-modal.dd-packing-item,
+  html.loading-host-constrained .dd-dispatch-confirmation {
+    box-sizing: border-box;
+    width: min(366px, calc(var(--loading-host-width) - 24px)) !important;
+    max-width: min(366px, calc(var(--loading-host-width) - 24px)) !important;
+    inset-inline: 0 auto !important;
+    margin-inline-start: max(12px, calc((var(--loading-host-width) - 366px) / 2)) !important;
+    margin-inline-end: 0 !important;
+  }
+}
+</style>
+<script>
+(() => {
+  if (window.parent === window) return;
+  let requestId = '';
+  const allowedHosts = ['https://www.ltpos.ai', 'https://ltpos.ai', 'https://fmcg999.wixstudio.com'];
+  function requestLayout() {
+    requestId = crypto.randomUUID();
+    window.parent.postMessage({ type: 'WAREHOUSE_LOADING_LAYOUT_REQUEST', requestId }, '*');
+  }
+  window.addEventListener('message', event => {
+    const packet = event.data;
+    if (event.source !== window.parent || !allowedHosts.includes(event.origin) ||
+        packet?.type !== 'WAREHOUSE_LOADING_LAYOUT_RESULT' || packet.requestId !== requestId) return;
+    requestId = '';
+    const height = packet.height;
+    if (Number.isFinite(height) && height >= 240 && height <= 3000) {
+      document.documentElement.style.setProperty('--wh-host-height', Math.min(height, window.innerHeight) + 'px');
+    } else document.documentElement.style.removeProperty('--wh-host-height');
+    const width = packet.width;
+    if (Number.isFinite(width) && width >= 240 && width <= 520 && window.innerWidth > width) {
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      const visibleWidth = Math.floor(width - Math.max(24, scrollbarWidth * 2));
+      document.documentElement.classList.add('loading-host-constrained');
+      document.documentElement.style.setProperty('--loading-host-width', visibleWidth + 'px');
+    } else {
+      document.documentElement.classList.remove('loading-host-constrained');
+      document.documentElement.style.removeProperty('--loading-host-width');
+    }
+  });
+  window.addEventListener('resize', requestLayout);
+  window.addEventListener('load', requestLayout, { once: true });
+})();
+</script>
+<style>
+.packing-card[data-tone="done"] .pc-band { border-color:transparent; background:transparent; }
+.packing-card[data-tone="done"] .pc-band time { color:#e2edff; }
+body:has(.packing-cards) > button[data-master-back-to-top]:hover { background:#0878f0f2; }
+.warehouse-workroom .dd-loading-tabs { display:flex; width:min(100%,410px); box-sizing:border-box; gap:6px; margin:8px 0; padding:4px; border-radius:8px; background:#e6eef5; color:#14344e; }
+.warehouse-workroom .dd-loading-tabs button { flex:1; min-height:42px; border:0; border-radius:6px; background:transparent; color:inherit; font-weight:700; }
+.warehouse-workroom .dd-loading-tabs button[aria-pressed="true"] { background:#2563eb; color:white; }
+.warehouse-workroom :is(button.dd-field-desk,button.dd-customer).dd-desk-loading-complete { background:#e7f8ed; border-color:#aedcbd; color:#14532d; }
+.dd-loading-row-checked .dd-loading-shortage { color:#963144; }
+.warehouse-workroom #entry.warehouse-completed-receipt[open] { width:min(660px,calc(100% - 24px)); max-width:calc(100% - 24px); max-height:calc(100dvh - 24px); padding:0; border-radius:12px; border:1px solid #abc2d8; color:#192d41; background:#fff; }
+/* Wix can show only the left part of a wider iframe on a phone. */
+html.loading-host-constrained .warehouse-workroom #entry.warehouse-completed-receipt[open] {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  box-sizing:border-box;
+  width:calc(var(--loading-host-width) - 24px);
+  max-width:calc(var(--loading-host-width) - 24px);
+  inset-inline:0 auto;
+  margin-inline:12px 0;
+  overflow:hidden;
+}
+html.loading-host-constrained .warehouse-workroom #entry.warehouse-completed-receipt .dialog-body { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:12px 14px; background:#132f45; color:white; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header > div:has(#entrySupplier) { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entrySupplier { flex-basis:100%; }
+.warehouse-workroom #entry.incoming-receipt.warehouse-completed-receipt .incoming-entry-meta { display:inline-flex !important; align-items:center; gap:4px 8px; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entryDo { display:inline-block; padding:2px 6px; border-radius:4px; background:#e3ebf3; color:#425870; font-size:10px; line-height:1.35; font-weight:650; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entryDo.orange { background:#fff0d6; color:#825000; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entryDo.blue { background:#deedff; color:#174d99; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entryDo:is(.red,.incomplete) { background:#ffe4e8; color:#a1122a; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header #entrySupplier { display:block; font-size:17px; line-height:1.3; color:white; overflow-wrap:anywhere; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header #entryPo { margin:3px 0; font-size:12px; color:#d0e1ef; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header #entryReview { display:none; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header #closeEntry { flex:0 0 44px; width:44px; min-width:44px; min-height:44px; padding:0; border:0; border-radius:6px; background:transparent; color:white; font-size:23px; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-header #closeEntry:is(:hover,:focus-visible) { background:#244c6d; color:white; }
+.warehouse-workroom #entry.warehouse-completed-receipt :is(.receipt-columns,.warehouse-receipt-list-head,#saveReceipt) { display:none !important; }
+.warehouse-workroom #entry.warehouse-completed-receipt .dialog-body { padding:12px 14px; }
+#entry.warehouse-completed-receipt .completed-receipt-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin:0 0 8px; }
+#entry.warehouse-completed-receipt .completed-receipt-heading h3 { margin:0; font-size:15px; }
+#entry.warehouse-completed-receipt .completed-receipt-heading > span { color:#526b82; font-size:11px; }
+#entry.warehouse-completed-receipt .completed-receipt-item { padding:0 8px; margin-bottom:6px; border:1px solid #d6e3ef; border-radius:7px; background:#f1f6fb; }
+#entry.warehouse-completed-receipt .completed-receipt-item .warehouse-item-summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; padding:8px 0; min-height:52px; background:transparent; }
+#entry.warehouse-completed-receipt .warehouse-item-name strong { display:block; font-size:13px; overflow-wrap:anywhere; }
+#entry.warehouse-completed-receipt .warehouse-item-name small { display:block; overflow-wrap:anywhere; font-size:10px; }
+#entry.warehouse-completed-receipt .warehouse-item-qty { display:grid; grid-template-columns:repeat(3,minmax(37px,auto)); gap:4px; text-align:center; }
+.warehouse-workroom #entry.incoming-receipt.warehouse-completed-receipt .warehouse-item-qty small { position:static; display:block; width:auto; height:auto; overflow:visible; clip-path:none; color:#4c667e; font-size:9px; }
+#entry.warehouse-completed-receipt .warehouse-item-qty b { font-size:13px; }
+#entry.warehouse-completed-receipt #receiptDetails { margin-top:12px; }
+#entry.warehouse-completed-receipt #entryHistory .account-history { padding:9px 10px; background:#f3f7fb; border-inline-start:2px solid #92b3d5; }
+@media (max-width:520px) {
+ .warehouse-workroom #entry.warehouse-completed-receipt .completed-receipt-item .warehouse-item-summary { grid-template-columns:minmax(0,1fr); gap:7px; }
+ .warehouse-workroom #entry.warehouse-completed-receipt .completed-receipt-item .warehouse-item-qty { grid-template-columns:repeat(3,minmax(0,1fr)); padding:5px 0 0; border-top:1px solid #d6e3ef; }
+ .warehouse-workroom #entry.warehouse-completed-receipt .warehouse-item-qty b { font-size:15px; }
+}
+#entry.warehouse-completed-receipt #receiptDetails summary { min-height:36px; padding:8px 0; color:#174f8d; font-weight:700; }
+.warehouse-workroom #entry.warehouse-completed-receipt #entryFooter { background:#f1f6fb; }
+@media (max-width:700px) {
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header { background:#132f45; color:#fff; }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > strong { min-width:0; color:inherit; font-weight:700; }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > button[data-dd-close] {
+    display:grid;
+    place-items:center;
+    flex:0 0 44px;
+    width:44px;
+    min-height:44px;
+    padding:0;
+    border-radius:6px;
+    background:transparent;
+    color:inherit;
+  }
+  .warehouse-workroom > dialog.dd-packing-item:has(#pack-qty) > header > button[data-dd-close]:hover { background:#315b7a; }
+}
+</style>
+<meta name="warehouse-mobile-navigation" content="warehouse-mobile-navigation-v2"><link rel="stylesheet" href="mobile-followup-v1.css" media="(max-width:700px)"><script defer src="mobile-followup-v1.js"></script><meta name="warehouse-mobile-followup-build" content="warehouse-mobile-followup-v1"><link rel="stylesheet" href="receipt-host-width-v1.css"><meta name="warehouse-receipt-host-width-build" content="warehouse-receipt-host-width-v1"></head>
+<body class="warehouse-workroom">
+<header data-master-workroom-header data-app-header-search='body:not(.receiving-history-view) #search' data-app-header-search-region="main" class="department-header warehouse-mobile-masthead"><strong class="master-brand"><img data-ltpos-brand-mark src="https://static.wixstatic.com/media/4ecd18_e1d405185f9a4efdbb867f139f234848~mv2.png" width="192" height="192" alt="" style="width:1.27em;height:.83em;object-fit:cover;vertical-align:-.095em;margin-inline-end:.35em">MASTER</strong><label><span class="company-label">Company</span><select id="company" aria-label="Company"><option value="NCT">North Cape Trading · NCT</option><option value="GHR">Global HR · GHR</option></select></label><strong class="department-name">Warehouse Department</strong><span id="staff" class="staff">Connecting…</span></header>
+<nav aria-label="Warehouse navigation"><button data-view="receiving" class="active">Incoming Tasks</button><button data-view="customers">Packing List</button><button type="button" data-view="loading">Loading List</button><details class="wh-history-menu"><summary>History</summary><div><button data-view="history">Incoming</button><button data-delivery-history>Delivery</button></div></details><button id="openStockControl" data-view="stock">Stock List</button><button type="button" data-view="issues">Stock Issues</button><span id="readAt" class="preview"></span></nav><script>window.masterWorkroomLocation.prepare("warehouse","company")</script>
+<div id="taskSignals" style="margin:0 24px"></div><main><div class="title-row"><span class="warehouse-menu-slot" data-warehouse-menu-slot></span><h1 id="title">Incoming Tasks 入库任务</h1><div><button id="login" hidden>Sign in</button> </div></div>
+<p id="whCompanyCaption"></p>
+<div id="receiptSaveFeedback" class="account-notice warehouse-save-feedback" hidden><span id="receiptSaveStatus" role="status"></span><button type="button" id="reviewReceiptSave" hidden>View receipt</button></div>
+<div id="notice" class="account-notice" role="status">正在连接 Master…</div><button id="refresh" type="button" class="workspace-read-retry" hidden>Retry loading</button><section id="track" class="warehouse-track" aria-label="Receiving overview"></section>
+<div class="filters"><div class="receiving-status-filter" role="group" aria-label="Receiving task status 收货任务状态"><button type="button" id="receivingProgress" aria-pressed="true"><span>In Progress</span><b id="receivingProgressCount"></b></button><button type="button" id="receivingComplete" aria-pressed="false"><span>Completed Tasks</span><b id="receivingCompleteCount"></b></button></div><select id="supplier" aria-label="Supplier"><option value="">All Suppliers</option></select><input id="search" aria-label="Search" placeholder="Search P.O., supplier or customer 搜索"><select id="customer" aria-label="Customer 客户" hidden><option value="">All Customers 全部客户</option></select><span id="customerQty" hidden></span><select id="month" aria-label="Month 月份" hidden></select></div>
+<div id="tables"></div><section id="warehouseStockIssues" hidden></section></main>
+<dialog id="entry" aria-labelledby="entrySupplier"><div class="dialog-header"><div><h2 id="entryTitle" hidden></h2><strong id="entrySupplier" tabindex="-1"></strong><p id="entryPo"></p><div class="incoming-entry-meta"><span id="entryDo" class="incoming-do"></span><button id="entryReview" class="wh-review" type="button">Review P.O.</button></div></div><button id="closeEntry" aria-label="Close">×</button></div><div class="dialog-body" id="entryBody"><div class="account-notice" id="entryWarning"></div><div class="receipt-columns" aria-hidden="true"><span>No.</span><span>Product <small>产品</small></span><span>Expected <small>应收</small></span><span>Receipt <small>收货</small></span><span>Pending <small>待收</small></span><span>Photo <small>照片</small></span></div><div class="warehouse-receipt-list-head" aria-hidden="true"><span id="receiptItemCount"></span><span><b>Ord</b><b>Rcv</b><b>Pending</b></span></div><p class="history-receipt-quantity-guide"><b>CTN</b> <span>Received above · Ordered below 上实收 · 下订货</span></p><section id="fieldReceiptSummary" class="field-receipt-control"><p id="fieldReceiptProgress"></p><progress id="fieldReceiptMeter" aria-label="Lines fully received"></progress><button type="button" id="fieldReceiptStart"></button><button type="button" id="fieldReceiptAttach" hidden>Receipt items</button></section>
+<section id="fieldReceiptList" class="field-receipt-control" aria-labelledby="fieldReceiptListHeading"><div class="field-receipt-list-heading"><h3 id="fieldReceiptListHeading">Items to receive</h3><p id="fieldReceiptListProgress"></p></div><p class="warehouse-task-quantity-guide" id="fieldReceiptQuantityGuide" hidden><b>CTN</b> <span>上 已收 · 下 应收</span></p><ul id="fieldReceiptItems"></ul></section>
+<div id="fieldReceiptNavigation" class="field-receipt-control"><button id="fieldReceiptPrevious" class="field-receipt-control" type="button" aria-label="Previous item"><span class="field-receipt-arrow" aria-hidden="true">〈</span></button><strong id="fieldReceiptPosition" aria-live="polite"></strong><button id="fieldReceiptNext" class="field-receipt-control" type="button" aria-label="Next item"><span class="field-receipt-arrow" aria-hidden="true">〉</span></button></div>
+<div id="fieldReceiptFeedback" class="field-receipt-control" hidden><span id="fieldReceiptStatus" role="status"></span><button id="fieldReceiptReload" type="button" hidden>Refresh items</button></div><div id="entryLines"></div><details id="receiptDetails"><summary>Receipt History 收货记录</summary><div id="entryHistory"></div></details></div><section class="dialog-body" id="entryPoReview" aria-label="Purchase order items" hidden></section><footer id="entryFooter"><p id="receiptPhotoStatus" role="status" hidden>Preparing photo… 正在处理照片…</p><p id="entryError" role="alert"></p><button id="cancelEntry">Cancel</button><button class="primary" id="saveReceipt">Confirm</button></footer></dialog>
+<dialog id="receiptPhotoViewer" aria-labelledby="receiptPhotoTitle"><header><strong id="receiptPhotoTitle"></strong><form method="dialog"><button type="submit" aria-label="Close photo 关闭照片" autofocus>×</button></form></header><img id="receiptPhotoImage" alt="Warehouse photo 仓库照片"><a id="receiptPhotoOriginal" target="_blank" rel="noopener" hidden>Open photo in Drive 在 Drive 打开照片</a></dialog>
+<dialog id="receiptDiscard" aria-labelledby="receiptDiscardTitle">
+  <div class="dialog-body" id="receiptDiscardTitle"><strong>Unsaved receipt</strong><br>这次收货还没保存</div>
+  <footer>
+    <button id="receiptKeepEditing" type="button" autofocus>Continue Editing <span>继续编辑</span></button>
+    <button id="receiptDiscardDraft" type="button">Discard <span>放弃修改</span></button>
+  </footer>
+</dialog>
+<script src="../master-shared/task-chat.js?v=20261129-warehouse-mobile-receipt-save-v2"></script><script src="workroom.js?v=20261210-warehouse-receipt-history-stock-v1"></script><script src="dispatch-loading-confirmation.js?v=warehouse-loading-dispatch-panel-v2"></script><script src="stock-control-link.js?v=20261211-warehouse-receipt-photo-ui-v1"></script><script src="../master-shared/warehouse-packing-followup-v1.js?v=warehouse-mobile-followup-v1"></script><script src="app-mobile-followup-v1.js?v=warehouse-mobile-followup-v1"></script><script src="../master-shared/stock-exceptions.js?v=20261207-warehouse-mobile-stock-ownership-v2"></script><script src="warehouse-title-menu.js?v=20261129-master-unified-mobile-menu-v1"></script><script src="image-hover.js?v=20261115-warehouse-image-hover-v2"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>
