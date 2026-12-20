@@ -1,5 +1,5 @@
 {
-  "version": "purchase-active-stock-receipt-toolbar-v2",
+  "version": "warehouse-loading-dispatch-panel-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -543,9 +543,11 @@
     "purchase-live/app-active-stock-receipt.js": "042c6927bfb259250657f69627a55a7724b1190a4e9cc45429099623428fb594",
     "purchase-live/task-grid-active-stock-receipt.js": "30a1ab8cb9c2777d671adb123a7c401817dbbfbf846b24b6d9b1b9062e070d01",
     "purchase-live/task-info-active-stock-receipt.js": "625a88e1aa848d6851ac5f5bd907c04572946400b4aa97748ec4d25f5d3cc258",
-    "purchase-live/customer-allocation-active-stock-receipt.js": "54ba9df4404febdf7ed3cf00c9f33995be01cc4a6d81450a9b4ecce4d6906d92"
+    "purchase-live/customer-allocation-active-stock-receipt.js": "54ba9df4404febdf7ed3cf00c9f33995be01cc4a6d81450a9b4ecce4d6906d92",
+    "purchase-live/purchase-active-stock-receipt-toolbar-v2.html": "f6512b0ef5711220ffb8cb5d01675d163cd14a4671dd77356da14c877e2b217f"
   },
   "overlay": {
-    "purchase-live/purchase-active-stock-receipt-toolbar-v2.html": "f6512b0ef5711220ffb8cb5d01675d163cd14a4671dd77356da14c877e2b217f"
+    "warehouse-room/loading-dispatch-panel.html": "3c4105524b06b43031bb5971e35c355cf8415921d35bd629cc68f1139f508306",
+    "master-shared/warehouse-loading-dispatch-panel.js": "d328112bf84cb807a69e147456c09084fdd42792bc3f3491658721f843f2f942"
   }
 }
