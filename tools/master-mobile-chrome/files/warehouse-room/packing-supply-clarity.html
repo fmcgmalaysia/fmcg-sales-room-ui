@@ -1,8 +1,23 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta name="warehouse-packing-supply-build" content="warehouse-packing-supply-clarity-v1"><style>
+<head><meta name="warehouse-packing-supply-build" content="warehouse-packing-supply-clarity-v2"><style>
 .warehouse-workroom .dd-field-product .dd-packing-notice { display:block; margin-top:3px; font-size:11px; line-height:1.3; overflow-wrap:anywhere; }
 .dd-packing-item .dd-packing-notice { display:block; margin:8px 0; font-size:11px; }
+.dd-carton-dimensions { margin-top:10px; border:1px solid #eac686; border-radius:7px; background:#fff8eb; }
+.dd-carton-dimensions summary { cursor:pointer; padding:9px; font-size:12px; font-weight:700; color:#704b13; }
+.dd-carton-dimensions-body { padding:0 8px 8px; }
+.dd-carton-dimensions-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; grid-template-rows:auto 42px; gap:4px 5px; }
+.dd-packing-item .dd-carton-dimensions-row label { display:contents; margin:0; font-size:10px; font-weight:600; color:#574833; }
+.dd-carton-dimensions-row label:nth-child(1) { --dimension-column:1; }
+.dd-carton-dimensions-row label:nth-child(2) { --dimension-column:2; }
+.dd-carton-dimensions-row label:nth-child(3) { --dimension-column:3; }
+.dd-carton-dimensions-row label span { grid-column:var(--dimension-column); grid-row:1; display:flex; justify-content:space-between; gap:2px; }
+.dd-carton-dimensions-row label small { font:inherit; }
+.dd-packing-item .dd-carton-dimensions-row input { grid-column:var(--dimension-column); grid-row:2; box-sizing:border-box; width:100%; min-width:0; height:42px; margin:0; text-align:center; font-size:16px; }
+.dd-packing-item .dd-carton-dimensions-row button { grid-column:4; grid-row:2; box-sizing:border-box; min-width:52px; height:42px; margin:0; padding:0 6px; background:#ffb133; color:#3b2704; font-size:11px; }
+.dd-carton-dimensions-row button:disabled { background:#e8eef5; color:#536780; }
+[data-dimensions-warning] { margin:0 0 6px; padding:5px 7px; background:#fce8eb; color:#94182b; font-size:11px; line-height:1.35; }
+[data-dimensions-feedback]:not(:empty) { display:block; padding-top:5px; font-size:10px; }
 @media (min-width:701px) {
  .warehouse-workroom .dd-field-line:is([data-tone="done"],[data-tone="action"]) .dd-packing-supply-status {
   width:fit-content; max-width:100%; padding:2px 6px; border-radius:4px;
@@ -189,5 +204,5 @@ body:has(nav [data-view="loading"].active) .dd-field-desk-header > div { min-wid
     <button id="receiptDiscardDraft" type="button">Discard <span>放弃修改</span></button>
   </footer>
 </dialog>
-<script src="../master-shared/task-chat.js?v=20261129-warehouse-mobile-receipt-save-v2"></script><script src="workroom.js?v=20261210-warehouse-receipt-history-stock-v1"></script><script src="dispatch-loading-confirmation.js?v=warehouse-loading-dispatch-panel-v2"></script><script src="stock-control-link.js?v=20261211-warehouse-receipt-photo-ui-v1"></script><script src="../master-shared/warehouse-packing-supply-clarity.js?v=warehouse-packing-supply-clarity-v1"></script><script src="app-loading-list-20261216.js?v=20261216-warehouse-loading-list-v1"></script><script src="../master-shared/stock-exceptions.js?v=20261207-warehouse-mobile-stock-ownership-v2"></script><script src="warehouse-title-menu.js?v=20261129-master-unified-mobile-menu-v1"></script><script src="image-hover.js?v=20261115-warehouse-image-hover-v2"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<script src="../master-shared/task-chat.js?v=20261129-warehouse-mobile-receipt-save-v2"></script><script src="workroom.js?v=20261210-warehouse-receipt-history-stock-v1"></script><script src="dispatch-loading-confirmation.js?v=warehouse-loading-dispatch-panel-v2"></script><script src="stock-control-link.js?v=20261211-warehouse-receipt-photo-ui-v1"></script><script src="../master-shared/warehouse-packing-supply-clarity.js?v=warehouse-packing-supply-clarity-v2"></script><script src="app-loading-list-20261216.js?v=20261216-warehouse-loading-list-v1"></script><script src="../master-shared/stock-exceptions.js?v=20261207-warehouse-mobile-stock-ownership-v2"></script><script src="warehouse-title-menu.js?v=20261129-master-unified-mobile-menu-v1"></script><script src="image-hover.js?v=20261115-warehouse-image-hover-v2"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
 <script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>

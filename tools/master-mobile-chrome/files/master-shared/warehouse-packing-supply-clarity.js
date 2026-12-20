@@ -192,6 +192,9 @@
   const packingAllocated=line=>Math.min(packingTarget(line)??0,line.resolution?.maximum??line.quantity??0);
   const packingAvailable=line=>Number.isSafeInteger(line.packingLimit)?Math.min(packingAllocated(line),line.packingLimit):null;
   const packingChecked=(list,line)=>Boolean(list.batchLoadedAt||line.containerCheck?.loadingList||line.loadedConfirmedAt);
+  const dimensionsAction='DESK_CARTON_DIMENSIONS';
+  const dimensionSides=[['lengthMm','Length'],['widthMm','Width'],['heightMm','Height']];
+  const dimensionKey=(listId,taskId)=>listId+'|'+taskId+'|dimensions';
   function cartonNotice(before,quantity,after=' CTN'){
    return '<small class="dd-packing-notice">'+before+'<b>'+number(quantity)+'</b>'+after+'</small>';
   }
@@ -255,7 +258,7 @@
     +(line.packing?'<small class="dd-field-packing">'+esc(line.packing)+'</small>':'')
     +'<small'+(list.packingWorkflow===2?' class="dd-packing-supply-status"':'')+'>'+readinessIcon(icon,label)+esc(pending?'Saving…':label)+'</small>'
     +(list.packingWorkflow===2?packingNotices(list,line):'')
-    +(!state.history&&!hasCbm(line.cbm)?'<span class="dd-cbm-badge">CBM missing</span>':'')+'</span>'
+    +(!state.history&&!hasCbm(line.cbm)?'<span class="dd-cbm-badge">'+(line.cartonDimensions?'Dimensions sent':'CBM missing')+'</span>':'')+'</span>'
     +units+'<span class="dd-field-chevron" aria-hidden="true">›</span></button></li>';
   }
   function fieldDeskStatus(list){
@@ -763,17 +766,24 @@
    const savedPhoto=confirmed?packingPhotoMarkup(evidence.photo):'';
    const lockedQty=packingChecked(list,line)?line.containerCheck?.actual??line.loaded:null;
    const needed=lockedQty??packingTarget(line);
+   const needsDimensions=!hasCbm(line.cbm)&&list.cartonDimensionsEnabled===true;
+   const currentDimensions=()=>state.lists.find(row=>row.id===list.id)?.lines.find(row=>row.taskId===line.taskId)?.cartonDimensions;
+   const queuedDimensions=()=>state.queue.find(item=>item.listId===list.id&&item.taskId===line.taskId&&item.action===dimensionsAction);
+   const retainedDimensions=()=>state.failed.get(dimensionKey(list.id,line.taskId));
+   const dimensionsPanel=needsDimensions&&canEdit?'<details class="dd-carton-dimensions"><summary>Missing CBM · Add carton size</summary><div class="dd-carton-dimensions-body"><p data-dimensions-warning role="alert" hidden></p><div class="dd-carton-dimensions-row">'
+    +dimensionSides.map(([side,label])=>'<label><span>'+label+'<small>mm</small></span><input type="text" inputmode="numeric" autocomplete="off" aria-label="'+label+' (mm)" data-dimensions-field="'+side+'"></label>').join('')
+    +'<button type="button" data-dimensions-save aria-label="Save dimensions">Save</button></div><small data-dimensions-feedback role="status"></small></div></details>':'';
    const originalQty=lockedQty??split?.kept??line.packed;
    const qty=failed?.packed??originalQty;
    let draftPhoto=failed?.photos?.[0]||null;
    let photoPreview=retained?.preview||'';
    let readingPhoto=false;
    const body='<div class="dd-field-image-nav">'+nav(-1,'Previous item')+'<div class="dd-field-image">'+image(line)+'</div>'+nav(1,'Next item')+'</div><strong>'+esc(line.name)+'</strong> '+esc(line.packing)+'<small> '+esc(line.barcode)+'</small>'
-    +(!state.history&&!hasCbm(line.cbm)?'<p class="dd-packing-cbm-warning"><strong>CBM missing 缺少体积</strong>Measure carton L × W × H (cm) and send to the Pointbase administrator. 请量外箱长、宽、高并通知管理员。</p>':'')
+    +(!state.history&&!hasCbm(line.cbm)&&!needsDimensions?'<p class="dd-packing-cbm-warning"><strong>CBM missing 缺少体积</strong>Measure carton L × W × H (cm) and send to the Pointbase administrator. 请量外箱长、宽、高并通知管理员。</p>':'')
     +(split?'<p class="dd-split-notice">Support 已处理 · 本批 '+number(split.kept)+' CTN</p>':'')
     +'<dl class="dd-field-stats"><div><dt>Needed 客户所需</dt><dd>'+number(needed)+'</dd></div><div><dt>'+(lockedQty===null?'Packed 已备':'Loaded 已装')+'</dt><dd><input type="text" inputmode="numeric" pattern="[0-9]+" id="pack-qty" value="'+esc(qty)+'" '+(editable?'':'disabled')+'></dd></div>'+(lockedQty===null?'<div><dt>Can pack 可备</dt><dd>'+number(line.packingLimit)+'</dd></div>':'')+'</dl>'
     +stockPickNotice(list,line)+openingPickMarkup(line)+'<fieldset '+(editable?'':'disabled')+'><legend>Expiry 有效日期</legend><div class="packing-expiries">'+(dates.length?dates.map(d=>'<label><input type="checkbox" data-pack-expiry value="'+esc(d)+'" '+(chosen.includes(d)?'checked':'')+'>'+esc(d)+'</label>').join(''):'No date recorded 未记录日期')+'</div></fieldset>'
-    +(editable?'<div class="packing-photo-actions"><label class="receipt-camera packing-camera" title="Take packing photo 拍备货照"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="3.5"/></svg><input class="packing-photo-input" type="file" id="pack-photo" accept="image/*" capture="environment" aria-label="Take packing photo 拍备货照"></label><span id="pack-preview"></span>'+(savedPhoto?'<span data-saved-pack-photo>'+savedPhoto+'</span>':'')+'</div>'+
+    +(editable?'<div class="packing-photo-actions"><label class="receipt-camera packing-camera" title="Take packing photo 拍备货照"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="3.5"/></svg><input class="packing-photo-input" type="file" id="pack-photo" accept="image/*" capture="environment" aria-label="Take packing photo 拍备货照"></label><span id="pack-preview"></span>'+(savedPhoto?'<span data-saved-pack-photo>'+savedPhoto+'</span>':'')+'</div>'+dimensionsPanel+
      '<div id="pack-risk" hidden><p id="pack-risk-scope"><strong data-pack-risk-count></strong><span>On hold for Support</span><span>本商品暂停发货，等 Support 确认可发箱数</span></p><label>Reason 原因<select id="pack-capacity" aria-describedby="pack-risk-scope"><option value="">Select reason 选择原因</option><option value="CAPACITY">Container full 货柜装不下</option><option value="WAITING_STOCK">Waiting for stock 货还没到齐</option><option value="DAMAGED">Damaged stock 货物损坏</option><option value="EXPIRY">Expiry issue 有效期有问题</option><option value="REVIEW">Supervisor review 需要主管查看</option></select></label></div>':savedPhoto?'<div class="packing-photo-actions">'+savedPhoto+'</div>':'');
    let reportRisk=Boolean(failed?.noSpace||failed?.warning);
    const savedDates=(line.packedExpiryDates||[]).filter(date=>dates.includes(date));
@@ -800,6 +810,18 @@
     if(!editable||readingPhoto)return;
     const draft=readDraft();
     if(warning?!draft.canReport:!draft.canReady)return;
+    if(!warning&&needsDimensions&&!currentDimensions()&&!queuedDimensions()){
+     const block=dialog.querySelector('.dd-carton-dimensions');
+     if(block){
+      block.open=true;
+      const warning=block.querySelector('[data-dimensions-warning]');
+      warning.textContent='Enter and save carton dimensions before marking this item Ready.';
+      warning.hidden=false;
+      const fields=[...block.querySelectorAll('[data-dimensions-field]')];
+      (fields.find(field=>!validDimensionInput(field))||block.querySelector('[data-dimensions-save]')).focus();
+     }
+     return;
+    }
     const {packed,expiryDates}=draft,reason=warning?draft.reason:'';
     if(packed>0&&dates.length&&!expiryDates.length){
      dialog.querySelector('#dd-error').textContent='Select the expiry date on the packed cartons. 请选择已备货品的有效期。';
@@ -809,13 +831,46 @@
     if(!draft.photoReady){dialog.querySelector('#dd-error').textContent='Take a packing photo first 请先拍备货照';return;}
     editing={action:'DESK_PACK'};fieldItem=null;
     const photo=packed>0?draftPhoto:null;
-    queue(list,line,{packed,expiryDates,...(reason?{warning:reason}:{}),...(split&&!reason?{splitRevision:split.revision}:{}),...(correction?{editPacking:true}:{}),...(photo?{photos:[photo]}:{})},photo?photoPreview:'');
+    queue(list,line,{packed,expiryDates,...(reason?{warning:reason}:{}),...(split&&!reason?{splitRevision:split.revision}:{}),...(correction?{editPacking:true}:{}),...(photo?{photos:[photo]}:{})},photo?photoPreview:'',!warning&&list.cartonDimensionsEnabled===true);
    }
    modal(list.customerName+' · Desk '+list.desk.number,body,()=>save());
    packingItem={listId:list.id,taskId:line.taskId,correction};
    dialog.classList.add('dd-packing-item');dialog.querySelector('#dd-confirm').disabled=!editable;
    dialog.querySelector('footer').insertAdjacentHTML('afterend','<div class="packing-history-footer">'+packingHistoryMarkup(line)+'</div>');
    const footer=dialog.querySelector('footer'),quantity=dialog.querySelector('#pack-qty');
+   function validDimensionInput(field){return /^[0-9]{1,3}$/.test(field.value)&&Number(field.value)>=1;}
+   const dimensionBlock=dialog.querySelector('.dd-carton-dimensions');
+   if(dimensionBlock){
+    const fields=[...dimensionBlock.querySelectorAll('[data-dimensions-field]')];
+    const button=dimensionBlock.querySelector('[data-dimensions-save]');
+    const feedback=dimensionBlock.querySelector('[data-dimensions-feedback]');
+    const updateDimensions=()=>{
+     const draft=queuedDimensions(),stored=currentDimensions(),failure=retainedDimensions();
+     const values=stored||draft?.draft.dimensions||failure?.draft.dimensions;
+     if(values)for(const field of fields)field.value=values[field.dataset.dimensionsField];
+     for(const field of fields)field.readOnly=Boolean(draft||stored);
+     button.hidden=Boolean(stored);
+     button.textContent=draft?.uncertain?'Retry':draft?'Saving…':'Save';
+     button.disabled=draft?!draft.uncertain:!fields.every(validDimensionInput);
+     dimensionBlock.querySelector('summary').textContent=stored?'Dimensions sent for review':draft?'Saving dimensions…':'Missing CBM · Add carton size';
+     feedback.textContent=stored?'Support can review these dimensions.':draft?.error||failure?.error||'';
+     if(stored||draft)dimensionBlock.querySelector('[data-dimensions-warning]').hidden=true;
+    };
+    for(const field of fields){
+     field.onfocus=()=>{if(!field.readOnly)field.value='';button.disabled=!fields.every(validDimensionInput);};
+     field.oninput=()=>{button.disabled=!fields.every(validDimensionInput);};
+    }
+    button.onclick=()=>{
+     const pending=queuedDimensions();
+     if(pending?.uncertain){pending.uncertain=false;pending.confirming=false;updateDimensions();pump();return;}
+     if(pending||currentDimensions()||!fields.every(validDimensionInput))return;
+     const dimensions=Object.fromEntries(fields.map(field=>[field.dataset.dimensionsField,Number(field.value)]));
+     editing={action:dimensionsAction};
+     queue(list,line,{dimensions});
+    };
+    packingItem.syncDimensions=updateDimensions;
+    updateDimensions();
+   }
    if(editable){
     footer.querySelector('[data-dd-close]').outerHTML='<button type="button" class="dd-action" id="pack-report" aria-controls="pack-risk" aria-expanded="false">At Risk 可能无法发货</button>';
     footer.insertAdjacentHTML('afterend','<div class="packing-draft-actions" hidden><button type="button" data-pack-discard>Discard 放弃修改</button></div>');
@@ -862,10 +917,10 @@
     }
     const draft=readDraft();
     photoControl.disabled=readingPhoto||Boolean(draftPhoto)||!draft.valid||draft.packed===0;
-    confirmButton.disabled=readingPhoto||!draft.canReady||!draft.photoReady;
+    confirmButton.disabled=readingPhoto||!draft.canReady||!needsDimensions&&!draft.photoReady;
     const packingQty=draft.valid?draft.packed:originalQty;
     if(correction)packingActionLabel(confirmButton,'Save changes','保存修改');
-    else if(!split&&packingQty<needed)packingActionLabel(confirmButton,'Save packing','保存备货');
+    else if(!list.cartonDimensionsEnabled&&!split&&packingQty<needed)packingActionLabel(confirmButton,'Save packing','保存备货');
     else packingActionLabel(confirmButton,'Ready','确定可发货');
     report.disabled=readingPhoto||Boolean(draft.reason&&(!draft.canReport||!draft.photoReady));
     report.setAttribute('aria-expanded',String(reportRisk));
@@ -1054,11 +1109,16 @@
    dialog.oncancel=null;dialog.classList.remove('dd-field-dialog');
    dialog.setAttribute('aria-label','Container photo');dialog.innerHTML='<header><strong>Container photo 整柜照片</strong><button type="button" data-dd-close aria-label="Close photo">×</button></header><img class="dd-photo-full" src="'+esc(url)+'" alt="Container photo">';dialog.querySelector('[data-dd-close]').onclick=()=>dialog.close();if(!dialog.open)dialog.showModal();
   }
-  function queue(list,line,draft,preview){
-   const action=editing.action;state.generation++;state.reading=false;state.failed.delete(list.id+'|'+line.taskId);
-   const command={listId:list.id,taskId:line.taskId,authorized:line.quantity,membershipVersion:line.membershipVersion||'',...(action==='DESK_PACK'?{expectedRevision:state.lists.find(row=>row.id===list.id)?.revision||list.revision}:{}),action,requestId:crypto.randomUUID(),draft,preview,packet:null,uncertain:false};
+  function queue(list,line,draft,preview,closeOnStart=false){
+   const action=editing.action;
+   const isDimensions=action===dimensionsAction;
+   state.generation++;state.reading=false;
+   state.failed.delete(isDimensions?dimensionKey(list.id,line.taskId):list.id+'|'+line.taskId);
+   const command={listId:list.id,taskId:line.taskId,authorized:line.quantity,membershipVersion:line.membershipVersion||'',...(action==='DESK_PACK'||isDimensions?{expectedRevision:state.lists.find(row=>row.id===list.id)?.revision||list.revision}:{}),action,requestId:crypto.randomUUID(),draft,preview,packet:null,uncertain:false};
    state.queue.push(command);editing=null;
-   if(action==='DESK_PACK')updatePackingItem(command);
+   if(isDimensions)packingItem?.syncDimensions?.();
+   else if(closeOnStart){packingItem=null;dialog.close();}
+   else if(action==='DESK_PACK')updatePackingItem(command);
    else if(fieldItem)updateFieldItem(command);else dialog.close();
    state.notice='Saving… You can continue with another item. 正在保存，可继续其他产品。';render();pump();
   }
@@ -1141,6 +1201,10 @@
     try{result=await sender('PACKING_SAVE_REQUEST',state.company,command.packet,command.requestId);}
     catch(error){if(error.retryable!==false){command.confirming=true;state.notice='Confirming the original save. Your input is retained. 正在确认原保存，已保留输入。';render();updatePackingItem(command);}result=await readDeliveryReceipt(command,error);}
     const saved=result.list;
+    if(command.action===dimensionsAction){
+     const record=saved?.lines.find(row=>row.taskId===command.taskId)?.cartonDimensions;
+     if(record?.status!=='PENDING'||!dimensionSides.every(([side])=>record[side]===command.draft.dimensions[side]))throw Error('Carton dimensions save is unconfirmed. Retry the same save.');
+    }
     if(command.action==='DESK_PACK'){
      const stored=saved?.lines.find(row=>row.taskId===command.taskId),draft=command.draft;
      const expectedDates=draft.packed?draft.expiryDates:[];
@@ -1155,9 +1219,9 @@
     }
     if(!saved?.desk||result.company!==state.company||saved.company!==state.company||saved.id!==command.listId||result.id!==command.listId||result.requestId!==command.requestId||command.action==='DESK_LOAD'&&saved.lines.find(row=>row.taskId===command.taskId)?.loaded!==command.draft.loaded||command.action==='DESK_EXPIRY'&&saved.lines.find(row=>row.taskId===command.taskId)?.expiryDate!==command.draft.expiryDate||command.action==='DESK_PHOTOS'&&command.draft.photos.some(photo=>!saved.photos?.some(item=>item.sha256===photo.sha256)))throw Error('Delivery receipt is unconfirmed. Retry the same save.');
     if(command.action==='DESK_PHOTOS')for(const photo of command.draft.photos){const item=saved.photos.find(row=>row.sha256===photo.sha256);previews.set(item.fileId,'data:'+photo.mimeType+';base64,'+photo.base64);}
-    state.lists=state.lists.map(row=>row.id===saved.id?{...saved,lines:row.lines.map(previous=>{const line=saved.lines.find(item=>item.taskId===previous.taskId)||previous;const loadedNow=command.action==='DESK_LOAD'&&line.taskId===command.taskId;const remaining=Math.max(0,(line.requestedQuantity??line.quantity)-(line.resolution?.removed||0)-line.loaded);const readiness=loadedNow?{state:remaining?'REVIEW':line.loaded>0?'LOADED':'CLOSED',remaining,ready:false}:previous.readiness;return {...previous,...line,readiness,readyQuantity:Math.max(0,(previous.readyQuantity||0)-Math.max(0,line.loaded-(previous.loaded||0))),chatContexts:previous.chatContexts||[]};}),currentAuthorization:row.currentAuthorization,currentDesk:row.currentDesk}:row);state.queue.shift();
-    if(command.action==='DESK_PACK'||command.photoUpload)for(const queued of state.queue){
-     if(!queued.packet&&queued.action==='DESK_PACK'&&queued.listId===saved.id&&queued.expectedRevision===command.packet.revision)queued.expectedRevision=saved.revision;
+    state.lists=state.lists.map(row=>row.id===saved.id?{...saved,lines:row.lines.map(previous=>{const line=saved.lines.find(item=>item.taskId===previous.taskId)||previous;const loadedNow=command.action==='DESK_LOAD'&&line.taskId===command.taskId;const remaining=Math.max(0,(line.requestedQuantity??line.quantity)-(line.resolution?.removed||0)-line.loaded);const readiness=loadedNow?{state:remaining?'REVIEW':line.loaded>0?'LOADED':'CLOSED',remaining,ready:false}:previous.readiness;return {...previous,...line,readiness,readyQuantity:Math.max(0,(previous.readyQuantity||0)-Math.max(0,line.loaded-(previous.loaded||0))),chatContexts:previous.chatContexts||[]};}),currentAuthorization:row.currentAuthorization,currentDesk:row.currentDesk,cartonDimensionsEnabled:row.cartonDimensionsEnabled}:row);state.queue.shift();
+    if(command.action==='DESK_PACK'||command.action===dimensionsAction||command.photoUpload)for(const queued of state.queue){
+     if(!queued.packet&&['DESK_PACK',dimensionsAction].includes(queued.action)&&queued.listId===saved.id&&queued.expectedRevision===command.packet.revision)queued.expectedRevision=saved.revision;
     }
     command.confirmed=true;
     if(command.photoUpload){finishPhotoUpload(command);state.notice='';}
@@ -1172,12 +1236,17 @@
     }else if((error.retryable===false||error.message.includes('Authorized task changed.'))&&command.action!=='DESK_PHOTOS'){
      for(const retained of state.queue){
       if(retained.photoUpload)finishPhotoUpload(retained,error.message);
-      else{retained.error=error.message;state.failed.set(retained.draft.finishLoading?loadingCompletionKey(retained.listId):retained.listId+'|'+retained.taskId,retained);}
+      else{retained.error=error.message;state.failed.set(retained.action===dimensionsAction?dimensionKey(retained.listId,retained.taskId):retained.draft.finishLoading?loadingCompletionKey(retained.listId):retained.listId+'|'+retained.taskId,retained);}
      }
      state.queue=[];state.notice+=' Input retained. Reopen the affected row after refresh.';
     }else{command.uncertain=true;command.error=error.message;}
    }
-   finally{state.running=false;render();updateFieldItem(command);updatePackingItem(command);if(state.queue.length&&!state.queue[0].uncertain)pump();else if(command.confirmed&&['DESK_PACK','DESK_BATCH_LOAD'].includes(command.action))refresh();}
+   finally{
+    state.running=false;render();updateFieldItem(command);updatePackingItem(command);
+    if(command.action===dimensionsAction&&dialog.open&&packingItem?.listId===command.listId&&packingItem.taskId===command.taskId)packingItem.syncDimensions?.();
+    if(state.queue.length&&!state.queue[0].uncertain)pump();
+    else if(command.confirmed&&['DESK_PACK','DESK_BATCH_LOAD'].includes(command.action))refresh();
+   }
   }
   compactDelivery.addEventListener('change',()=>{if(!busy())render();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy()&&loadingPage())refresh(true);});
