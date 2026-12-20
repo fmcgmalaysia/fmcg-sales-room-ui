@@ -1,5 +1,5 @@
 {
-  "version": "warehouse-loading-dispatch-panel-v2",
+  "version": "warehouse-packing-supply-clarity-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -544,11 +544,13 @@
     "purchase-live/task-grid-active-stock-receipt.js": "30a1ab8cb9c2777d671adb123a7c401817dbbfbf846b24b6d9b1b9062e070d01",
     "purchase-live/task-info-active-stock-receipt.js": "625a88e1aa848d6851ac5f5bd907c04572946400b4aa97748ec4d25f5d3cc258",
     "purchase-live/customer-allocation-active-stock-receipt.js": "54ba9df4404febdf7ed3cf00c9f33995be01cc4a6d81450a9b4ecce4d6906d92",
-    "purchase-live/purchase-active-stock-receipt-toolbar-v2.html": "f6512b0ef5711220ffb8cb5d01675d163cd14a4671dd77356da14c877e2b217f"
-  },
-  "overlay": {
+    "purchase-live/purchase-active-stock-receipt-toolbar-v2.html": "f6512b0ef5711220ffb8cb5d01675d163cd14a4671dd77356da14c877e2b217f",
     "warehouse-room/loading-dispatch-panel.html": "f103e5f4a4cef895bb699a4e7a646b53741c01a4449e96f71f09fb7855e2ffb6",
     "master-shared/warehouse-loading-dispatch-panel.js": "d328112bf84cb807a69e147456c09084fdd42792bc3f3491658721f843f2f942",
     "warehouse-room/dispatch-loading-confirmation.js": "eacf614e30760f87ae81738233156db61b53d89d69904a7d4650b8b78d088a55"
+  },
+  "overlay": {
+    "warehouse-room/packing-supply-clarity.html": "b48bbdb5b4218f00a5fefde4bc45afa7728d8135ab73e212fdd3c3c04a869a1c",
+    "master-shared/warehouse-packing-supply-clarity.js": "7cb20c7b64cfddeb4a1e0c6be8667a072c33018e0d300243734b73a0d6e1c007"
   }
 }
