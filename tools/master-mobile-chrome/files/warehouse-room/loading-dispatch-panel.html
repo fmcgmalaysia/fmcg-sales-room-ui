@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta name="warehouse-receipt-item-return-build" content="20261215-warehouse-receipt-item-return-v1"><meta name="master-workroom-location-build" content="20261215-company-page-refresh-v2"><script src="../master-shared/workroom-location-20261215.js"></script><meta name="container-photos-build" content="20261214-warehouse-container-photos-v1"><meta name="packing-photo-save-build" content="20261214-warehouse-packing-photo-save-v1"><meta name="packing-sort-build" content="20261214-warehouse-packing-sort-v1"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="warehouse-packing-release" content="20261212-warehouse-packing-controls-v1"><meta name="build" content="20261207-warehouse-incoming-cbm-v1"><title>Warehouse Department</title><meta name="warehouse-packing-host-width-build" content="20261216-warehouse-packing-list-host-width-v2"><meta name="warehouse-loading-list-build" content="warehouse-loading-dispatch-panel-v1"><style>.dd-loading-items { padding: 12px; }
+<head><meta name="warehouse-receipt-item-return-build" content="20261215-warehouse-receipt-item-return-v1"><meta name="master-workroom-location-build" content="20261215-company-page-refresh-v2"><script src="../master-shared/workroom-location-20261215.js"></script><meta name="container-photos-build" content="20261214-warehouse-container-photos-v1"><meta name="packing-photo-save-build" content="20261214-warehouse-packing-photo-save-v1"><meta name="packing-sort-build" content="20261214-warehouse-packing-sort-v1"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="warehouse-packing-release" content="20261212-warehouse-packing-controls-v1"><meta name="build" content="20261207-warehouse-incoming-cbm-v1"><title>Warehouse Department</title><meta name="warehouse-packing-host-width-build" content="20261216-warehouse-packing-list-host-width-v2"><meta name="warehouse-loading-list-build" content="warehouse-loading-dispatch-panel-v2"><style>.dd-loading-items { padding: 12px; }
 .dd-loading-items > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
 .dd-loading-progress { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .dd-loading-row { position: relative; display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 0; padding: 8px 9px; border: 1px solid #ffad24; border-radius: 12px; background: #ffad24; color: #281801; }
@@ -100,19 +100,19 @@
 <style>
 body:has(nav :is([data-view="loading"], [data-view="customers"]).active) { max-inline-size: var(--loading-host-width, none); }
 body:has(nav [data-view="loading"].active) .dd-field-desk-header > div { min-width: 0; }
+.dd-dispatch-confirmation .dialog-header { background: #132f45 !important; color: #fff !important; }
+.dd-dispatch-confirmation .dialog-header :is(h2,strong) { color: inherit !important; overflow-wrap: anywhere; }
+.dd-dispatch-confirmation .dialog-header h2 { font-size: 16px !important; }
+.dd-dispatch-confirmation .dialog-header h2 small { display: block; margin-top: 3px; color: #d6e5f1 !important; font-size: .8em; }
+.dd-dispatch-confirmation .dialog-body { overflow-wrap: anywhere; }
 @media (max-width: 550px) {
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]):has([data-confirm][type="checkbox"]) {
+  .dd-dispatch-confirmation {
     width: min(366px, calc(100vw - 24px)) !important;
     max-width: min(366px, calc(100vw - 24px)) !important;
   }
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]) .dialog-header strong { overflow-wrap: anywhere; }
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]) label:has([data-reference]) { display: grid; gap: 4px; }
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]) [data-reference] { box-sizing: border-box; width: 100%; margin: 0; }
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]) label:has([data-confirm]) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-  body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]) [data-confirm] { flex: none; }
   html.loading-host-constrained .dd-execution-modal:has([data-loading-yes], [data-loading-adjustment]),
   html.loading-host-constrained .dd-execution-modal.dd-packing-item,
-  html.loading-host-constrained body:has(nav [data-view="loading"].active) dialog:has([data-reference][maxlength="120"]):has([data-confirm][type="checkbox"]) {
+  html.loading-host-constrained .dd-dispatch-confirmation {
     box-sizing: border-box;
     width: min(366px, calc(var(--loading-host-width) - 24px)) !important;
     max-width: min(366px, calc(var(--loading-host-width) - 24px)) !important;
@@ -173,5 +173,5 @@ body:has(nav [data-view="loading"].active) .dd-field-desk-header > div { min-wid
     <button id="receiptDiscardDraft" type="button">Discard <span>放弃修改</span></button>
   </footer>
 </dialog>
-<script src="../master-shared/task-chat.js?v=20261129-warehouse-mobile-receipt-save-v2"></script><script src="workroom.js?v=20261210-warehouse-receipt-history-stock-v1"></script><script src="dispatch-packing-20261212.js?v=20261212-warehouse-packing-loading-v1"></script><script src="stock-control-link.js?v=20261211-warehouse-receipt-photo-ui-v1"></script><script src="../master-shared/warehouse-loading-dispatch-panel.js?v=warehouse-loading-dispatch-panel-v1"></script><script src="app-loading-list-20261216.js?v=20261216-warehouse-loading-list-v1"></script><script src="../master-shared/stock-exceptions.js?v=20261207-warehouse-mobile-stock-ownership-v2"></script><script src="warehouse-title-menu.js?v=20261129-master-unified-mobile-menu-v1"></script><script src="image-hover.js?v=20261115-warehouse-image-hover-v2"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
+<script src="../master-shared/task-chat.js?v=20261129-warehouse-mobile-receipt-save-v2"></script><script src="workroom.js?v=20261210-warehouse-receipt-history-stock-v1"></script><script src="dispatch-loading-confirmation.js?v=warehouse-loading-dispatch-panel-v2"></script><script src="stock-control-link.js?v=20261211-warehouse-receipt-photo-ui-v1"></script><script src="../master-shared/warehouse-loading-dispatch-panel.js?v=warehouse-loading-dispatch-panel-v2"></script><script src="app-loading-list-20261216.js?v=20261216-warehouse-loading-list-v1"></script><script src="../master-shared/stock-exceptions.js?v=20261207-warehouse-mobile-stock-ownership-v2"></script><script src="warehouse-title-menu.js?v=20261129-master-unified-mobile-menu-v1"></script><script src="image-hover.js?v=20261115-warehouse-image-hover-v2"></script><script defer src="../master-shared/workroom-app-header.js?v=20261117-workroom-header-v1"></script>
 <script src="../master-shared/company-switch.js?v=20261129-master-mobile-company-name-alignment-v1"></script></body></html>
