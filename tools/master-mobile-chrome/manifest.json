@@ -1,5 +1,5 @@
 {
-  "version": "support-cipl-packed-v1",
+  "version": "support-cipl-editable-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -586,10 +586,12 @@
     "account-room/stock-list-recovery-v1.html": "642cab8f91b225c312ff52bff6830ad2532ea46d118721aa802dd9c3a406eeab",
     "account-room/stock-adjustment-recovery-v1.js": "fa46b24176e75ed6d51e909a04f397d34eb442a818d2f38ff02074d3891cf3f4",
     "support-room/support-cipl-v1.html": "3de011b4367732d4ab1c37e27a812b8def1052f3cc1fcd30e41ff35627e80c98",
-    "support-room/support-cipl-v1.js": "bc63ddeca9f5df6e31e6154d0bebc1872346a2e4951a10fc80b99e91d1a1617a"
-  },
-  "overlay": {
+    "support-room/support-cipl-v1.js": "bc63ddeca9f5df6e31e6154d0bebc1872346a2e4951a10fc80b99e91d1a1617a",
     "support-room/support-cipl-packed-v1.html": "b18b22d8ab930e916296941a5dd32d8a66f959e58f2be82d51ec0e5fb86f68a7",
     "support-room/support-cipl-packed-v1.js": "6283e03e293173b32435c1a8d45829b5d9c0d3efecdad4fcb355028d87a63423"
+  },
+  "overlay": {
+    "support-room/support-cipl-editable-v1.html": "600e165e31d521eff60ccb8eb5a2863f4e0d5ca83ae885552ca2e50f1b265345",
+    "support-room/support-cipl-editable-v1.js": "16fa0c4424d43b7f625cf0b570b4cb2bd501197b0800dd56d5aba8d04c448f93"
   }
 }
