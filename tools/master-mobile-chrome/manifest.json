@@ -1,5 +1,5 @@
 {
-  "version": "support-qty-pending-dashboard-v1",
+  "version": "packing-stock-save-recovery-v1",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -575,10 +575,17 @@
     "warehouse-room/receipt-host-width-v1.css": "73dff5dbcee3bb527dce6ceb4fe01237a9f46df80876c9e5d9a3ba8ff076f725",
     "warehouse-room/receipt-host-width-v1.html": "e936b4ec2f9d25fdaca8ed296e601ed9ff49d9b003a1866d0de6e00a24177d3a",
     "support-room/support-direct-desk-split-v1.js": "c302f5ba771fd84daa06a4e7cc9205f2d9d99a01778047b87549cd91a01c813c",
-    "support-room/support-direct-desk-split-v1.html": "61943ab60b384e9c37674d577bda382059009d0aff31426a89031bb47eb773a1"
-  },
-  "overlay": {
+    "support-room/support-direct-desk-split-v1.html": "61943ab60b384e9c37674d577bda382059009d0aff31426a89031bb47eb773a1",
     "support-room/support-qty-pending-dashboard-v1.html": "c56bfc9085cf9b679f00cb6a092680d021fb6e9a8356d0cf9050669f72801e63",
     "support-room/support-qty-pending-dashboard-v1.js": "f16d90544dc0f38f2327a4838c0d4563518b3c3935addb0aa31451fb4dd31faf"
+  },
+  "overlay": {
+    "warehouse-room/receipt-host-save-recovery-v1.html": "ed2d3c98b08b9f9092f87cdb59e975392f66e165c5486ed5b49e56ac27e98820",
+    "master-shared/warehouse-packing-save-recovery-v1.js": "1791351be5ffa4ff6c15a368ff30d53098ffff377494528e24ab5f7bf2972afd",
+    "account-room/finance-refresh-location-save-recovery-v1.html": "4cc6c5c2416f648cbc1a69c21ecef3e9d34293b36b70d80ae1fece81dda832aa",
+    "account-room/finance-overview-save-recovery-v1.html": "afed27cbf23b759fcf35670fffae961dced22bcb1e018628ea661b60340d9c39",
+    "account-room/stock-list-link-recovery-v1.js": "74ce2f2f3d124d078d97daf35187fa501970bc78ef42afe107b6981eb1b39591",
+    "account-room/stock-list-recovery-v1.html": "642cab8f91b225c312ff52bff6830ad2532ea46d118721aa802dd9c3a406eeab",
+    "account-room/stock-adjustment-recovery-v1.js": "fa46b24176e75ed6d51e909a04f397d34eb442a818d2f38ff02074d3891cf3f4"
   }
 }
