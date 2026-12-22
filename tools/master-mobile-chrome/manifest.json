@@ -1,5 +1,5 @@
 {
-  "version": "master-task-chat-history-toolbar-v2-20261222",
+  "version": "support-desktop-stage-totals-20261222",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -599,9 +599,11 @@
     "master-shared/task-chat-history-20261222.js": "0b9b6bdd91e927f5d8bcf42c668cb1d522a8aebdeefb9c454d6eec62cc29ac0b",
     "warehouse-room/workroom-business-notices-20261222.js": "57c7f0c808a66d40959894b7f285983313b3e6b4485b130e0f29d6848271c908",
     "warehouse-room/app-business-notices-20261222.js": "4f58dc163bcdb1c0a2d4b3db46d88fa4ffef11c487e9d75bd9ce46637d4a0e74",
-    "support-room/support-business-notices-20261222.js": "075bf5c39562e05736e97055ac586ea1159936cd26586f0f83e615ea3bbe62d0"
+    "support-room/support-business-notices-20261222.js": "075bf5c39562e05736e97055ac586ea1159936cd26586f0f83e615ea3bbe62d0",
+    "purchase-live/purchase-task-chat-history-toolbar-v2-20261222.html": "e1b7110ffa2c5632f76defb1ed091852fe32a327ab9a5d043f0f7e888dfadf8d"
   },
   "overlay": {
-    "purchase-live/purchase-task-chat-history-toolbar-v2-20261222.html": "e1b7110ffa2c5632f76defb1ed091852fe32a327ab9a5d043f0f7e888dfadf8d"
+    "support-room/support-desktop-stage-totals-20261222.html": "da1a277fb12ea166196acdf4795923ee22c2fc608c18b3c6b49ce0905302c74f",
+    "support-room/support-desktop-stage-totals-20261222.js": "f98c6f16cfce9281b8d737a8f7f40f81ca7e95bc799da52ced59fa3621377ae4"
   }
 }
