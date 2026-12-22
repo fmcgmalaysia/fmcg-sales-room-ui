@@ -1,5 +1,5 @@
 {
-  "version": "purchase-history-on-demand-20261222",
+  "version": "purchase-dashboard-active-first-20261223",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -603,10 +603,12 @@
     "purchase-live/purchase-task-chat-history-toolbar-v2-20261222.html": "e1b7110ffa2c5632f76defb1ed091852fe32a327ab9a5d043f0f7e888dfadf8d",
     "support-room/support-desktop-stage-totals-20261222.html": "da1a277fb12ea166196acdf4795923ee22c2fc608c18b3c6b49ce0905302c74f",
     "support-room/support-desktop-stage-totals-20261222.js": "f98c6f16cfce9281b8d737a8f7f40f81ca7e95bc799da52ced59fa3621377ae4",
-    "support-room/support-summary-metric-spacing-20261222.html": "e9a7ebc42509666dc468b42e6575c88bf58bb202e9bcf2dd9334825931471c7c"
-  },
-  "overlay": {
+    "support-room/support-summary-metric-spacing-20261222.html": "e9a7ebc42509666dc468b42e6575c88bf58bb202e9bcf2dd9334825931471c7c",
     "purchase-live/purchase-history-on-demand-20261222.html": "5ab162c5291dd4939ff80f44788b636ed571c6427936147a265ad840f1e0c938",
     "purchase-live/app-purchase-history-on-demand-20261222.js": "bedf0ec83d0ebe3e7333198187225510adb9d2ef7b2b2ede7585882cf53b4edf"
+  },
+  "overlay": {
+    "purchase-live/app-purchase-dashboard-current.js": "3c9afe4cbbc4de6e69baa0b5367417ea6d09178bb629ca65218102fce42f2ed7",
+    "purchase-live/purchase-dashboard-current.html": "e419f203b301e95c300b5ce8160120d6eba28d22b4e0eac10a017504ffca3185"
   }
 }
