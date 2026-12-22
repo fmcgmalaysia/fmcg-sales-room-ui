@@ -1,5 +1,5 @@
 {
-  "version": "master-task-chat-history-20261222",
+  "version": "master-task-chat-history-toolbar-v2-20261222",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -592,9 +592,7 @@
     "support-room/support-cipl-editable-v1.html": "600e165e31d521eff60ccb8eb5a2863f4e0d5ca83ae885552ca2e50f1b265345",
     "support-room/support-cipl-editable-v1.js": "16fa0c4424d43b7f625cf0b570b4cb2bd501197b0800dd56d5aba8d04c448f93",
     "warehouse-room/receipt-host-wix-private-upload-v1.html": "7ae89f9a84baddc270088a3543a3a0c693f88f277f4e7bcf215fced63fbf47f5",
-    "master-shared/warehouse-packing-wix-private-upload-v1.js": "acf94f5be2dc42290de84774c26bd51793b60c56adba46f25709af36de4f54c5"
-  },
-  "overlay": {
+    "master-shared/warehouse-packing-wix-private-upload-v1.js": "acf94f5be2dc42290de84774c26bd51793b60c56adba46f25709af36de4f54c5",
     "purchase-live/purchase-task-chat-history-20261222.html": "e9d38a36288dde09c6ec4c2274fa3593595c88b25e7a6926d83bbe524e451aa0",
     "support-room/support-task-chat-history-20261222.html": "d8a4d64b187f912e8776cc8270bf58a310acb528f7a0e5fa831a3d81f1ffdf1b",
     "warehouse-room/warehouse-task-chat-history-20261222.html": "4181c3b629a486aa9f166fa0bc9fe66863adb9c02f997752595dc0b29ba8dfec",
@@ -602,5 +600,8 @@
     "warehouse-room/workroom-business-notices-20261222.js": "57c7f0c808a66d40959894b7f285983313b3e6b4485b130e0f29d6848271c908",
     "warehouse-room/app-business-notices-20261222.js": "4f58dc163bcdb1c0a2d4b3db46d88fa4ffef11c487e9d75bd9ce46637d4a0e74",
     "support-room/support-business-notices-20261222.js": "075bf5c39562e05736e97055ac586ea1159936cd26586f0f83e615ea3bbe62d0"
+  },
+  "overlay": {
+    "purchase-live/purchase-task-chat-history-toolbar-v2-20261222.html": "e1b7110ffa2c5632f76defb1ed091852fe32a327ab9a5d043f0f7e888dfadf8d"
   }
 }
