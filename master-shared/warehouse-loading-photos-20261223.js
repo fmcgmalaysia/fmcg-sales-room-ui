@@ -1550,18 +1550,49 @@
    update();input.focus();
   }
   function openPhoto(id){
-   const local=containerImages.get(id);
-   const source=local?.large||'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w1600';
+   const ids=Array.from(state.container.querySelectorAll('[data-dd-preview]'),button=>button.dataset.ddPreview);
+   let index=ids.indexOf(id);
+   if(index<0)return;
+   const arrow=(name,side,path)=>ids.length<2?'':'<button type="button" aria-label="'+name+' photo" data-dd-step="'+side+'" style="position:absolute;'+side+':6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #ffffff80;border-radius:50%;background:rgba(13,40,66,.74);color:white"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
    dialog.oncancel=null;dialog.classList.remove('dd-field-dialog');
    dialog.setAttribute('aria-label','Container photo');
-   dialog.innerHTML='<header><strong>Container photo 整柜照片</strong><button type="button" data-dd-close aria-label="Close photo">×</button></header>'+
-    '<div style="background:#142d44;text-align:center"><img class="dd-photo-full" style="max-height:66dvh;max-width:100%;width:auto;height:auto;object-fit:contain;pointer-events:auto;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto" alt="Container photo"></div>'+
-    '<footer style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span role="status">Loading…</span><a hidden download="Container-'+esc(id)+'.jpg" style="background:#2563eb;color:white;padding:10px;border-radius:6px">Download 保存图片</a></footer>';
-   const img=dialog.querySelector('img'),note=dialog.querySelector('[role=status]'),save=dialog.querySelector('[download]');
+   dialog.innerHTML='<header><strong>Container photo 整柜照片</strong><span data-dd-position aria-live="polite" style="margin-left:auto;white-space:nowrap;font-size:14px;font-weight:600"></span><button type="button" data-dd-close aria-label="Close photo">×</button></header>'+
+    '<div style="background:#142d44;text-align:center;position:relative;min-height:64px;display:grid;place-items:center"><img class="dd-photo-full" style="max-height:66dvh;max-width:100%;width:auto;height:auto;object-fit:contain;pointer-events:auto;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto" alt="Container photo">'+arrow('Previous','left','M15 5l-7 7 7 7')+arrow('Next','right','M9 5l7 7-7 7')+'</div>'+
+    '<footer style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span role="status">Loading…</span><a hidden download style="background:#2563eb;color:white;padding:10px;border-radius:6px">Download 保存图片</a></footer>';
+   const position=dialog.querySelector('[data-dd-position]'),prev=dialog.querySelector('[data-dd-step="left"]'),next=dialog.querySelector('[data-dd-step="right"]');
+   const note=dialog.querySelector('[role=status]'),save=dialog.querySelector('[download]');
    dialog.querySelector('[data-dd-close]').onclick=()=>dialog.close();
-   img.onerror=()=>{note.textContent='Photo unavailable. Check access. 照片暂时无法读取。';};
-   img.onload=()=>{note.textContent='Touch and hold to save 长按保存';if(local){save.href=source;save.hidden=false;}};
-   img.src=source;
+   function show(i){
+    if(i<0||i>=ids.length)return;
+    index=i;
+    const file=ids[i],local=containerImages.get(file);
+    const source=local?.large||'https://drive.google.com/thumbnail?id='+encodeURIComponent(file)+'&sz=w1600';
+    position.textContent=(i+1)+' / '+ids.length;
+    if(prev&&next){
+     prev.disabled=i===0;next.disabled=i===ids.length-1;
+     for(const button of [prev,next])button.style.opacity=button.disabled?'.35':'1';
+    }
+    save.hidden=true;save.removeAttribute('href');note.textContent='Loading…';
+    const old=dialog.querySelector('img.dd-photo-full'),img=old.cloneNode(false);
+    img.removeAttribute('src');img.alt='Container photo '+(i+1);old.replaceWith(img);
+    img.onerror=()=>{if(img.isConnected)note.textContent='Photo unavailable. Check access. 照片暂时无法读取。';};
+    img.onload=()=>{
+     if(!img.isConnected)return;
+     note.textContent='Touch and hold to save 长按保存';
+     if(local){save.download='Container-'+file+'.jpg';save.href=source;save.hidden=false;}
+    };
+    img.src=source;
+   }
+   if(prev&&next){
+    prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);
+    const keys=event=>{
+     if(!dialog.open||!position.isConnected||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+     event.preventDefault();show(index+(event.key==='ArrowLeft'?-1:1));
+    };
+    document.addEventListener('keydown',keys);
+    dialog.addEventListener('close',()=>document.removeEventListener('keydown',keys),{once:true});
+   }
+   show(index);
    if(!dialog.open)dialog.showModal();
   }
 
