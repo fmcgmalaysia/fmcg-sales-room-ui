@@ -1,5 +1,5 @@
 {
-  "version": "document-upload-20261223",
+  "version": "loading-photos-20261223",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -630,6 +630,9 @@
     "purchase-live/app-document-upload-20261223.js": "18a92b7cfbb529d2c6d7dd7126a335fdd9c38e3175eed12afc49d84d3439e7bd",
     "purchase-live/purchase-document-upload-20261223.html": "8e729ec813b28f46ea3ab08c0e12eee4cfdab344825705c4896672e41fe54f7b",
     "support-room/support-document-upload-20261223.js": "498ed82e33b243c83f13d441ac268e1a0bbfa03784d8eaa060d4584f7d328ccc",
-    "support-room/support-document-upload-20261223.html": "9f8d9b855ce6782190b2ebb2840543d084ccf9385636b9036d8dd5e230e8f1fa"
+    "support-room/support-document-upload-20261223.html": "9f8d9b855ce6782190b2ebb2840543d084ccf9385636b9036d8dd5e230e8f1fa",
+    "master-shared/warehouse-loading-photos-20261223.js": "09baf182fb38b53361d8fb73865cb6f4d075f650d58378cf8b73cbdc18942a70",
+    "warehouse-room/workroom-loading-photos-20261223.js": "a8afdecf8cb5959a8d653ffa8837f4368b75b43c7f9b095fdddab3270319476c",
+    "warehouse-room/loading-photos-20261223.html": "0db2c8e953aa298f6109c50157935874dab96684c677b4bffec6490873bc6913"
   }
 }
