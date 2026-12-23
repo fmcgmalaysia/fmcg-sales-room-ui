@@ -619,6 +619,7 @@
     "master-shared/po-workbench-finance-payment-recovery-20261223.js": "1bc444ce4c81ff59571aa0a2357f13ff83ef65fdfd3c6f5e60c973994576b6b9",
     "master-shared/po-workbench-purchase-payment-recovery-20261223.js": "bc38e807e01ac413cd2e1ba33139a177d19e7f16e18e46e29cb94dbfcbf56eaf",
     "master-shared/payment-task-state.js": "148bd3601735d6f74b0cbf6d7518f8589bb3f3929cf4a0d2fa1a7e0aef0c7cd1",
-    "account-room/payment-slip-pdf.js": "e12a2b7f28186a57976824ad8489d1b7a0a52b29d8a043ec8f4bf71197ea8d1d"
+    "account-room/payment-slip-pdf.js": "e12a2b7f28186a57976824ad8489d1b7a0a52b29d8a043ec8f4bf71197ea8d1d",
+    "account-room/finance-mobile-payment-recovery-20261223.html": "3b092e9f6a2868971d0a550a3dc72cf57467323eaccd8130bbed6c11521550eb"
   }
 }
