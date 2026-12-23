@@ -1,5 +1,5 @@
 {
-  "version": "payment-recovery-20261223",
+  "version": "document-upload-20261223",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -620,6 +620,16 @@
     "master-shared/po-workbench-purchase-payment-recovery-20261223.js": "bc38e807e01ac413cd2e1ba33139a177d19e7f16e18e46e29cb94dbfcbf56eaf",
     "master-shared/payment-task-state.js": "148bd3601735d6f74b0cbf6d7518f8589bb3f3929cf4a0d2fa1a7e0aef0c7cd1",
     "account-room/payment-slip-pdf.js": "e12a2b7f28186a57976824ad8489d1b7a0a52b29d8a043ec8f4bf71197ea8d1d",
-    "account-room/finance-mobile-payment-recovery-20261223.html": "3b092e9f6a2868971d0a550a3dc72cf57467323eaccd8130bbed6c11521550eb"
+    "account-room/finance-mobile-payment-recovery-20261223.html": "3b092e9f6a2868971d0a550a3dc72cf57467323eaccd8130bbed6c11521550eb",
+    "master-shared/document-upload-20261223.js": "89afccae6c6ae89e21b7d01b6bb3cb3c77e3a8c2fba9e17e4aa74f3d4b508e5d",
+    "account-room/settlement-document-upload-20261223.js": "2d2dea7c1b7d0fe1a9db6dc9cc7338bc0107f5ac9ec8c3e89d6902cb13ff1d80",
+    "account-room/finance-document-upload-20261223.html": "96375734945e2a11301a5a0707a0e4cd0d8bebef337b2b631f7470a5e553f149",
+    "account-room/finance-mobile-document-upload-20261223.html": "808f24dfd6cafd38e99da2ce7c094c3fc9ffdfca798eb4bea94474b138c12d70",
+    "purchase-live/guides-document-upload-20261223.js": "7edad78de8a308dcf5d958fc6e954d3ea8e05162646061db3a97d6ef859b662f",
+    "purchase-live/packet-document-upload-20261223.js": "182fd87e7534a9367c73bbb3b70acfe2e35848e2fdb5de2f7197ed481c04f58e",
+    "purchase-live/app-document-upload-20261223.js": "18a92b7cfbb529d2c6d7dd7126a335fdd9c38e3175eed12afc49d84d3439e7bd",
+    "purchase-live/purchase-document-upload-20261223.html": "8e729ec813b28f46ea3ab08c0e12eee4cfdab344825705c4896672e41fe54f7b",
+    "support-room/support-document-upload-20261223.js": "498ed82e33b243c83f13d441ac268e1a0bbfa03784d8eaa060d4584f7d328ccc",
+    "support-room/support-document-upload-20261223.html": "9f8d9b855ce6782190b2ebb2840543d084ccf9385636b9036d8dd5e230e8f1fa"
   }
 }
