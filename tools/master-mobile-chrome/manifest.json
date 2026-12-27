@@ -1,5 +1,5 @@
 {
-  "version": "master-purchase-shared-shell-20261227",
+  "version": "master-purchase-notice-20261227",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -644,6 +644,8 @@
     "purchase-live/purchase-allocation-s3-guided-menu-20261227.html": "548230e85014f81f8b406f5e0fd08324784149d9ee3c8cefa2fc6e6de0be1bf3",
     "purchase-live/allocation-s3-guided-menu-workroom-20261227.js": "598f71f7b8a3b85a5e56a3cdcb36626e91d1431d6a3b903ca9319915d951d467",
     "purchase-live/purchase-allocation-s3-20261227-shared-shell.html": "6698aae5ac1357fc7fbfdb3c84db100ed8f5e1f5b672901891a5f2dc34da0d8c",
-    "purchase-live/allocation-s3-workroom-20261227-shared-shell.js": "6de91416a8d077e9616dd47f0f01f3515a97cb999d252ce6f3ea4893d9cc872a"
+    "purchase-live/allocation-s3-workroom-20261227-shared-shell.js": "6de91416a8d077e9616dd47f0f01f3515a97cb999d252ce6f3ea4893d9cc872a",
+    "purchase-live/purchase-allocation-s3-20261227-notice.html": "1a4604eec01a3ff088dbfaba9e5f11e2b9a539cf0350671af26bb3b404a5946f",
+    "purchase-live/allocation-s3-workroom-20261227-notice.js": "19d29d8582ea503e88178219588fbe4d5df26d05ba9c8b941a3e0efa12ea8bd4"
   }
 }
