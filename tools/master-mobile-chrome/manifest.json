@@ -1,5 +1,5 @@
 {
-  "version": "master-purchase-verified-receipts-20261228",
+  "version": "master-purchase-042-dashboard-20261228",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -651,6 +651,9 @@
     "purchase-live/allocation-s3-workroom-receipt-review-20261228.js": "4ebeb7b71ea23e2ddc19fff9184cd62c2c051c5ed48806d0fcd4d21ce04229b8",
     "purchase-live/purchase-allocation-s3-20261228-receipt-review.html": "13b8cef066b180a1e7bee75ca4963fe8c38ec824cce060365f4af34f95c7818d",
     "purchase-live/allocation-s3-workroom-verified-receipts-20261228.js": "055521ddceeeceabb1c7166d1a70d03d804c4112f40a799ef33a89e3800f4034",
-    "purchase-live/purchase-allocation-s3-20261228-verified-receipts.html": "aea8e8339dff269565e6e5a6956c3ff487e56c4f7d455b0ba220e85cc487f000"
+    "purchase-live/purchase-allocation-s3-20261228-verified-receipts.html": "aea8e8339dff269565e6e5a6956c3ff487e56c4f7d455b0ba220e85cc487f000",
+    "purchase-live/purchase-allocation-s3-20261228-verified-receipts-dashboard.html": "ac90acc27cfa3207330fcf3e924944282a8bb5c4b2157ba5b0f653a6e1572826",
+    "purchase-live/allocation-s3-workroom-verified-receipts-dashboard-20261228.js": "b5101d9a11a7111eb15afda6a5b91247caf74e62315916b117bca3bab1437656",
+    "purchase-live/dashboard-verified-receipts-20261228.js": "fa7539c18ff6610bd050bf924609a1c6afdb2cac52d1f5e9196de2267731192e"
   }
 }
