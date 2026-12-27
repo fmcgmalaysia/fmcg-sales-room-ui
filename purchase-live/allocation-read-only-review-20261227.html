@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MASTER · Allocation Review</title>
+<style>
+  body { margin: 16px; color: #15334b; font: 14px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .panel { margin-top: 12px; }
+  select, button { font: inherit; }
+  th { text-align: left; }
+</style>
+<header>
+  <strong>MASTER · Read-only review</strong>
+  <label>Company <select id="company"><option>NCT</option><option>GHR</option></select></label>
+  <span id="status" role="status"></span>
+</header>
+<main id="app"></main>
+<script src="allocation-read-only-workroom-20261227.js"></script>
+<script>
+  (() => {
+    const parents = new Set(['https://ltpos.ai', 'https://www.ltpos.ai', 'https://fmcg999.wixstudio.com', 'https://fmcg999.wixsite.com']);
+    const parentOrigin = document.referrer ? new URL(document.referrer).origin : null;
+    const company = document.querySelector('#company');
+    const status = document.querySelector('#status');
+    const app = document.querySelector('#app');
+    if (window.parent === window || !parents.has(parentOrigin)) {
+      status.textContent = 'Open this review from the authorized MASTER test page.';
+      company.disabled = true;
+      return;
+    }
+    function mount() {
+      status.textContent = 'Checking current Purchase access and Allocation scope…';
+      window.purchaseAllocationS3.mount(app, company.value, null, null, result => {
+        if (result.ok) status.textContent = 'Verified snapshot · ' + result.cutoff + ' · Saving disabled';
+        else if (result.code === 'NO_APPROVED_GROUP') status.textContent = 'No business group is available while setup is off.';
+        else status.textContent = 'Purchase access or the approved group could not be verified.';
+      });
+    }
+    company.addEventListener('change', mount);
+    mount();
+  })();
+</script>
+</html>

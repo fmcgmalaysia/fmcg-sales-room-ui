@@ -1,0 +1,299 @@
+(() => {
+  const allowedParents=new Set(['https://ltpos.ai','https://www.ltpos.ai','https://fmcg999.wixstudio.com','https://fmcg999.wixsite.com']);
+  const origin=document.referrer?new URL(document.referrer).origin:null;
+  let current;
+  function mount(root,company,save,openTask,onResult){
+    const panel=document.createElement('section');
+    panel.className='panel';
+    const heading=document.createElement('h2');
+    heading.textContent='Allocation';
+    const content=document.createElement('div');
+    content.setAttribute('role','status');
+    const layout=document.createElement('div');
+    layout.style.cssText='display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;align-items:start';
+    const navigation=document.createElement('nav');
+    navigation.setAttribute('aria-label','Allocation views');
+    navigation.style.cssText='display:grid;gap:8px';
+    const menuTitle=document.createElement('strong');
+    menuTitle.textContent='Menu';
+    navigation.append(menuTitle);
+    panel.append(heading,layout);
+    layout.append(navigation,content);
+    root.replaceChildren(panel);
+    if(!allowedParents.has(origin)){
+      content.textContent='Allocation workspace is unavailable.';
+      return;
+    }
+    const state={content,company,save,openTask,onResult,
+      preferredDemand:current?.company===company?current.preferredDemand:null,
+      byCustomer:current?.company===company?current.byCustomer:true};
+    current=state;
+    function ask(cursor,selection={}){
+      state.cursor=cursor;
+      if(selection.demandId)state.preferredDemand=selection.demandId;
+      state.requestId=crypto.randomUUID();
+      content.textContent='Loading allocation…';
+      window.parent.postMessage({type:'PURCHASE_ALLOCATION_PAGE_REQUEST',requestId:state.requestId,company,cursor,...selection},origin);
+    }
+    state.ask=ask;
+    const controls=[['By customer 按客户',true],['By product 按商品',false]].map(([label,byCustomer])=>{
+      const control=document.createElement('button');
+      control.type='button';
+      control.textContent=label;
+      control.setAttribute('aria-pressed',String(byCustomer));
+      control.onclick=()=>{
+        if(state.byCustomer===byCustomer)return;
+        state.byCustomer=byCustomer;
+        controls.forEach(([button,value])=>button.setAttribute('aria-pressed',String(value===byCustomer)));
+        ask(null);
+      };
+      navigation.append(control);
+      return [control,byCustomer];
+    });
+    ask(null);
+  }
+  window.addEventListener('message',event=>{
+    const response=event.data;
+    if(event.source!==window.parent||event.origin!==origin||!current?.content.isConnected||
+      response?.type!=='PURCHASE_ALLOCATION_PAGE_RESULT'||response.requestId!==current.requestId||
+      response.company!==current.company)return;
+    const {content,ask,onResult}=current;
+    if(typeof onResult==='function')onResult({ok:response.ok===true,code:response.code,cutoff:response.page?.cutoff});
+    if(!response.ok){
+      content.textContent=response.code==='NO_APPROVED_GROUP' ? 'No approved business group is connected. ' : 'Allocation could not be loaded. ';
+      const retry=document.createElement('button');
+      retry.textContent='Reload';
+      retry.onclick=()=>ask(null);
+      content.append(retry);
+      return;
+    }
+    content.replaceChildren();
+    const button=(label,run)=>{
+      const control=document.createElement('button');
+      control.type='button';control.className='btn';control.textContent=label;control.onclick=run;return control;
+    };
+    const text=(label,tag='p')=>{
+      const node=document.createElement(tag);node.textContent=label;return node;
+    };
+    const selector=(options,label)=>{
+      const select=document.createElement('select');
+      select.setAttribute('aria-label',label);
+      for(const {id,name} of options){
+        const option=document.createElement('option');
+        option.value=id;option.textContent=name;select.append(option);
+      }
+      return select;
+    };
+    const integer=()=>{
+      const field=document.createElement('input');
+      field.type='number';field.min='1';field.step='1';field.setAttribute('aria-label','Cartons');
+      return field;
+    };
+    const save=current.save;
+    const items=response.page.items??[];
+    const hasNumber=Number.isSafeInteger;
+    const short=notice=>notice!=null&&(typeof notice==='object'?hasNumber(notice.remaining):/^short delivery/i.test(notice));
+    const sourceNotices=(row,customer)=>(row.notices??[]).filter(notice=>!customer||typeof notice!=='object'||
+      !notice.customer||notice.customer==='demand:'+customer.order+':'+customer.id+':'+customer.desk);
+    const orderChange=notice=>['DEMAND_CHANGE_REQUESTED','ETD_CHANGED'].includes(notice?.type);
+    const urgent=notice=>notice?.severity==='URGENT'||notice?.severity==='CRITICAL';
+    const predicates={
+      urgent:({row,customer})=>sourceNotices(row,customer).some(urgent),
+      allocate:({row,customer})=>(customer?[customer]:row.customers??[]).some(c=>hasNumber(c.active)&&c.active>0),
+      receipt:({row,customer})=>sourceNotices(row,customer).some(short),
+      change:({row,customer})=>sourceNotices(row,customer).some(orderChange),
+    };
+    const toolbar=document.createElement('div');
+    toolbar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px';
+    toolbar.setAttribute('aria-label','Allocation tasks on this page');
+    const taskControls=[];
+    for(const [label,key] of [['All lines',''],['Urgent','urgent'],['To Allocate','allocate'],['Short Receipt','receipt'],['Order Changes','change']]){
+      const control=button(label,()=>{current.filter=key;paint();});
+      control.className='btn';
+      toolbar.append(control);
+      taskControls.push([control,key]);
+    }
+    const results=document.createElement('div');
+    content.append(toolbar,results);
+    const tableFor=container=>{
+      const wrap=document.createElement('div');
+      wrap.style.overflowX='auto';
+      const table=document.createElement('table');
+      table.style.cssText='width:100%;min-width:790px;table-layout:auto;border-collapse:collapse';
+      const header=document.createElement('tr');
+      for(const label of ['Product','Requested','Stock allocated','Ordering allocated','Gap','Packed','Free Supply','Action','Notice']){
+        const cell=text(label,'th');cell.scope='col';cell.style.cssText='padding:6px;background:#edf3f9;color:#15334b;white-space:nowrap;text-align:left';
+        header.append(cell);
+      }
+      const thead=document.createElement('thead'),body=document.createElement('tbody');
+      thead.append(header);table.append(thead,body);wrap.append(table);container.append(wrap);
+      return body;
+    };
+    function paint(){
+    results.replaceChildren();
+    for(const [control,key] of taskControls){
+      const pressed=(current.filter??'')===key;
+      control.setAttribute('aria-pressed',String(pressed));
+      control.className=pressed?'btn primary':'btn';
+    }
+    const matches=line=>!current.filter||predicates[current.filter](line);
+    const byCustomer=new Map();
+    for(const row of items)for(const customer of row.customers??[]){
+      const key=customer.customerId??customer.id;
+      if(!key)continue;
+      if(!byCustomer.has(key))byCustomer.set(key,{name:customer.name,lines:[]});
+      byCustomer.get(key).lines.push({row,customer});
+    }
+    const preferred=response.page.selection?.demandId??current.preferredDemand;
+    const hasPreferred=[...byCustomer.values()].some(group=>group.lines.some(({customer})=>customer.id===preferred));
+    const groups=current.byCustomer?[...byCustomer.values()].map(group=>{
+      const node=document.createElement('details');
+      const visible=group.lines.filter(matches);
+      if(!visible.length)return null;
+      node.className='panel';
+      node.open=visible.some(({customer})=>customer.id===preferred)||
+        Boolean(current.filter)||!hasPreferred&&results.children.length===0;
+      const summary=document.createElement('summary');
+      summary.style.cssText='background:#15334b;color:#fff;padding:7px 10px;cursor:pointer;line-height:20px';
+      const count=predicate=>group.lines.filter(predicate).length;
+      const covered=count(({customer})=>hasNumber(customer.active)&&customer.active===0);
+      summary.append(text(group.name||'Customer','strong'),text(' · '+group.lines.length+' product lines · '+
+        count(predicates.allocate)+' To allocate · '+covered+' Covered · '+count(predicates.receipt)+' Short receipt · '+
+        count(predicates.change)+' Order changes','span'));
+      node.append(summary);
+      results.append(node);
+      return {lines:visible,container:tableFor(node)};
+    }).filter(Boolean):[{container:tableFor(results),lines:items.map(row=>({row})).filter(matches)}];
+    if(!groups.some(group=>group.lines.length))results.append(text('No matching lines on this page'));
+    for(const group of groups)for(const {row,customer} of group.lines){
+      const block=document.createElement('tr');
+      const cell=()=>{
+        const result=document.createElement('td');
+        result.style.cssText='padding:6px;border-bottom:1px solid #e0e8f1;vertical-align:top';
+        block.append(result);
+        return result;
+      };
+      const product=cell();
+      product.append(text(row.name??row.sku,'strong'));
+      const tally=key=>{
+        if(customer)return customer[key];
+        const source=row.customers??[];
+        return source.length&&source.every(c=>hasNumber(c[key]))?source.reduce((sum,c)=>sum+c[key],0):null;
+      };
+      const selection=response.page.selection;
+      const selectedPacked=customer&&selection?.demandId===customer.id&&selection.next===null&&
+        selection.items?.every(entry=>hasNumber(entry.packed))&&
+        selection.items.reduce((sum,entry)=>sum+entry.qty,0)===customer.stockAllocated?
+        selection.items.reduce((sum,entry)=>sum+entry.packed,0):null;
+      for(const [label,quantity] of [['Requested',tally('requested')],['Stock allocated',tally('stockAllocated')],
+        ['Ordering allocated',tally('orderingAllocated')],['Gap',tally('active')],
+        ['Packed',customer?customer.packed??selectedPacked:row.packed],['Free Supply',row.available]]){
+        const value=hasNumber(quantity)?quantity:'—';
+        const capsule=text(String(value),'span');
+        capsule.setAttribute('aria-label',label+' '+value);
+        capsule.style.cssText='display:inline-grid;place-items:center;min-width:24px;height:19px;border-radius:9px;background:#eef4fb;color:#163756;font-size:11px;font-weight:600';
+        cell().append(capsule);
+      }
+      const action=cell(),notices=cell();
+      if(customer&&typeof current.openTask==='function')
+        action.append(button('◎ Open task 查看任务',()=>current.openTask(customer.id)));
+      const fold=document.createElement('details');
+      const detail=document.createElement('div');
+      fold.append(text('Sources 来源','summary'),detail);
+      fold.open=Boolean(response.page.selection&&(!customer||response.page.selection.demandId===customer.id)&&
+        row.sources.some(source=>source.id===response.page.selection.poLineId));
+      if(row.sources.length)action.append(fold);
+
+      for(const source of row.sources){
+        detail.append(text([source.po,source.qty+' CTN','RM '+(source.cost/100).toFixed(2)+' / CTN'].join(' · ')));
+        if(save){
+          const customers=row.customers.map(customer=>({id:customer.id,name:customer.name}));
+          if(source.secondaryDemandId&&(source.primary||source.secondary)){
+            const mapping=customers.filter(customer=>[source.primaryDemandId,source.secondaryDemandId].includes(customer.id));
+            const from=selector(mapping,'Current ordering customer'),amount=integer();
+            detail.append(text('Ordering preallocation '+(source.primary??0)+' · '+(source.secondary??0)),from,amount,
+              button('Move ordering 调整预配',()=>save('ALLOCATE',{allocationType:'ORDERING',poLineId:source.id,
+                version:row.version,demandId:from.value,target:mapping.find(customer=>customer.id!==from.value)?.id,
+                quantity:Number(amount.value)})));
+          }
+          const owner=selector(customers,'Current customer');
+          if(customer)owner.value=customer.id;
+          const openSource=button('◎ View source 查看来源',()=>ask(current.cursor,{sku:row.sku,po:source.po,
+            poLineId:source.id,demandId:owner.value}));
+          openSource.setAttribute('aria-label','View source for '+(customer?.name??row.sku)+' · '+source.po);
+          detail.append(owner,openSource);
+          if(source.canAllocateAvailable===true){
+            const amount=integer();
+            detail.append(amount,button('Allocate available 分配现货',()=>{
+              const quantity=Number(amount.value);
+              if(!owner.value||!Number.isSafeInteger(quantity)||quantity<=0){amount.reportValidity();return;}
+              save('ALLOCATE',{allocationType:'NEW_AVAILABLE',poLineId:source.id,version:row.version,
+                demandId:owner.value,quantity});
+            }));
+          }
+
+          const selected=response.page.selection;
+          if(selected?.poLineId===source.id&&(!customer||selected.demandId===customer.id)){
+            for(const entry of selected.items??[]){
+              if(!Number.isSafeInteger(entry.packed)||entry.qty<=entry.packed){
+                if(entry.qty===0)continue;
+                detail.append(text(Number.isSafeInteger(entry.packed)?entry.qty+' CTN · Packed lock':'Packed status unavailable'));
+                continue;
+              }
+              const destination=selector(customers.filter(customer=>customer.id!==selected.demandId),'Target customer');
+              const qty=integer();qty.max=String(entry.qty-entry.packed);
+              detail.append(text(entry.qty+' allocated · '+entry.packed+' packed'),destination,qty,
+                button('Reallocate 调配',()=>{
+                  const quantity=Number(qty.value);
+                  if(!destination.value||!Number.isSafeInteger(quantity)||quantity<1||quantity>entry.qty-entry.packed){
+                    qty.reportValidity();
+                    return;
+                  }
+                  save('ALLOCATE',{poLineId:source.id,version:row.version,demandId:selected.demandId,
+                    target:destination.value,allocationId:entry.id,quantity});
+                }));
+              if(response.page.canReleaseAllocation===true){
+                detail.append(button('Release to source 退回原货源',()=>{
+                  const quantity=Number(qty.value);
+                  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>entry.qty-entry.packed){
+                    qty.reportValidity();
+                    return;
+                  }
+                  save('ALLOCATE',{allocationType:'RELEASE',poLineId:source.id,version:row.version,
+                    demandId:selected.demandId,allocationId:entry.id,quantity});
+                }));
+              }
+            }
+          }
+        }
+      }
+      for(const notice of sourceNotices(row,customer)){
+        const shortDelivery=typeof notice==='object'&&Number.isSafeInteger(notice.remaining);
+        const label=typeof notice==='string'?notice:shortDelivery?'Short delivery · '+notice.remaining+' CTN':
+          notice.type==='ALLOCATION_RELEASED'?'Released to source · '+notice.qty+' CTN':
+          notice.message || String(notice.type??'Allocation update').replaceAll('_',' ');
+        const element=text(label);
+        element.className='save-notice';notices.append(element);
+        if(!save||!shortDelivery)continue;
+        const date=document.createElement('input');
+        date.type='date';date.setAttribute('aria-label','Confirmed delivery date');date.value=notice.confirmedDate??'';
+        const primary=integer();primary.min='0';primary.value=notice.primary??notice.releaseQty??0;
+        const secondary=integer();secondary.min='0';secondary.value=notice.secondary??0;
+        notices.append(date,button('Keep waiting 继续等',()=>save('SHORTAGE',{poLineId:notice.poLineId,version:row.version,
+          resolution:'WAIT_SHORT',confirmedDate:date.value})),primary,secondary,
+          button('Close shortage 不再等',()=>save('SHORTAGE',{poLineId:notice.poLineId,version:row.version,
+            resolution:'CLOSE_SHORT',releaseQty:Number(primary.value),secondaryReleaseQty:Number(secondary.value)})));
+      }
+      group.container.append(block);
+    }
+    }
+    paint();
+    if(response.page.next){
+      const more=document.createElement('button');
+      more.textContent='Next products';
+      more.onclick=()=>ask(response.page.next);
+      content.append(more);
+    }
+  });
+  window.purchaseAllocationS3={mount};
+})();
