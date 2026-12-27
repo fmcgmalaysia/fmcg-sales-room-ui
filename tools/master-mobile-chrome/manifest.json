@@ -1,5 +1,5 @@
 {
-  "version": "master-allocation-read-only-review-20261227",
+  "version": "master-allocation-guided-20261227",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -638,6 +638,8 @@
     "purchase-live/app-allocation-s3-preview-20261227.js": "8acbbe43e95e324fad3bb6e4cdda54cd1f15fd16fee90311ebae0a6519b8c71e",
     "purchase-live/allocation-s3-workroom-20261227.js": "313903425c635ed4b4f1b986606f28cb668264c2951d92239abe1290d8a51141",
     "purchase-live/allocation-read-only-review-20261227.html": "8d924153c83fa699799341637fb5b492677a40580b37c5b82c475aafb24433f4",
-    "purchase-live/allocation-read-only-workroom-20261227.js": "384c056cbbb964aa062ab679021e4b501e383b7e70008f973dac16721f9ffe1c"
+    "purchase-live/allocation-read-only-workroom-20261227.js": "384c056cbbb964aa062ab679021e4b501e383b7e70008f973dac16721f9ffe1c",
+    "purchase-live/allocation-s3-guided-workroom-20261227.js": "88e7b00918290d124c0e06829b6fff4d86a7d94acfb1721160873a24c773abf2",
+    "purchase-live/purchase-allocation-s3-guided-20261227.html": "fc20accfc17276723f8cfb8d7780cb055a36eb0a5aa0a6a6e323807da027625e"
   }
 }
