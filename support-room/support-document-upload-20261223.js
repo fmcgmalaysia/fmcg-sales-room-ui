@@ -166,12 +166,19 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
         invoices.set(row.id,{...row,customerName:customer.name});
       }
     }
+    const evidence=readCache?.company===company&&readCache.results[0]?.value?.externalInvoiceReference;
+    const owner=evidence&&data.customers.find(c=>c.id===evidence.customerId);
+    const issuedCount=invoices.size;
+    if(owner&&evidence.company===company&&data.company===company&&evidence.date?.slice(0,7)===month&&
+       !owner.transactions?.some(r=>r.number===evidence.number)&&!Array.from(invoices.values()).some(r=>r.number===evidence.number)){
+      invoices.set('reference:'+evidence.number,{...evidence,customerName:owner.name,referenceOnly:true});
+    }
     const rows=matching([...invoices.values()],false).sort((a,b)=>b.date.localeCompare(a.date)||String(a.number).localeCompare(String(b.number)));
-    $('count').textContent=invoices.size+' issued'+(rows.length!==invoices.size?' · '+rows.length+' shown':'');
+    $('count').textContent=issuedCount+' issued'+(invoices.size>issuedCount?' · 1 reference':'')+(rows.length!==invoices.size?' · '+rows.length+' shown':'');
     $('content').innerHTML=table([['Invoice'],['Customer'],['Invoice Date'],['Type'],['Currency'],['Invoice Amount',true]],rows.map(row=>{
       const debit=row.invoiceKind==='STANDALONE_DN',charge=row.type==='CHARGE_INV'||debit,label=esc(row.number);
-      const invoice=charge?(/^[A-Za-z0-9_-]{10,200}$/.test(row.fileId||'')?'<a class="link" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/'+encodeURIComponent(row.fileId)+'/view">'+label+'</a>':label):'<button type="button" class="link" data-invoice="'+esc(row.id)+'">'+label+'</button>';
-      return '<tr><td>'+invoice+'</td><td>'+esc(row.customerName)+'</td><td>'+day(row.date)+'</td><td>'+(debit?'Debit Note':charge?'Charge':'Goods')+'</td><td>'+esc(row.currency)+'</td><td class="num">'+(Number.isSafeInteger(row.amountCents)?number(row.amountCents/100,2):'—')+'</td></tr>';
+      const invoice=row.referenceOnly?label:charge?(/^[A-Za-z0-9_-]{10,200}$/.test(row.fileId||'')?'<a class="link" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/'+encodeURIComponent(row.fileId)+'/view">'+label+'</a>':label):'<button type="button" class="link" data-invoice="'+esc(row.id)+'">'+label+'</button>';
+      return '<tr><td>'+invoice+'</td><td>'+esc(row.customerName)+'</td><td>'+day(row.date)+'</td><td>'+(row.referenceOnly?'AutoCount · Reference only · Pending verification':debit?'Debit Note':charge?'Charge':'Goods')+'</td><td>'+esc(row.currency)+'</td><td class="num">'+(Number.isSafeInteger(row.amountCents)?number(row.amountCents/100,2):'—')+'</td></tr>';
     }),'invoice-register');
   }
 
