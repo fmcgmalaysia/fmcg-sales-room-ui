@@ -122,6 +122,10 @@ function recordedInvoice(row){
     const docs=type=>'data-account-document="'+id+'" data-document-type="'+type+'"';
     const control=(entry,label)=>{
      if(entry.unavailable)return "";
+     if(row.historicalReadOnly && ['AUDIT','REQUEST','PAYMENT'].includes(entry.type))
+       return button('disabled aria-disabled="true" title="Finance actions are unavailable during reconciliation"',label,"po-lane-link");
+     if(row.historicalReadOnly && !entry.file)
+       return button('disabled aria-disabled="true" title="Verified document unavailable"',label,"po-lane-link");
      if(entry.file&&window.privatePurchasePdf?.previewControl)return window.privatePurchasePdf.previewControl(row,entry.file,label);
      const attr={AUDIT:files,REQUEST:review,PAYMENT:'data-account-proofs="'+id+'"'}[entry.type]||docs(({SO:"PI",INV:"INVOICE"})[entry.type]||entry.type);
      return button(attr,label,"po-lane-link");
@@ -132,7 +136,10 @@ function recordedInvoice(row){
       shortAudit:[files+' data-account-short-receipt',"Review shortage"],audit:[files,status.label==="Audit pending"?"Review &amp; close":"Review audit"]}[status.action];
     const paymentStep=status.action==="review"&&!isClosed(row)
       ?window.accountSettlement.primaryReceiptAction(row,"po-lane-action"):null;
-    const action=status.tone!=="green"?(paymentStep??(next?button(...next,"po-lane-action"):"")):"";
+    const action=row.historicalReadOnly
+      ? button('disabled aria-disabled="true" title="Finance actions are unavailable during reconciliation"',
+        "Pending verification","po-lane-action")
+      : status.tone!=="green"?(paymentStep??(next?button(...next,"po-lane-action"):"")):"";
     const render=mobile?window.poTaskLanes.renderMobile:window.poTaskLanes.render;
     const customers=purchaseFor(row);
     return render(row,{role:"ACCOUNT",status,customers,control,action,
