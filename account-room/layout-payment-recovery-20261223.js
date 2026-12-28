@@ -81,12 +81,22 @@ function recordedInvoice(row){
   let html=(desk?'<div class="heading"><h1>Supplier Accounts</h1></div>':title(names[view]||'Supplier Accounts',company,''))+(error?'<p class="account-notice error" role="alert">'+esc(error)+'</p>':'');
   if(data?.verifiedLedger?.company===company&&['creditor','history'].includes(view)){
    const ledger=data.verifiedLedger,history=view==='history';
-   const headings=history?['Document','Party','Event','Quantity','Amount','Settlement']:['P.O.','Supplier','Received','Purchase amount','Paid','Outstanding'];
-   const pending='Pending verification',moneyMYR=cents=>'MYR '+money(cents);
-   const lines=ledger.purchases.map(r=>history?[r.po,r.supplier,'Goods received',r.qty+' CTN',moneyMYR(r.cents),pending]:[r.po,r.supplier,r.qty+' CTN',moneyMYR(r.cents),pending,pending]);
+   const headings=history?['Document','Party','Event','Quantity','Amount','Settlement']:['P.O.','Supplier','Ordered','Received','Purchase amount','Paid','Outstanding'];
+   const pending='Pending verification',moneyMYR=cents=>Number.isSafeInteger(cents)?'MYR '+money(cents):pending;
+   const lines=[];
+   for(const r of ledger.purchases){
+    const received=Object.hasOwn(r,'received')?r.received:r.qty;
+    const paid=moneyMYR(r.paidCents);
+    const receivedText=Number.isSafeInteger(received)?received+' CTN':pending;
+    if(!history){lines.push([r.po,r.supplier,r.qty+' CTN',receivedText,moneyMYR(r.cents),paid,moneyMYR(r.balanceCents)]);continue;}
+    lines.push([r.po,r.supplier,'Purchase order',r.qty+' CTN',moneyMYR(r.cents),r.paymentStatus||pending]);
+    if(Number.isSafeInteger(received)&&received>0)lines.push([r.po,r.supplier,'Goods received',receivedText,received===r.qty?moneyMYR(r.cents):pending,paid]);
+    for(const p of r.payments||[])if(p.confirmed===true)lines.push([r.po,r.supplier,'Payment · '+p.date,'—',moneyMYR(p.cents),'Recorded']);
+    for(const c of r.credits||[])lines.push([r.po,r.supplier,'Credit note · '+c.number,'—',moneyMYR(c.cents),'Deduct']);
+   }
    const inv=ledger.invoice;
-   if(history&&inv)lines.push([inv.number,inv.customer,'AutoCount reference · '+inv.date,ledger.qty+' CTN',moneyMYR(inv.amountCents),pending]);
-   return title(names[view],company,'')+'<p class="account-notice" role="status">'+esc(error||ledger.scope+' · Read only · Payment records and credit notes pending verification.')+'</p><section class="panel account-purchases"><div class="table-scroll"><table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lines.map(items=>'<tr>'+items.map(val=>'<td>'+esc(val)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p>Purchases · '+esc(ledger.qty)+' CTN · '+moneyMYR(ledger.cents)+'</p></section>';
+   if(history&&inv)lines.push([inv.number,inv.customer,'AutoCount reference · '+inv.date,(inv.qty??ledger.qty)+' CTN',moneyMYR(inv.amountCents),pending]);
+   return title(names[view],company,'')+'<p class="account-notice" role="status">'+esc(error||ledger.scope+' · Read only · Unverified receipts and balances are marked pending.')+'</p><section class="panel account-purchases"><div class="table-scroll"><table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lines.map(items=>'<tr>'+items.map(val=>'<td>'+esc(val)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p>Purchases · '+esc(ledger.qty)+' CTN · '+moneyMYR(ledger.cents)+'</p></section>';
   }
   if(['dashboard','payments','bank'].includes(view))html+=cards(all,!!data);
   if(view==='bank')return html+'<section class="panel acc-empty">Cash balances and loan facilities are not set. No estimated balances are shown.</section>';
