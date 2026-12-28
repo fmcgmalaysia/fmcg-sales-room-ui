@@ -2768,6 +2768,13 @@ const stages=[
         desktopWorkspace.matches&&button.dataset.view==='pohistory'&&view==='history';
       button.classList.toggle('active',selected);
     });
+      if(view==='allocation-s3'&&data?.company===company&&data.allocationRead?.company===company&&Array.isArray(data.allocationRead.lines)){
+        const lines=data.allocationRead.lines;
+        const work=lines.filter(r=>r.loaded<r.requested),done=lines.filter(r=>r.loaded===r.requested);
+        const table=items=>'<div class="table-scroll"><table><thead><tr><th>Customer</th><th>Desk</th><th>Product</th><th>Source</th><th>Qty</th><th>Packed</th><th>Loaded</th></tr></thead><tbody>'+items.map(r=>'<tr>'+[r.customer,r.desk,r.name,r.po||'—',r.requested,r.packed,r.loaded].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+        app.innerHTML='<section class="purchase-allocation-launch"><div class="heading"><h1>Allocation</h1></div><section class="panel"><h2>Customer orders</h2>'+(work.length?table(work):'<p role="status">No open allocation tasks for the loaded records.</p>')+'</section><details class="panel"><summary>Loaded history · '+done.length+' products · '+done.reduce((n,r)=>n+r.loaded,0)+' CTN</summary>'+table(done)+'</details></section>';
+        return;
+      }
       if(view==='allocation-s3'){
         app.innerHTML='<section class="purchase-allocation-launch" aria-labelledby="purchase-allocation-title">'+
           '<div class="heading"><h1 id="purchase-allocation-title">Allocation</h1></div>'+

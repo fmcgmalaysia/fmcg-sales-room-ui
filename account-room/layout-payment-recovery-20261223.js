@@ -79,6 +79,15 @@ function recordedInvoice(row){
   const names={dashboard:'Financial Overview',payments:'Supplier Accounts',creditor:'Supplier Accounts',bank:'Cash & Facilities',history:'Transaction History',activity:'Audit Trail'},all=data?.orders||[];
   const desk=view==='creditor'&&!mobile;
   let html=(desk?'<div class="heading"><h1>Supplier Accounts</h1></div>':title(names[view]||'Supplier Accounts',company,''))+(error?'<p class="account-notice error" role="alert">'+esc(error)+'</p>':'');
+  if(data?.verifiedLedger?.company===company&&['creditor','history'].includes(view)){
+   const ledger=data.verifiedLedger,history=view==='history';
+   const headings=history?['Document','Party','Event','Quantity','Amount','Settlement']:['P.O.','Supplier','Received','Purchase amount','Paid','Outstanding'];
+   const pending='Pending verification',moneyMYR=cents=>'MYR '+money(cents);
+   const lines=ledger.purchases.map(r=>history?[r.po,r.supplier,'Goods received',r.qty+' CTN',moneyMYR(r.cents),pending]:[r.po,r.supplier,r.qty+' CTN',moneyMYR(r.cents),pending,pending]);
+   const inv=ledger.invoice;
+   if(history&&inv)lines.push([inv.number,inv.customer,'AutoCount reference · '+inv.date,ledger.qty+' CTN',moneyMYR(inv.amountCents),pending]);
+   return title(names[view],company,'')+'<p class="account-notice" role="status">'+esc(error||ledger.scope+' · Read only · Payment records and credit notes pending verification.')+'</p><section class="panel account-purchases"><div class="table-scroll"><table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lines.map(items=>'<tr>'+items.map(val=>'<td>'+esc(val)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p>Purchases · '+esc(ledger.qty)+' CTN · '+moneyMYR(ledger.cents)+'</p></section>';
+  }
   if(['dashboard','payments','bank'].includes(view))html+=cards(all,!!data);
   if(view==='bank')return html+'<section class="panel acc-empty">Cash balances and loan facilities are not set. No estimated balances are shown.</section>';
   if(view==='activity'){const events=data?.queryView==='AUDIT_TRAIL'?(data.queryItems||[]).map(item=>({...item.event,po:item.poNumber})):all.flatMap(row=>(row.history||[]).map(e=>({...e,po:row.number}))).sort((a,b)=>String(b.time).localeCompare(String(a.time)));return html+queryFilters(data,search,supplier,dateFrom,dateTo)+'<section class="panel"><div class="table-scroll"><table><thead><tr><th>Date &amp; Time</th><th>Staff</th><th>Action</th><th>P.O. No.</th><th>Details</th></tr></thead><tbody>'+events.map(e=>'<tr><td>'+esc(stamp(e.time))+'</td><td>'+esc(e.actor)+'</td><td>'+esc(e.action.replaceAll('_',' '))+'</td><td>'+esc(e.po)+'</td><td>'+esc(e.message)+'</td></tr>').join('')+(events.length?'':'<tr><td colspan="5" class="acc-empty">'+(data?'No audit events':error?'Audit Trail unavailable':'Loading audit events…')+'</td></tr>')+'</tbody></table></div></section>'+pagination(data);}
