@@ -1,5 +1,5 @@
 {
-  "version": "master-cost-invoice-warehouse-readback-20261229",
+  "version": "master-allocation-employee-20261229",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -662,6 +662,10 @@
     "support-room/support-invoice-payment-ready-20261229.html": "c8b9636b440ede0279167d22aaedbbba757315289d5588d2bc9989cab02bba19",
     "support-room/support-invoice-payment-ready-20261229.js": "980025f626cbc9f5758f9584fd75818242afb7ae928649fead111bf7d5bb06b9",
     "warehouse-room/warehouse-packed-history-20261229.html": "a6a4c799adf7a1cc15a6f2c3306028e2854bc52a442216bc207471c9d401be31",
-    "master-shared/warehouse-packed-history-20261229.js": "3ba26901161dacbf647e831280652a8c3bf37bca9f4e38ff17e283932eb7ca94"
+    "master-shared/warehouse-packed-history-20261229.js": "3ba26901161dacbf647e831280652a8c3bf37bca9f4e38ff17e283932eb7ca94",
+    "purchase-live/purchase-allocation-employee-20261229.html": "ce7e58c11967cd612c051217a83260d61c10f38059f8dd3340c6503d0335e099",
+    "purchase-live/allocation-employee-20261229.js": "c566e7bb882baad80efd327ec8c100ed2fcb03aa576072a69696ae32f2d15abb",
+    "purchase-live/allocation-workspace-20261229.js": "972ff5e999fa66af02f5ecc2eef44a4dace52f1e3a526ae479482a9d63ae4277",
+    "purchase-live/allocation-workspace-20261229.css": "31c5f30a34674d75b79c8c3217353887c14efbfc6a666bafc8342dfe45c53f32"
   }
 }
