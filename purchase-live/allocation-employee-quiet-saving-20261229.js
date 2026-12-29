@@ -156,7 +156,10 @@
   let mobileCustomerQuery = '', supplierDirectoryQuery = '';
   const workspaceReadIntervalMs = 10000;
   let backgroundReadFailures = 0, nextBackgroundRead = 0, lastWorkspaceReadAt = 0;
-  function allocationUi(previewOptions=null){if(!window.purchaseSupplierAllocation)return null;const options={workspace:()=>data,rowLabel:id=>{const index=roomRows().filter(row=>!row.procurementSource).findIndex(row=>row.id===id);return index<0?'':'ROW '+String(index+1).padStart(3,'0');},financeLocked:taskId=>{const task=data?.tasks.find(item=>item.id===taskId),order=poData?.orders.find(item=>item.taskIds.includes(taskId)),handoff=order?.procurementHandoff;return Boolean(task?.po&&!order||order?.procurementContentLocked||order?.invoiceChecked||order?.supplierAccount?.closed||handoff&&handoff.stage!=='LEGACY'&&!handoff.editable);},purchaseOrderStatus:taskId=>{
+  let issuedSplitSession=null;
+  function allocationUi(previewOptions=null){if(!window.purchaseSupplierAllocation)return null;
+    if(!previewOptions&&issuedSplitSession&&(modal.dataset.issuedSplit===issuedSplitSession.id||savePending?.operation==='AMEND_PO'))return issuedSplitSession.split;
+    const options={workspace:()=>data,rowLabel:id=>{const index=roomRows().filter(row=>!row.procurementSource).findIndex(row=>row.id===id);return index<0?'':'ROW '+String(index+1).padStart(3,'0');},financeLocked:taskId=>{const task=data?.tasks.find(item=>item.id===taskId),order=poData?.orders.find(item=>item.taskIds.includes(taskId)),handoff=order?.procurementHandoff;return Boolean(task?.po&&!order||order?.procurementContentLocked||order?.invoiceChecked||order?.supplierAccount?.closed||handoff&&handoff.stage!=='LEGACY'&&!handoff.editable);},purchaseOrderStatus:taskId=>{
     const task=data?.tasks.find(item=>item.id===taskId);
     return !task?.po||poData?.orders.some(order=>order.taskIds.includes(taskId))?'known':poLoading?'checking':'unavailable';
   },poLineCancellationBlock:taskId=>{
@@ -406,7 +409,7 @@
   function riskDeal(row){return !drafts.has(row.id)&&typeof row.gp==='number'&&Number.isFinite(row.gp)&&row.gp<0.06;}
   function reviewDraft(){const labels={supplierId:'Supplier',lpPc:'LP/Pc',lpCtn:'LP/Ctn',disc1:'Disc.1',disc2:'Disc.2',disc3:'Disc.3'},rows=[...drafts].flatMap(([id,item])=>{const current=data.tasks.find(row=>row.id===id);return Object.entries(item.changes).map(([key,value])=>`<tr><td>${esc(current?.name||id)}</td><td>${esc(labels[key]||key)}</td><td>${esc(current?.[key]??'—')}</td><td>${esc(value)}</td></tr>`);});formDialog('Review Saved Data','Review before saving',`<div class="notice">Compare the saved values with your draft. After reapplying the draft, select Save.</div><table class="rowlist"><thead><tr><th>Product</th><th>Field</th><th>Saved</th><th>Your draft</th></tr></thead><tbody>${rows.join('')}</tbody></table>${sequenceDraft?'<p>Current order: '+data.tasks.filter(row=>row.customerId===sequenceCustomerId&&!row.archived).map(row=>esc(row.id)).join(' → ')+'<br>Your order: '+sequenceDraft.map(esc).join(' → ')+'</p>':''}`,'<button class="btn primary" id="reapplyDraft">Reapply my changes</button>');}
   function reviewPriceDraft(){const keys=['lpPc','lpCtn','disc1','disc2','disc3'];formDialog('Unsaved Cost Edits','Input and save version retained', [...drafts].map(([id,item])=>{const row=data.tasks.find(row=>row.id===id);return '<section class="draft-price-row"><b>'+esc(row.name)+'</b><small>'+esc(row.barcode)+'</small>'+keys.map(key=>'<label>'+esc(key)+'<input data-money-task="'+esc(id)+'" data-money-field="'+key+'" value="'+esc(item.raw?.[key]??(key==='disc1'||key==='disc2'?num((item.changes[key]??row[key])*100)+'%':num(item.changes[key]??row[key])))+'"></label>').join('')+'</section>';}).join(''),'<button class="btn primary" id="legacyDraftSave">Save</button>','po');}
-  function cacheDraft(){if(!draftKey||typeof sessionStorage==='undefined')return false;try{if(!stockJobs.size&&!drafts.size&&!sequenceDraft&&!savePending&&!stopWaitingQueue.length&&!stopWaitingReadback&&!stopWaitingProblems.size&&!allocationUi()?.dirty()){sessionStorage.removeItem(draftKey);return true;}sessionStorage.setItem(draftKey,JSON.stringify({stockJobs:[...stockJobs.values()],stopWaitingQueue,stopWaitingReadback,stopWaitingProblems:[...stopWaitingProblems],customerId,drafts:[...drafts],sequenceDraft,sequenceVersions,sequenceCustomerId,displaySequenceDraft,displayOrderVersion,savePending,saveAttemptCount,saveOrigin,saveIssue,supplierAllocation:allocationUi()?.serialize()}));return true;}catch{showStatus('此浏览器无法暂存草稿，请完成保存后再关闭网页。',true);return false;}}
+  function cacheDraft(){if(!draftKey||typeof sessionStorage==='undefined')return false;try{if(!stockJobs.size&&!drafts.size&&!sequenceDraft&&!savePending&&!stopWaitingQueue.length&&!stopWaitingReadback&&!stopWaitingProblems.size&&!allocationUi()?.dirty()){sessionStorage.removeItem(draftKey);return true;}sessionStorage.setItem(draftKey,JSON.stringify({stockJobs:[...stockJobs.values()],stopWaitingQueue,stopWaitingReadback,stopWaitingProblems:[...stopWaitingProblems],customerId,drafts:[...drafts],sequenceDraft,sequenceVersions,sequenceCustomerId,displaySequenceDraft,displayOrderVersion,savePending,saveAttemptCount,saveOrigin,saveIssue,supplierAllocation:supplierAllocation?.serialize()}));return true;}catch{showStatus('此浏览器无法暂存草稿，请完成保存后再关闭网页。',true);return false;}}
   const saveTimings=new Map();
   function recordSaveTiming(current,phase){const id=current?.requestId,entry=saveTimings.get(id);if(!entry)return;if(phase==='RECEIPT')entry.receiptMs=performance.now()-entry.started;console.info('PURCHASE_SAVE_TIMING',{requestId:id,operation:current.operation||current.type,phase,elapsedMs:Math.round(performance.now()-entry.started),receiptMs:entry.receiptMs==null?null:Math.round(entry.receiptMs),readbackMs:entry.receiptMs==null?null:Math.round(performance.now()-entry.started-entry.receiptMs)});}
   function retainConfirmedSupplierForm(completed,result,ownsDialog,stillAtOrigin){
@@ -419,7 +422,7 @@
     supplierContext.saved=result.unchanged!==true;
     return true;
   }
-  function finishSave(result){if(afterPdf.has(savePending))return continuePayment(savePending,result);stockResult(savePending);recordSaveTiming(savePending,'RECEIPT');const completed=savePending,unchanged=isSupplierSave(completed)&&result.unchanged===true,allocationHandled=allocationUi()?.receipt(savePending,result),ownsDialog=saveDialog?.content===document.querySelector('#dialogContent'),stillAtOrigin=saveOrigin&&view===saveOrigin.view&&customerId===saveOrigin.customerId&&activeCustomer===saveOrigin.activeCustomer;
+  function finishSave(result){if(savePending?.operation==='AMEND_PO')return finishIssuedAmendment(result);if(afterPdf.has(savePending))return continuePayment(savePending,result);stockResult(savePending);recordSaveTiming(savePending,'RECEIPT');const completed=savePending,unchanged=isSupplierSave(completed)&&result.unchanged===true,allocationHandled=allocationUi()?.receipt(savePending,result),ownsDialog=saveDialog?.content===document.querySelector('#dialogContent'),stillAtOrigin=saveOrigin&&view===saveOrigin.view&&customerId===saveOrigin.customerId&&activeCustomer===saveOrigin.activeCustomer;
     if(!allocationHandled&&stillAtOrigin&&modal.open&&ownsDialog){if(completed?.operation==='ADD_SOURCE'&&completed.input?.draftPlan===true)reopenSourcesTaskId=completed.input.parentTaskId;else if(completed?.operation==='QUANTITY_CASE'&&completed.input.customerShortfallRoute==='ALLOCATE'){const source=data.tasks.find(row=>row.quantityCases?.some(item=>item.id===completed.input.id));reopenShortfallAllocation=source?.customerDemandTaskId||source?.id||null;}else if(completed?.operation==='PLAN'&&(completed.input?.prices||completed.input?.withdraw===true)){const source=data.tasks.find(row=>row.id===completed.input.taskId);reopenSourcesTaskId=source?.customerDemandTaskId||source?.id||null;}}
     for(const edit of completed?.input?.edits||[]){const draft=drafts.get(edit.taskId);if(draft&&draft.version===edit.version&&JSON.stringify(draft.changes)===JSON.stringify(edit.changes))drafts.delete(edit.taskId);}
     if(completed?.input?.customerId===sequenceCustomerId&&JSON.stringify(completed.input.taskIds)===JSON.stringify(sequenceDraft)){sequenceDraft=null;sequenceVersions=null;sequenceCustomerId='';displaySequenceDraft=null;displayOrderVersion=null;selectedDisplayRows.clear();}
@@ -859,6 +862,7 @@ const stages=[
   }
   function formDialog(title,sub,body,buttons='',kind='',supplier=''){
     clearPoPreview();
+    delete modal.dataset.issuedSplit;
     modal.classList.remove('split-origin-dialog','receipt-feedback-dialog');
     modal.classList.toggle('po-payment-readonly',kind==='po-payment-readonly');
     parkSaveDialog();
@@ -1472,24 +1476,58 @@ const stages=[
             result.poRevision!==order.poRevision||result.financeRevision!==order.financeRevision||
             result.tasks?.length!==1||result.tasks[0].id!==button.dataset.issuedSplitPreview)
             throw Error('P.O. changed. Reopen it before reviewing the split.');
+          const line=result.tasks[0],canEdit=result.allowEdit===true,canSave=result.allowSave===true;
           const split=allocationUi({
-            workspace:()=>result,financeLocked:()=>true,purchaseOrderStatus:()=> 'known',
-            poLineCancellationBlock:()=> 'Read-only review.',rowLabel:()=>'',cache:()=>true,
-            mutate:()=>false,read:async()=>{throw Error('Read-only review.');},savePending:()=>null
+            workspace:()=>result,financeLocked:()=>!canEdit,purchaseOrderStatus:()=> 'known',
+            poLineCancellationBlock:()=> 'Cancellation is unavailable in this editor.',
+            rowLabel:()=>'',cache:()=>true,canQueueSave:()=>false,allowWrite:()=>canSave,
+            mutate:(kind,args)=>sendIssuedAmendment(result,line,kind,args),
+            read:async()=>{throw Error('Additional files are unavailable in this editor.');}
           });
           if(!split)throw Error('The original supplier split is unavailable.');
-          split.open(result.tasks[0].id);
+          split.open(line.id);
+          const id=result.poId+'/'+line.id;
+          issuedSplitSession={id,split};
+          modal.dataset.issuedSplit=id;
           const dialogContent=document.querySelector('#dialogContent');
-          for(const item of dialogContent.querySelectorAll('input,select,textarea,button')){
+          if(!canEdit)for(const item of dialogContent.querySelectorAll('input,select,textarea,button')){
             if(item.id!=='closeModal')item.disabled=true;
           }
           const issue=dialogContent.querySelector('#allocationIssue');
-          if(issue)issue.textContent='Read-only review of the current signed P.O.';
+          if(issue&& !canSave)issue.textContent=canEdit?'Review the editing controls. Save is not enabled in this release.':'Read-only review of the current signed P.O.';
         }catch(error){
           if(button.isConnected){status.textContent=String(error?.message||'Unable to open the original split.');button.disabled=false;}
         }
       });
     }
+  }
+  function sendIssuedAmendment(result,line,kind,args){
+    const input=args?.input;
+    if(result.allowSave!==true||kind!=='PURCHASE_SAVE_REQUEST'||args.operation!=='PLAN'||input?.taskId!==line.id||
+      input.cancelPoLine||input.withdraw||input.draftPlan||input.supplierId!==line.supplierId||
+      input.transportMode!==line.procurement.transportMode||input.planRevision!==line.procurement.revision||
+      input.version!==line.editVersion||!Number.isSafeInteger(input.totalCtn)||input.totalCtn<1)return false;
+    return mutate('PURCHASE_ORDER_SAVE_REQUEST',{operation:'AMEND_PO',input:{
+      action:'AMEND_PO',id:result.poId,poRevision:result.poRevision,financeRevision:result.financeRevision,
+      edits:[{taskId:line.id,positionVersion:Number(line.editVersion),planRevision:line.procurement.revision,
+        qty:input.totalCtn,costing:input.costing,reason:input.reason}]
+    }});
+  }
+  function finishIssuedAmendment(result){
+    const pending=savePending;
+    if(!pending||result.requestId!==pending.requestId||result.poId!==pending.input.id)return;
+    recordSaveTiming(pending,'RECEIPT');
+    savePending=null;saveAttemptCount=null;saveOrigin=null;saveDialog=null;saveInFlight=false;saveCheckPending=false;saveIssue='';
+    if(modal.open&&modal.dataset.issuedSplit===issuedSplitSession?.id)modal.close();
+    issuedSplitSession=null;cacheDraft();paintSaveTracker();document.querySelector('#companySelect').disabled=false;
+    showStatus('P.O. saved. Checking the revised document…');
+    readOperation('PURCHASE_ORDERS_REQUEST',{refreshPoId:result.poId}).then(value=>{
+      if(company!==pending.company)return;
+      const row=value.orders?.find(item=>item.id===result.poId);
+      if(!row||row.poRevision!==result.requestId)throw Error('The revised P.O. has not been read back.');
+      if(poData?.company===pending.company)poData={...poData,orders:poData.orders.map(item=>item.id===row.id?row:item)};
+      render();showStatus('P.O. saved · '+row.number);
+    }).catch(()=>showStatus('P.O. saved. Reopen the original number to check the revised document.',true));
   }
   function legacyPurchaseOrderDetails(first){
     const rows=data.tasks.filter(row=>row.po===first.po&&row.supplierId===first.supplierId),totals=window.purchaseTaskGrid.totals(rows),products=new Set(rows.map(row=>JSON.stringify([row.barcode,row.packing]))).size,customers=new Set(rows.map(row=>row.customerId)).size;
@@ -3617,7 +3655,10 @@ const stages=[
     if(control.id==='poDocsHelp')return;
     if(control.dataset.wbAdjust){
       const row=poData.orders.find(item=>item.id===control.dataset.wbAdjust);
-      if(!row||window.poTaskLanes.deskFacts(row).locked)return;
+      if(!row)return;
+      if(row.company==='NCT'&&row.poRevision&&row.financeRevision&&row.taskIds?.length&&shareablePurchasePdf(row)?.systemIssued===true)
+        return reviewPo(row.taskIds[0]);
+      if(window.poTaskLanes.deskFacts(row).locked)return;
       const lines=row.reviewLines||row.receiptLines||[];
       if(!lines.length)return mobilePoDetail(row.id,'po');
       const html=lines.map(line=>'<p><button class="btn" data-plan-source="'+esc(line.taskId)+'">'+esc(line.name||line.barcode||line.taskId)+' · '+esc(line.qty??line.planned)+' CTN · Edit plan</button></p>').join('');
