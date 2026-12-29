@@ -562,7 +562,7 @@
       if(!state||!api.modal().open||!api.modal().classList.contains('supplier-allocation-dialog'))return;
       const button=api.modal().querySelector('#applySupplierAllocation');
       if(!button)return;
-      button.disabled=state.running||Boolean(state.requiresReview)||Boolean(api.savePending()&&!background&&!api.stockWriting());
+      button.disabled=api.allowWrite?.()===false||state.running||Boolean(state.requiresReview)||Boolean(api.savePending()&&!background&&!api.stockWriting());
       syncSupplierActions();
       paintReferences();
     }
@@ -990,7 +990,7 @@
       if(control.dataset.allocationAmend){const row=state?.rows.find(item=>item.key===control.dataset.allocationAmend),saved=workspace().tasks.find(item=>item.id===row?.taskId);if(!row||!saved?.po||state.running||state.current||api.savePending()||sourceLocked(row)||row.amending)return true;if(saved.editVersion!==row.version){pause('The purchase source changed. Your draft is retained. Review the latest values.');return true;}row.amending=true;state.issue='Amending P.O.';state.issueTone='pending';renderRows();api.cache();return true;}
 
       if(control.dataset.allocationCatch){reference(control.dataset.allocationCatch);return true;}
-      if(control.id==='applySupplierAllocation'){if(!state||state.running||state.current||state.requiresReview||api.savePending()&&!background&&!api.stockWriting())return true;
+      if(control.id==='applySupplierAllocation'){if(api.allowWrite?.()===false)return true;if(!state||state.running||state.current||state.requiresReview||api.savePending()&&!background&&!api.stockWriting())return true;
         const candidates=unsavedSources();
         const zero=candidates.find(row=>row.amending&&/^0+$/.test(row.qty.trim()));
         if(zero){
