@@ -1447,7 +1447,23 @@ const stages=[
     return data.tasks.some(t=>t.po===first.po&&t.supplierId===first.supplierId&&allocationUi()?.sourceDirty(t.id));
   }
   async function reviewPo(id){
-    const first=data.tasks.find(row=>row.id===id);if(!first?.po)return;
+    const first=data.tasks.find(row=>row.id===id);
+    if(!first?.po){
+      // An issued S3 line may no longer be listed under the active Purchase Tasks.
+      const matches=poData?.orders?.filter(row=>row.company==='NCT'&&row.company===company&&
+        !row.cancelled&&row.taskIds?.includes(id))||[];
+      const order=matches.length===1?matches[0]:null;
+      const file=shareablePurchasePdf(order);
+      if(!order||file?.systemIssued!==true)return;
+      formDialog('Review P.O.',order.number,'<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>','','po');
+      const preview=document.querySelector('#issuePoPreview');
+      try{
+        await showStoredPurchasePdf(preview,id,{number:order.number,fileId:file.fileId});
+      }catch(_){
+        if(modal.open&&preview.isConnected)preview.textContent='Unable to open this private P.O. PDF.';
+      }
+      return;
+    }
     formDialog('Review P.O.',first.po,'<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>','','po');
     const preview=document.querySelector('#issuePoPreview');
     let knownOrder=poData?.orders.find(row=>row.number===first.po&&
