@@ -1,5 +1,5 @@
 {
-  "version": "master-allocation-employee-20261229",
+  "version": "master-purchase-remaining-saving-append-20261229",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -666,6 +666,9 @@
     "purchase-live/purchase-allocation-employee-20261229.html": "ce7e58c11967cd612c051217a83260d61c10f38059f8dd3340c6503d0335e099",
     "purchase-live/allocation-employee-20261229.js": "c566e7bb882baad80efd327ec8c100ed2fcb03aa576072a69696ae32f2d15abb",
     "purchase-live/allocation-workspace-20261229.js": "972ff5e999fa66af02f5ecc2eef44a4dace52f1e3a526ae479482a9d63ae4277",
-    "purchase-live/allocation-workspace-20261229.css": "31c5f30a34674d75b79c8c3217353887c14efbfc6a666bafc8342dfe45c53f32"
+    "purchase-live/allocation-workspace-20261229.css": "31c5f30a34674d75b79c8c3217353887c14efbfc6a666bafc8342dfe45c53f32",
+    "purchase-live/allocation-employee-quiet-saving-20261229.js": "90d3eb0a93bed4fc2db7cf2b2ec7b57052731496697f9f0b86d99044039d2250",
+    "purchase-live/purchase-allocation-employee-quiet-saving-20261229.html": "e360ebfa932324a64531b875deb2a5b28394f446486e2e2954f30282db271769",
+    "purchase-live/supplier-allocation-remaining-20261229.js": "8a05687c2ce25c83e6fc11fb29dcb6ac46c4541cec071af095a2fc348c7f5dbc"
   }
 }
