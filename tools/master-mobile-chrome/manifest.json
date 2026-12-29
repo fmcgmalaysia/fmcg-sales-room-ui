@@ -1,5 +1,5 @@
 {
-  "version": "purchase-opening-stock-cost-20261229",
+  "version": "master-cost-invoice-warehouse-readback-20261229",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -656,8 +656,12 @@
     "purchase-live/purchase-allocation-s3-20261228-verified-receipts-dashboard.html": "22e17997844bc3b9089dc16fe33c7dd8312e70cbb4ddd210454338eed9a44788",
     "purchase-live/allocation-s3-workroom-verified-receipts-dashboard-20261228.js": "79dc7dafc59c05b235c184b583c980e8a6f8acb49f914c5790ef28a3d929764c",
     "purchase-live/dashboard-verified-receipts-20261228.js": "fa7539c18ff6610bd050bf924609a1c6afdb2cac52d1f5e9196de2267731192e",
-    "purchase-live/purchase-opening-stock-cost-20261229.html": "3a8f99d2515e432c46add297d3ee23ba4d62aa73d8419569d054c7ce3e3372d6",
     "purchase-live/allocation-s3-workroom-opening-cost-20261229.js": "d01c6239de59810d61bb5199ab5506f3db57fed8e3f68a55c8103bbbef124581",
-    "purchase-live/task-grid-opening-stock-cost-20261229.js": "0efc55624cf26dad11584358bf303643d899333dfb54676c9c47f0ab35a6a935"
+    "purchase-live/purchase-opening-stock-cost-20261229.html": "3a8f99d2515e432c46add297d3ee23ba4d62aa73d8419569d054c7ce3e3372d6",
+    "purchase-live/task-grid-opening-stock-cost-20261229.js": "0efc55624cf26dad11584358bf303643d899333dfb54676c9c47f0ab35a6a935",
+    "support-room/support-invoice-payment-ready-20261229.html": "c8b9636b440ede0279167d22aaedbbba757315289d5588d2bc9989cab02bba19",
+    "support-room/support-invoice-payment-ready-20261229.js": "980025f626cbc9f5758f9584fd75818242afb7ae928649fead111bf7d5bb06b9",
+    "warehouse-room/warehouse-packed-history-20261229.html": "a6a4c799adf7a1cc15a6f2c3306028e2854bc52a442216bc207471c9d401be31",
+    "master-shared/warehouse-packed-history-20261229.js": "3ba26901161dacbf647e831280652a8c3bf37bca9f4e38ff17e283932eb7ca94"
   }
 }
