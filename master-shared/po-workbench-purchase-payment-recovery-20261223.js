@@ -510,7 +510,9 @@ function deskFacts(row) {
     const poMatchesRequest=submitted&&hand.submitted&&!blocked&&Number.isSafeInteger(req?.requestedCents)&&
       req.requestedCents>0&&f.delta!==null&&Math.abs(f.delta)<=100;
     const poTone=terminal||locked?'done':f.mismatch||f.missing?'urgent':poMatchesRequest?'matched':'edit';
-    add('PO','P.O.',poTone,!finance?(f.missing?action:adjust):'');
+    const canOpenSignedPreview=!finance&&row.company==='NCT'&&row.poRevision&&row.financeRevision&&
+      row.taskIds?.length&&docs.some(file=>file.type==='PO'&&file.systemIssued===true);
+    add('PO','P.O.',poTone,canOpenSignedPreview?trigger('data-wb-adjust="'+id+'"','P.O.'):!finance?(f.missing?action:adjust):'',Boolean(canOpenSignedPreview));
     const fileStep=(type,text,section)=>{
       const error=row.documentIssues?.some(i=>i.status!=='RESOLVED'&&docs.some(d=>d.fileId===i.fileId&&d.type===type));
       const file=(!finance&&docs.find(d=>d.type===type&&d.paymentBasisLocked))||docs.find(d=>d.type===type);
