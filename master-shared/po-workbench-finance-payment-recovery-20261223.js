@@ -544,7 +544,9 @@ function deskFacts(row) {
     items.reverse().sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
     const line=(entry,index)=>{
       const stamp=formatStamp(entry.at)||dayLabel(entry.at);
-      const link=entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,'View proof'+(all.length>1?' '+(i+1):''))||'').join(''):
+      const storedIssuedPo=!finance&&row.company==='NCT'&&entry.type==='PO'&&entry.file?.systemIssued===true&&entry.file.linked===true;
+      const link=storedIssuedPo?(window.privatePurchasePdf?.previewControl(row,entry.file,'View P.O.')||''):
+        entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,'View proof'+(all.length>1?' '+(i+1):''))||'').join(''):
         ['EDIT','LOCK'].includes(entry.type)||entry.unavailable?'':control(entry,esc(entry.type==='REQUEST'?'View request':entry.type==='AUDIT'?'View audit':'View '+(stepNames[entry.type]||entry.label)));
       const amount=money(entry.cents??(entry.type==='PO'&&!entry.unavailable?f.po:null));
       const documentName=[entry.label,entry.number].filter(Boolean).join(' · ');
@@ -559,7 +561,8 @@ function deskFacts(row) {
     const records=items.map(line),terms=row.termDays===0?'Prepayment':row.termDays>0?row.termDays+' days':'Not recorded';
     const due=row.paymentHandoff?.financeBasis?.dueDate||paymentRequest(row)?.due;
     const amount=finance?req?.requestedCents:f.po;
-    const caption=[qty!=null?qty+' CTN':'',finance&&due?'Due '+dayLabel(due):''].filter(Boolean).join(' · ');
+    const orderAmountCaption=finance&&Number.isSafeInteger(row.totalCents)?'P.O. '+money(row.totalCents):'';
+    const caption=[orderAmountCaption,qty!=null?qty+' CTN':'',finance&&due?'Due '+dayLabel(due):''].filter(Boolean).join(' · ');
     const sub=terminal?'':!finance&&lockNow?'Editable until Finance locks':!finance&&requestActive&&f.bases[0]?'Basis · '+docNames[f.bases[0].type]:onlyOther?'Waiting for '+status.owner:lockNow?'Requested by '+(hand.submission?.by||'Purchase'):partial?money(paid)+' paid':status.owner;
     const head='<div class="wb-row"><div class="wb-num"></div><div>'+orderLink+'<div class="wb-supplier">'+esc(row.supplierName||row.supplierShortName)+'</div><div class="wb-sub">Terms · '+esc(terms)+'</div>'+headingExtra+'</div>'+
       '<div class="wb-customer">'+desktopCustomers(row)+'</div>'+
