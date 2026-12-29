@@ -544,9 +544,7 @@ function deskFacts(row) {
     items.reverse().sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
     const line=(entry,index)=>{
       const stamp=formatStamp(entry.at)||dayLabel(entry.at);
-      const storedIssuedPo=!finance&&row.company==='NCT'&&entry.type==='PO'&&entry.file?.systemIssued===true&&entry.file.linked===true;
-      const link=storedIssuedPo?(window.privatePurchasePdf?.previewControl(row,entry.file,'View P.O.')||''):
-        entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,'View proof'+(all.length>1?' '+(i+1):''))||'').join(''):
+      const link=entry.payment?validProofs(entry.payment).map((file,i,all)=>window.privatePurchasePdf?.control(row,file,entry.payment.id,'View proof'+(all.length>1?' '+(i+1):''))||'').join(''):
         ['EDIT','LOCK'].includes(entry.type)||entry.unavailable?'':control(entry,esc(entry.type==='REQUEST'?'View request':entry.type==='AUDIT'?'View audit':'View '+(stepNames[entry.type]||entry.label)));
       const amount=money(entry.cents??(entry.type==='PO'&&!entry.unavailable?f.po:null));
       const documentName=[entry.label,entry.number].filter(Boolean).join(' · ');
