@@ -479,7 +479,7 @@
     }catch(_){output.textContent='Unconfirmed 未确认';}
     finally{button.disabled=false;}
   });
-  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
+  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT','COVO_ALLOCATION_READBACK_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
   const detachedSplitSave=()=>Boolean(savePending?.allocationRootId&&!saveDialog);
   function freezeDialog(frozen){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting()||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
   function saveButtonState(busy){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting())return;for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','issuePurchaseOrder','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
@@ -2892,7 +2892,31 @@ const stages=[
         },
         check:saveRef=>readOperation('COVO_ALLOCATION_STATUS_REQUEST',{saveRef}),
         clear:()=>sessionStorage.removeItem(key),
-        refresh:()=>request(true,true,false)
+
+        refresh:async(ref,version)=>{
+          const expectedCompany=company;
+          const result=await readOperation('COVO_ALLOCATION_READBACK_REQUEST',{saveRef:ref});
+          if(company!==expectedCompany||window.allocationViewState?.company!==company)return null;
+          const merge=function mergeAllocationReadback(model, result, ref, receiptVersion) {
+  if (!model || result?.company !== model.company || result.requestId !== ref ||
+      !Number.isSafeInteger(receiptVersion) || !Number.isSafeInteger(result.version) || result.version < receiptVersion ||
+      !result.position || !Array.isArray(result.lines) || !result.lines.length ||
+      !Array.isArray(result.verifiedStockCosts)) return null;
+  const previousVersion = model.positionVersions?.[result.position];
+  if (Number.isSafeInteger(previousVersion) && result.version < previousVersion) return model;
+  const replacements = new Map(result.lines.map(line => [line.taskId, line]));
+  if (replacements.size !== result.lines.length ||
+      result.lines.some(line => !line.taskId || line.verified !== true) ||
+      result.verifiedStockCosts.some(row => !replacements.has(row.taskId)) ||
+      [...replacements.keys()].some(id => !model.lines.some(line => line.taskId === id))) return null;
+  return {...model, positionVersions:{...model.positionVersions,[result.position]:result.version},
+    lines:model.lines.map(line => replacements.get(line.taskId)??line),
+    verifiedStockCosts:[...(model.verifiedStockCosts??[]).filter(row=>!replacements.has(row.taskId)),...result.verifiedStockCosts]};
+};
+          const next=merge(data?.allocationRead,result,ref,version);
+          if(next)data={...data,allocationRead:next};
+          return next;
+        }
       };
       window.mountAllocationWorkspace(app,data?.allocationRead?.company===company?data.allocationRead:null,window.allocationViewState);
       return;

@@ -178,8 +178,10 @@
  const confirmation='Confirming the original save. Your input is retained.';
  const message=text=>{document.querySelector('#settlementError').textContent=text;};
  function finish(){
+  const original=pending;
   clearTimeout(recovery?.timer);recovery=null;pending=null;saving=false;
-  lock(false);dialog.close();document.querySelector('#accountRefresh')?.click();
+  lock(false);dialog.close();
+  if(!window.accountSettlementReadback?.(original))document.querySelector('#accountRefresh')?.click();
  }
  function continueCheck(){
   const state=recovery;

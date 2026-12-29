@@ -105,10 +105,19 @@
       if(state.job!==attempt)return;
       const company=model?.company??state.company;
       if(result?.requestId===attempt.ref&&result?.company===company&&result.ok===true){
+        let next;
+        try{next=await state.service.refresh(attempt.ref,result.version);}catch{}
+        if(state.job!==attempt)return;
+        if(!next){
+          attempt.checking=false;
+          state.feedback='Allocation saved. Check the original Ref to refresh this line.';
+          host.mountAllocationWorkspace(root,model,state);
+          return;
+        }
         state.job=null;
         state.service.clear?.();
         state.feedback='Allocation saved. Ref '+attempt.ref;
-        state.service.refresh();
+        host.mountAllocationWorkspace(root,next,state);
       }else if(result?.requestId===attempt.ref&&result?.company===company&&
         !result.pending&&(result.attemptNotStarted||result.status==='NOT_SAVED')){
         state.job=null;

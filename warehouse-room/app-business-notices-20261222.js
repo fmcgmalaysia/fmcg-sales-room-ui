@@ -40,13 +40,24 @@ function showReceivingReadError(message){
  if (!staffConfirmed) $('staff').textContent = staffLabel;
  notice(explanation, true, true);
 }
-function request(quiet=false,automaticIncoming=false,refreshEntry=false){
+function mergeWarehouseReceipt(rows, company, scope, result) {
+  const order = result.orders?.[0];
+  if (!scope?.poId || result.company !== company || result.scopePoId !== scope.poId ||
+      result.orders?.length !== 1 || order.id !== scope.poId || order.company !== company ||
+      order.version === scope.priorVersion ||
+      scope.receiptId && !order.history?.some(event => event.id === scope.receiptId)) return null;
+  if (!rows.some(current => current.id === scope.poId && current.company === company)) return null;
+  return rows.map(current => current.id === scope.poId && current.company === company ? order : current);
+}
+let scopedReceiptRead=null;
+function request(quiet=false,automaticIncoming=false,refreshEntry=false,scope=null){
  if(view==='issues'){window.masterStockExceptions?.open();return;}
  if(deliveryView(view)&&window.warehousePackingTab){window.warehousePackingTab.refresh();return;}
  if(view==='stock'){window.warehouseStockTab?.refresh();return;}if(view==='dispatch'){window.warehouseDispatch.refresh();return;}if(saving||$('entry').open&&!refreshEntry)return;
  automaticReceivingRead=automaticIncoming;
  if(view==='receiving')lastReceivingRead=Date.now();
- readRequest=crypto.randomUUID();const packet={type:'WAREHOUSE_ORDERS_REQUEST',company,requestId:readRequest};let attempts=0;
+ readRequest=crypto.randomUUID();scopedReceiptRead=scope;
+ const packet={type:'WAREHOUSE_ORDERS_REQUEST',company,requestId:readRequest,...(scope?{poId:scope.poId}:{})};let attempts=0;
  if(quiet!==true)notice('Loading receiving orders 正在读取收货订单…',false,true);
  function send(){
   attempts++;$('refresh').disabled=true;$('refresh').hidden=true;parent.postMessage(packet,'*');clearTimeout(readTimer);
@@ -365,7 +376,7 @@ function fieldReceiptFeedback(message,retry=false){
 }
 function refreshFieldReceipt(){
  fieldReceiptFeedback('Receipt saved · Refreshing items…');
- request(true,false,true);
+ request(true,false,true,company==='NCT'?fieldReceiptRefresh:null);
 }
 function showFieldReceiptRefreshError(){
  if(fieldReceiptRefresh)fieldReceiptFeedback('Receipt saved · Items could not refresh.',true);
@@ -613,8 +624,10 @@ function finishReceipt(result){
  }
  setSaving(false);$('entry').close();
  if(backgroundReceipt){backgroundReceipt=false;receiptFeedback('Receipt saved · '+selected.number);}
- if(view==='receiving'||view==='history')request();
- else receiptNeedsRefresh=true;
+ if(view==='receiving'||view==='history'){
+   const scope=company==='NCT'&&selected?{poId:selected.id,priorVersion:selected.version,receiptId:result.receiptId}:null;
+   request(false,false,false,scope);
+ }else receiptNeedsRefresh=true;
 }
 function scheduleReceiptCheck(){
  const state=receiptRecovery;
@@ -702,9 +715,13 @@ window.addEventListener('message',event=>{if(event.source!==parent)return;const 
  if(message.type==='WAREHOUSE_ORDERS_RESULT'&&message.requestId===readRequest){clearTimeout(readTimer);$('refresh').disabled=false;
  if(automaticReceivingRead&&!canRefreshIncoming())return;
  if(!message.ok){showReceivingReadError(message);showFieldReceiptRefreshError();return;}
- const result=message.result;
+ let result=message.result;
  if(result?.company!==company||!Array.isArray(result.orders)){$('refresh').hidden=false;notice('收货数据不完整，请重试。',true);showFieldReceiptRefreshError();return;}
- requestPendingCbm(result.orders);
+ if(scopedReceiptRead){
+   const merged=mergeWarehouseReceipt(rows,company,scopedReceiptRead,result);
+   if(!merged){notice('Receipt saved. Selected purchase order could not refresh.',true,true);showFieldReceiptRefreshError();return;}
+   result={...result,orders:merged,customerLines,deliveryTasks,receiptHistoryReview:JSON.parse(receivingSnapshot||'[]')[3]??[]};
+ }else requestPendingCbm(result.orders);
  const snapshot=JSON.stringify([company,result.staff?.staffName,result.orders,result.receiptHistoryReview||[]]);
  $('readAt').textContent='Master CMS · '+timestamp(result.readAt);
  if(automaticReceivingRead&&snapshot===receivingSnapshot&&!$('notice').classList.contains('error'))return;

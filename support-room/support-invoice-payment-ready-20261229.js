@@ -2382,6 +2382,35 @@ if(retry&&queue.refreshError&&!queue.error){
     load(undefined,true,true);
     return true;
   }
+function mergeSupportDeskGroup(prior, scoped, company, customerId) {
+ if(prior?.company!==company||scoped?.company!==company||scoped.scopeCustomerId!==customerId||
+    scoped.desks?.length!==1||scoped.desks[0]?.customerId!==customerId||!scoped.desks[0].revision||
+    !prior.desks?.some(desk=>desk.customerId===customerId))throw Error('Check the selected Desk.');
+ const oldTasks=new Set(prior.lines.filter(line=>line.customerId===customerId).map(line=>line.taskId));
+ const newTasks=new Set(scoped.lines.map(line=>line.taskId));
+ if(newTasks.size!==scoped.lines.length||oldTasks.size!==newTasks.size||[...oldTasks].some(id=>!newTasks.has(id))||
+    scoped.lines.some(line=>line.customerId!==customerId))throw Error('Original order group changed.');
+ const result={...prior,externalInvoiceReference:scoped.externalInvoiceReference,documentState:scoped.documentState,readiness:scoped.readiness};
+ for(const key of ['lines','desks','customers','tasks','lists','shipments','deskSummaries','invoiceDesks']){
+  const before=prior[key]??[],after=scoped[key]??[];
+  if(!Array.isArray(before)||!Array.isArray(after))throw Error('Check the selected Desk projection.');
+  const originalInvoices=new Set((prior.shipments??[]).filter(row=>row.customerId===customerId).map(row=>row.id));
+  const currentInvoices=new Set((scoped.shipments??[]).filter(row=>row.customerId===customerId).map(row=>row.id));
+  const belongs=(row,invoices)=>row.customerId===customerId||key==='customers'&&row.id===customerId||
+   key==='deskSummaries'&&newTasks.has(row.taskId)||key==='invoiceDesks'&&invoices.has(row.invoiceId);
+  if(after.some(row=>!belongs(row,currentInvoices)))throw Error('Desk result contains another customer.');
+  // Replace the affected group in place, so other groups keep their previous order.
+  let inserted=false;
+  result[key]=before.flatMap(row=>{
+   if(!belongs(row,originalInvoices))return [row];
+   if(inserted)return [];
+   inserted=true;
+   return after;
+  });
+  if(!inserted)result[key].push(...after);
+ }
+ return result;
+}
   async function load(parts,quiet=false,fromResume=false,forceProjection=false,fromDashboard=false,backgroundDeskQueue=null,retainDeskRows=false){
     resumeNeeded=false;
     if(!data)initialOrdersVisible=false;
@@ -2390,15 +2419,20 @@ if(retry&&queue.refreshError&&!queue.error){
     const requested=new Set(Array.isArray(parts)&&cache?parts:[0,1,2,3,4,5]);for(const active of activeReadSets.values())for(const index of active)requested.add(index);activeReadSets.set(sequence,requested);
     const types=['FULFILMENT_READ_REQUEST','PACKING_READ_REQUEST','SUPPORT_BOOKING_READ_REQUEST','SUPPORT_INVOICE_READ_REQUEST','SUPPORT_DOCUMENT_READ_REQUEST','SUPPORT_CUSTOMER_READ_REQUEST'];
     const settled=promise=>promise.then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}));
+    const scopedCustomer=company==='GHR'&&backgroundDeskQueue&&requested.size===2&&requested.has(1)&&requested.has(2)
+      &&[1,2].every(index=>cache?.results[index]?.value?.desks?.some(desk=>desk.customerId===selectedCustomer))?selectedCustomer:null;
     const deskRefresh=quiet&&cache&&requested.has(1)&&requested.has(2)
-      ?settled(send('SUPPORT_DESK_REFRESH_READ_REQUEST')):null;
+      ?settled(send('SUPPORT_DESK_REFRESH_READ_REQUEST',scopedCustomer?{customerId:scopedCustomer}:undefined)):null;
     const reads=types.map((type,index)=>{
       if(cache&&!requested.has(index))return cache.results[index];
       if(!deskRefresh||(index!==1&&index!==2))return settled(send(type));
       return deskRefresh.then(result=>{
         if(result.status==='rejected')return result;
         const section=result.value?.[index===1?'packing':'bookings'];
-        return section?.ok===true?{status:'fulfilled',value:section.value}:{status:'rejected'};
+        if(section?.ok!==true)return {status:'rejected'};
+        if(!scopedCustomer)return {status:'fulfilled',value:section.value};
+        try{return {status:'fulfilled',value:mergeSupportDeskGroup(cache.results[index].value,section.value,cache.company,scopedCustomer)};}
+        catch(reason){return {status:'rejected',reason};}
       });
     });
     let ordersPreview=null;
