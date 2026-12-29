@@ -526,7 +526,14 @@ function deskFacts(row) {
     if(has('INV')&&(!req||req.documents?.some(d=>d.type==='INV')))fileStep('INV','Final Inv.','docs');
     if(!f.bases.length&&!terminal)add('INV','Supplier doc','wait',purchaseDoc('docs','Supplier documents'));
     const requestActive=status.action==='request'||status.action==='update';
+    const hasSignedRequestWindow=!finance&&!terminal&&row.company==='NCT'&&
+      Boolean(row.poRevision&&row.financeRevision)&&docs.some(doc=>doc.type==='PO'&&doc.systemIssued===true);
+    if(hasSignedRequestWindow){
+      add('REQUEST','Request',returned||f.changed?'urgent':hand.submitted?'done':'wait',
+        trigger('data-po-request="'+id+'"','Request'),hand.submitted===true);
+    }else{
     add('REQUEST','Request',returned||f.changed?'urgent':hand.submitted?'done':requestActive?'wait':'off',!finance&&(requestActive||returned)?action:'');
+    }
     const canReviewLock=finance&&lockNow&&!terminal&&!blocked&&f.delta!==null&&action.includes('data-wb-review');
     steps.push(lockIndicator(locked,blocked&&submitted,!terminal&&(editable||hand.editable||lockNow),canReviewLock,finance?row:null));
     const payNow=finance&&status.action==='review'&&locked;
