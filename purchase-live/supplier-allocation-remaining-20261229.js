@@ -29,6 +29,19 @@
        parent.stockAllocated===coverage.stock)return coverage.stock;
     return coverage.entries.reduce((sum,entry)=>sum+(workspace.tasks.some(row=>row.id===entry.sourceTaskId&&row.openingLot)?entry.quantity:0),0);
   }
+  // Opening stock stays assigned. The daily planner splits a single draft into
+  // uncovered customer cartons and expected surplus; receipt owns availability.
+  function openingDraftSurplus(state,parent,opening){
+    if(state.batchId||!Number.isSafeInteger(opening)||opening<=0||parent.stockAllocated!==opening||
+       !Number.isSafeInteger(parent.ord)||opening>=parent.ord||parent.supplyAllocation?.gap>0||
+       parent.po||parent.archived||parent.salesInvoiceLocked||parent.salesInvoiceNumber)return 0;
+    const planned=state.rows.filter(row=>row.supplierId);
+    if(planned.length!==1)return 0;
+    const row=planned[0],qty=Number(row.qty);
+    if((row.taskId&&row.taskId!==parent.id)||row.supplyPurpose||row.amending||
+       !Number.isSafeInteger(qty)||qty<1||qty>9999)return 0;
+    return Math.max(0,qty-(parent.ord-opening));
+  }
   function supplierTableRows(state,workspace){
     const cancelled=new Set(workspace.tasks.filter(task=>task.procurement?.cancelledPoLine).map(task=>task.id));
     return state.rows.filter(row=>!cancelled.has(row.taskId));
@@ -70,7 +83,8 @@
       return sum+(stopped&&Number.isSafeInteger(stopped.accepted)
         ?Math.min(quantity,stopped.accepted,saved.procurement?.customerCtn??quantity):quantity);
     },0);
-    if(!state.batchId&&confirmedOpening&&forCustomer>parent.ord-confirmedOpening)
+    if(!state.batchId&&confirmedOpening&&forCustomer>parent.ord-confirmedOpening&&
+       !openingDraftSurplus(state,parent,confirmedOpening))
       return 'The supplier draft exceeds demand after allocating opening stock. Check the carton quantities.';
     if(total>parent.ord&&state.rows.some(row=>!row.taskId&&row.supplierId&&!row.supplyPurpose)){
       if(state.batchId||parent.supplyAllocation?.gap>0)return 'Select Additional Stock or Replace Gap for the extra cartons before saving.';
@@ -424,14 +438,14 @@
       paintReferences();
       for(const row of state.rows){const extra=document.querySelector('[data-allocation-extra="'+row.key+'"]');if(extra)extra.hidden=assigned<=rootTask().ord;}
       const reasonRow=document.querySelector('.allocation-reason');if(reasonRow)reasonRow.hidden=!needsReason(state,workspace())&&!state.reason;
-      const excess=ordinarySurplus(state,rootTask());
+      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
+      const excess=openingDraftSurplus(state,root,confirmedOpening)||ordinarySurplus(state,root);
       const reasonLabel=document.querySelector('#allocationReasonLabel');if(reasonLabel)reasonLabel.textContent=excess?'Surplus reason *':needsReason(state,workspace())?'Reason *':'Reason (optional)';
       const reasonInput=document.querySelector('#allocationReason');if(reasonInput)reasonInput.className=needsReason(state,workspace())&&!state.reason.trim()?'allocation-required':'';
-      const stockNote=document.querySelector('#allocationStockNote');if(stockNote){stockNote.hidden=assigned<=rootTask().ord;stockNote.textContent=excess?'Customer order '+rootTask().ord+' CTN · Surplus '+excess+' CTN · Available as stock after receipt':'Draft exceeds customer demand by '+Math.max(0,assigned-rootTask().ord)+' CTN · Check the supply purpose. Stock is available after receipt.';}
+      const stockNote=document.querySelector('#allocationStockNote');if(stockNote){stockNote.hidden=!excess&&assigned<=rootTask().ord;stockNote.textContent=excess?'Customer order '+rootTask().ord+' CTN · Surplus '+excess+' CTN · Available as stock after receipt':'Draft exceeds customer demand by '+Math.max(0,assigned-rootTask().ord)+' CTN · Check the supply purpose. Stock is available after receipt.';}
       const batch=batchTask(),batchAdded=state.batchId?state.rows.filter(row=>!row.taskId&&row.supplierId).reduce((sum,row)=>sum+(Number(row.qty)||0),0):0;
       const savedTotal=state.rows.reduce((sum,row)=>sum+(workspace().tasks.find(item=>item.id===row.taskId)?.procurement?.totalCtn||0),0);
       const customerAssigned=state.rows.filter(row=>row.supplierId&&row.supplyPurpose!=='STOCK').reduce((sum,row)=>sum+(Number(row.qty)||0),0);
-      const confirmedOpening=openingClaim(root,workspace(),state.batchId);
       const waitingRow=state.rows.find(row=>row.auto&&!row.hidden&&!row.taskId&&!row.supplierId);
       const outstanding=state.batchId?Math.max(0,pendingBatch()-batchAdded):
         root.customerShortfall?.route==='ALLOCATE'
