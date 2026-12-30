@@ -42,11 +42,18 @@ function showReceivingReadError(message){
 }
 function mergeWarehouseReceipt(rows, company, scope, result) {
   const order = result.orders?.[0];
+  if (company !== 'NCT' || !scope?.receiptId || !Array.isArray(result.receiptHistoryReview)) return null;
   if (!scope?.poId || result.company !== company || result.scopePoId !== scope.poId ||
       result.orders?.length !== 1 || order.id !== scope.poId || order.company !== company ||
       order.version === scope.priorVersion ||
       scope.receiptId && !order.history?.some(event => event.id === scope.receiptId)) return null;
-  if (!rows.some(current => current.id === scope.poId && current.company === company)) return null;
+  const currentRows = rows.filter(current => current.id === scope.poId && current.company === company);
+  const current = currentRows[0];
+  if (currentRows.length !== 1 || !order.version || order.number !== current.number ||
+      (current.version !== scope.priorVersion && current.version !== order.version) ||
+      !['PENDING','COMPLETED'].includes(order.workroomStatus) || !Array.isArray(order.lines) ||
+      !order.history?.some(event => event.id === scope.receiptId && event.receiptId === scope.receiptId) ||
+      result.receiptHistoryReview.some(value => value !== order.number)) return null;
   return rows.map(current => current.id === scope.poId && current.company === company ? order : current);
 }
 let scopedReceiptRead=null;
@@ -720,7 +727,10 @@ window.addEventListener('message',event=>{if(event.source!==parent)return;const 
  if(scopedReceiptRead){
    const merged=mergeWarehouseReceipt(rows,company,scopedReceiptRead,result);
    if(!merged){notice('Receipt saved. Selected purchase order could not refresh.',true,true);showFieldReceiptRefreshError();return;}
-   result={...result,orders:merged,customerLines,deliveryTasks,receiptHistoryReview:JSON.parse(receivingSnapshot||'[]')[3]??[]};
+   const priorReview=JSON.parse(receivingSnapshot||'[]')[3]??[];
+   const targetNumber=result.orders[0].number;
+   const receiptHistoryReview=[...new Set([...priorReview.filter(number=>number!==targetNumber),...result.receiptHistoryReview])];
+   result={...result,orders:merged,customerLines,deliveryTasks,receiptHistoryReview};
  }else requestPendingCbm(result.orders);
  const snapshot=JSON.stringify([company,result.staff?.staffName,result.orders,result.receiptHistoryReview||[]]);
  $('readAt').textContent='Master CMS · '+timestamp(result.readAt);

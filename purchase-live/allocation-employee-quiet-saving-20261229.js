@@ -384,6 +384,27 @@
   const pendingPoPreviews=new Map();
   let poHistoryYear='',activityStaff='',activityType='',activityFrom='',activityTo='',activitySearch='';
   let poHistoryMonth='',poHistoryCategory='ALL',reopenSourcesTaskId=null,reopenShortfallAllocation=null;
+  // Only NCT current signed-ledger P.O.s have an independently verified scoped read route.
+  function canTargetPurchasePoCheck(expectedCompany,poId,...candidates){
+    return expectedCompany==='NCT'&&typeof poId==='string'&&poId.length>0&&candidates.some(row=>
+      row?.company===expectedCompany&&row.id===poId&&Boolean(row.poRevision&&row.financeRevision));
+  }
+  async function readPurchasePoCheck(expectedCompany,poId,targeted){
+    if(company!==expectedCompany)throw Error('Company changed. Reopen the P.O.');
+    if(!targeted)throw Error('Targeted P.O. identity is not verified.');
+    const receipt=await readOperation('PURCHASE_ORDERS_REQUEST',{refreshPoId:poId});
+    if(company!==expectedCompany||receipt?.company!==expectedCompany||!Array.isArray(receipt.orders)||
+       receipt.orders.length!==1||receipt.orders[0]?.id!==poId||receipt.orders[0]?.company!==expectedCompany)
+      throw Error('P.O. readback did not match. Reopen the P.O.');
+    return receipt;
+  }
+  function replaceCachedPurchasePo(cache,latest,priorVersion){
+    if(!cache||cache.company!==latest.company||!Array.isArray(cache.orders))return null;
+    const rows=cache.orders.filter(item=>item.id===latest.id);
+    if(rows.length!==1||rows[0].company!==latest.company||
+       (rows[0].version!==priorVersion&&rows[0].version!==latest.version))return null;
+    return {...cache,orders:cache.orders.map(item=>item.id===latest.id?latest:item)};
+  }
   function loadPurchaseOrders(){
     if(poLoading)return;
     const loading={company,bundle:data?.purchaseOrders};
@@ -1564,7 +1585,8 @@ const stages=[
     paintReviewPurchaseManagement();
     const needsReissue=Boolean(knownOrder&&purchasePoNeedsReissue(knownOrder));
     if(needsReissue)showPoReissueFooter();
-    function currentPreview(){return modal.open&&preview.isConnected;}
+    const previewCompany=company;
+    function currentPreview(){return modal.open&&preview.isConnected&&company===previewCompany;}
     try{
       const result=await readOperation('PURCHASE_ORDERS_REQUEST',{previewTaskId:id});
       if(!currentPreview())return;
@@ -1588,13 +1610,19 @@ const stages=[
       }
       if(result.blocker){preview.textContent=result.blocker;return;}
       if(result.id&&(!knownOrder||knownOrder.version!==result.version)){
-        const receipt=await readOperation('PURCHASE_ORDERS_REQUEST');
+        const priorVersion=knownOrder?.version;
+        const targeted=canTargetPurchasePoCheck(previewCompany,result.id,knownOrder,result);
+        const receipt=targeted?await readPurchasePoCheck(previewCompany,result.id,targeted):await readOperation('PURCHASE_ORDERS_REQUEST');
         if(!currentPreview())return;
-        knownOrder=receipt.company===company&&receipt.orders?.find(o=>o.id===result.id&&o.number===first.po&&o.taskIds?.includes(id));
+        knownOrder=receipt.company===previewCompany&&receipt.orders?.find(o=>(!targeted||o.company===previewCompany)&&o.id===result.id&&o.number===first.po&&o.taskIds?.includes(id));
         if(!knownOrder||knownOrder.version!==result.version){
           preview.textContent='P.O. changed. Refresh and open it again.';return;
         }
-        paintReviewPurchaseManagement(receipt.orders);
+        if(targeted){
+          const merged=replaceCachedPurchasePo(poData,knownOrder,priorVersion);
+          if(merged){poLoading=null;poData=merged;}
+          paintReviewPurchaseManagement(merged?receipt.orders:[]);
+        }else paintReviewPurchaseManagement(receipt.orders);
       }
       const bytes=Uint8Array.from(atob(result.base64),char=>char.charCodeAt(0));
       poPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
@@ -1614,9 +1642,12 @@ const stages=[
         actions.insertAdjacentHTML('beforeend','<a class="btn" href="'+esc(poPreviewUrl)+'" download="'+esc(file.name)+'">Download PDF</a>');
         const download=actions.querySelector('a[download]');
         const check=async()=>{
-          const latest=await readOperation('PURCHASE_ORDERS_REQUEST');
+          if(!currentPreview()||company!==knownOrder.company||poHasLocalEdit(first))throw Error('P.O. changed. Reopen the latest PDF.');
+          const targetId=knownOrder.id;
+          const targeted=canTargetPurchasePoCheck(previewCompany,targetId,knownOrder);
+          const latest=targeted?await readPurchasePoCheck(previewCompany,targetId,targeted):await readOperation('PURCHASE_ORDERS_REQUEST');
           if(!currentPreview()||company!==knownOrder.company||latest.company!==company||poHasLocalEdit(first)||
-             !latest.orders?.some(o=>o.id===knownOrder.id&&o.version===result.version&&revisedPdf(o)))
+             !latest.orders?.some(o=>(!targeted||o.company===previewCompany)&&o.id===targetId&&o.version===result.version&&revisedPdf(o)))
             throw Error('P.O. changed. Reopen the latest PDF.');
         };
         download.onclick=async event=>{
@@ -2865,7 +2896,7 @@ const stages=[
     rememberWorkspaceView();
     if(saveOrigin?.view==='room')saveOrigin={...saveOrigin,view:'active',activeCustomer:saveOrigin.customerId};
     if(!reusableData)renderTaskSignals();
-    if(window.masterTaskSignals&&!poData&&!poLoading&&!poLoadError)loadPurchaseOrders();
+    if(view!=='allocation-s3'&&window.masterTaskSignals&&!poData&&!poLoading&&!poLoadError)loadPurchaseOrders();
     document.querySelector('#taskSignals').hidden=view==='allocation-s3'||view==='suppliers'||view==='stock'||view==='dashboard'||view==='active'||view==='po'||view==='payments'||view==='pohistory'||view==='history';
     document.querySelectorAll('nav [data-view]').forEach(button=>{
       const selected=button.dataset.view===view||view==='room'&&button.dataset.view==='dashboard'||
@@ -3276,16 +3307,17 @@ const stages=[
     const fileId = prepared?.fileId ?? button.dataset.poShareFile;
     const row = prepared?.row ?? poData?.orders.find(item => item.id === poId);
     const currentFile = shareablePurchasePdf(row);
-    if (!currentFile || currentFile.fileId !== fileId) return;
+    if (!currentFile || currentFile.fileId !== fileId || (sharingCompany==='NCT'&&row?.company!==sharingCompany)) return;
     button.disabled = true;
     status.textContent = 'Preparing latest PDF…';
     const stillOpen = () => company === sharingCompany && button.isConnected && modal.open;
     try {
       const file = prepared?.file ?? await window.privatePurchasePdf.readFile(row, currentFile);
       if (!stillOpen()) return;
-      const result = await readOperation('PURCHASE_ORDERS_REQUEST');
+      const targeted=canTargetPurchasePoCheck(sharingCompany,poId,row);
+      const result=targeted?await readPurchasePoCheck(sharingCompany,poId,targeted):await readOperation('PURCHASE_ORDERS_REQUEST');
       if (!stillOpen()) return;
-      const latest = result.company === sharingCompany && result.orders.find(item => item.id === poId);
+      const latest=result.company===sharingCompany&&result.orders.find(item=>(!targeted||item.company===sharingCompany)&&item.id===poId);
       if (shareablePurchasePdf(latest)?.fileId !== fileId || latest.contentVersion !== row.contentVersion) {
         status.textContent = 'P.O. changed. Reopen it to share the latest PDF.';
         return;
@@ -3383,20 +3415,23 @@ const stages=[
   async function continuePayment(current,result){
     const {row,args,valid,retainedDialog}=afterPdf.get(current);
     if(revisionBusy)return;
+    const targeted=canTargetPurchasePoCheck(row.company,row.id,row);
     revisionBusy=true;
     try{
       if(result.poId&&result.poId!==row.id)throw Error('Different P.O. returned.');
-      const receipt=await readOperation('PURCHASE_ORDERS_REQUEST');
-      const latest=receipt.orders?.find(item=>item.id===row.id);
+      const receipt=targeted?await readPurchasePoCheck(row.company,row.id,targeted):await readOperation('PURCHASE_ORDERS_REQUEST');
+      const latest=receipt.orders?.find(item=>(!targeted||item.company===row.company)&&item.id===row.id);
       const doc=shareablePurchasePdf(latest);
       if(savePending!==current||!valid()||receipt.company!==row.company||!doc?.systemIssued||
          doc.contentVersion!==row.contentVersion||!latest.version||latest.procurementSavePending||
          isPurchaseOrderLocked(latest)||latest.cancelled||latest.state==='HISTORY'||
          latest.documentIssues?.some(i=>i.type==='PO'&&i.status!=='RESOLVED')||
          paymentContext(latest)!==paymentContext(row))throw Error('Check the current P.O. before submitting again.');
+      const nextCache=targeted?replaceCachedPurchasePo(poData,latest,row.version):receipt;
+      if(!nextCache)throw Error('Current P.O. cache changed. Reopen it before submitting.');
       afterPdf.delete(current);
       recordSaveTiming(current,'RECEIPT');
-      poLoading=null;poData=receipt;
+      poLoading=null;poData=nextCache;
       (retainedDialog?.dialogContext||dialogContext).version=latest.version;
       savePending=null;saveInFlight=false;saveCheckPending=false;saveAttemptCount=null;
       if(!mutate('PURCHASE_ORDER_SAVE_REQUEST',{input:{...args.input,version:latest.version}},false,retainedDialog))
@@ -3411,7 +3446,8 @@ const stages=[
         cacheDraft();paintSaveTracker();showStatus(message,true);
         if(retainedDialog)restoreDocumentGuide(retainedDialog,message);
         else if(valid())document.querySelector('#dialogError').textContent=message;
-        loadPurchaseOrders();
+        // A scoped read failure is not authorization to fetch the full P.O. list.
+        if(!targeted)loadPurchaseOrders();
       }
     }finally{revisionBusy=false;}
   }

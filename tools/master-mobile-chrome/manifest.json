@@ -610,7 +610,7 @@
     "purchase-live/purchase-dashboard-current.html": "e419f203b301e95c300b5ce8160120d6eba28d22b4e0eac10a017504ffca3185"
   },
   "overlay": {
-    "warehouse-room/app-business-notices-20261222.js": "a869981850c13a474c6a5799c7a9cae2ea988888627400c04e9c1c6823941b14",
+    "warehouse-room/app-business-notices-20261222.js": "309835b2d15a7a31ef140ccea49e8deaaf7e35965dd4cde7b7704fd273506548",
     "account-room/customer-debtors-verified-20261229.js": "2cfcb7c28a4005060f04df1069e0b6dd65e9b59d6982fd1d42c026a38a851612",
     "account-room/finance-payment-recovery-20261223.html": "98b7d82c8f7ce19fe287c8d07b2e589d84d5bb9d4f73b8e3d6d600c3f5f55bb3",
     "purchase-live/purchase-payment-recovery-20261223.html": "67e52a8f76ffa56b331edce811391bd0f0d39639fd7cd3d5e692669023560ed2",
@@ -668,7 +668,7 @@
     "purchase-live/allocation-employee-20261229.js": "c566e7bb882baad80efd327ec8c100ed2fcb03aa576072a69696ae32f2d15abb",
     "purchase-live/allocation-workspace-20261229.js": "865d801f82f638a8e7dfb2f8f7e9c5e28b740f1790f3b7490a74a6fade64c4d6",
     "purchase-live/allocation-workspace-20261229.css": "31c5f30a34674d75b79c8c3217353887c14efbfc6a666bafc8342dfe45c53f32",
-    "purchase-live/allocation-employee-quiet-saving-20261229.js": "81aa5266c25e7564ff0568b778ab0b332d9f64db1c564e8991e89e2c377af031",
+    "purchase-live/allocation-employee-quiet-saving-20261229.js": "d463a3d72b8d7864a1a9aebc220ea86420ae9efd57ee76295d00714cd74f0866",
     "purchase-live/purchase-allocation-employee-quiet-saving-20261229.html": "040f6e996418a0ada2108293109c013c1516be0dfca8e0e763b8fa38e5fea180",
     "purchase-live/supplier-allocation-remaining-20261229.js": "3b751a487603aca78abf68afd55e9b40957dcbbd4267e36d104f097a1716ed79"
   }
