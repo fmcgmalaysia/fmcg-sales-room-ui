@@ -1435,12 +1435,22 @@ if(retry&&queue.refreshError&&!queue.error){
     }catch(error){if(button.isConnected)status.textContent=error.message;}
     finally{ciplDownloading=false;button.disabled=false;}
   }
+  function historicalDeskDo(code){
+    if(code!=='DO'||company!=='GHR'||activeDesk!==1||!data?.documentVersion||
+       readCache?.company!==company||readCache.results[4]?.status!=='fulfilled')return null;
+    const doc=readCache.results[4].value,historic=doc?.historicalDeskDo;
+    return historic?.company===company&&historic.customerId===selectedCustomer&&historic.desk===activeDesk&&
+      typeof historic.orderId==='string'&&historic.orderId&&historic.batchId===deskBatch(activeDesk)&&
+      historic.version===doc.version&&historic.version===data.documentVersion?historic:null;
+  }
   function openDeskFile(code,{upload=false,replaceId=''}={}){
     if(!activeDesk||!data?.documentVersion||data.deskMetadataVersion<2||documentBusy||delivering||
       !documentGuides.some(([key])=>key===code&&key!=='DN'))return;
-    const order=activeOrder(),invoiceId=currentDeskInvoice()?.id||deskLock()?.invoiceId||'';
+    const order=activeOrder(),historic=historicalDeskDo(code);
+    const invoiceId=historic?'':currentDeskInvoice()?.id||deskLock()?.invoiceId||'';
     const files=currentDeskFiles(code,invoiceId),excel=code==='PL'?currentCiplFiles():[];
-    const orderId=order?.lines.length&&(order.lines[0].orderId||order.orders[0]?.orderId);
+    const orderId=historic?.orderId||(order?.lines.length&&(order.lines[0].orderId||order.orders[0]?.orderId));
+    if(!order||historic&&(replaceId||upload&&files.length))return;
     const replaced=replaceId?files.find(row=>row.id===replaceId):null;
     if(replaceId&&!deskFileCanReplace(replaced,invoiceId))return;
     if(upload||replaceId||!files.length&&!excel.length){
@@ -1454,13 +1464,13 @@ if(retry&&queue.refreshError&&!queue.error){
     const rows=files.map(row=>
       '<li><div><strong>'+esc(row.name||title)+'</strong><small>'+esc([day(row.at),row.by,row.financeRecorded?'Recorded by Finance':''].filter(Boolean).join(' · '))+'</small></div>'+
       '<div class="desk-file-actions"><a href="https://drive.google.com/file/d/'+encodeURIComponent(row.fileId)+'/view" target="_blank" rel="noopener noreferrer" aria-label="View '+esc(row.name||title)+'">View PDF</a>'+
-      (orderId&&deskFileCanReplace(row,invoiceId)?'<button type="button" data-desk-file-code="'+esc(code)+'" data-desk-file-replace="'+esc(row.id)+'">Replace PDF</button>':'')+'</div></li>'
+      (!historic&&orderId&&deskFileCanReplace(row,invoiceId)?'<button type="button" data-desk-file-code="'+esc(code)+'" data-desk-file-replace="'+esc(row.id)+'">Replace PDF</button>':'')+'</div></li>'
     ).join('');
     const workbooks=excel.map(row=>'<li><div><strong>'+esc(row.name)+'</strong><small>'+esc([day(row.at),row.by].filter(Boolean).join(' · '))+
       '</small></div><div class="desk-file-actions"><button type="button" data-cipl-download="'+esc(row.id)+'">Download Excel</button></div></li>').join('');
     info(title,'<div class="desk-file-manager"><p>'+esc(order.customerName)+' · Desk '+activeDesk+'</p><ul>'+workbooks+rows+'</ul>'+
       (excel.length?'<p id="cipl-file-status" role="status"></p>':'')+
-      (orderId?'<button type="button" data-desk-file-code="'+esc(code)+'" data-desk-file-add>'+(files.length?'Upload another PDF':'Upload PDF')+'</button>':'')+'</div>');
+      (orderId&&(!historic||!files.length)?'<button type="button" data-desk-file-code="'+esc(code)+'" data-desk-file-add>'+(files.length?'Upload another PDF':'Upload PDF')+'</button>':'')+'</div>');
   }
   let referenceEdit=null,referenceTimer;
   const referenceValue=value=>JSON.stringify([value.soNo||'',value.poNo||'']);
@@ -1505,7 +1515,7 @@ if(retry&&queue.refreshError&&!queue.error){
     return '<section class="shipment-documents" aria-label="Documents"><b class="desktop-files-label">Files</b><div class="shipment-doc-grid">'+documentGuides.filter(([code])=>code!=='DN').map(([code,label])=>{
       const excel=code==='PL'?currentCiplFiles().length:0;
       const count=(desktop?currentDeskFiles(code,invoiceId):deskDocuments(code,currentDeskInvoice()?.id)).length+excel;
-      const disabled=unavailable||!order.lines.length&&!(desktop&&count)&&!excel;
+      const disabled=unavailable||!order.lines.length&&!historicalDeskDo(code)&&!(desktop&&count)&&!excel;
       return '<div><button type="button" class="'+(count?'available':'')+'" data-desk-doc="'+code+'" '+(disabled?'disabled':'')+' aria-label="'+esc(label)+'">'+documentLabel(code)+'</button><span>'+esc(label)+'</span></div>';
     }).join('')+'</div></section>';
   }
