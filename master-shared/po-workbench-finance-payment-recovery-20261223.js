@@ -319,7 +319,7 @@
     const credit=window.paymentTasks.credit(row,currentFiles(row));
     const cnNeeded=window.paymentTasks.open(row)&&(credit.needsFile||['cn','credit'].includes(status.action)&&credit.gap>0||status.action==='cn'||/Follow up for supplier CN/.test(status.label));
     if(cnNeeded&&!steps.has('CN'))steps.set('CN',{pending:true});
-    if(finance&&returned)action='';
+    if(finance&&returned&&(status.action!=='proof'||row.historicalReadOnly||deskFacts(row).mismatch))action='';
     if(!finance&&returned)action='<button type="button" class="po-lane-action" data-supplier-packet="'+esc(row.id)+'">Correct &amp; Resubmit</button>';
     const ordered=[...steps].sort(([a],[b])=>a==='PO'||b==='AUDIT'?-1:b==='PO'||a==='AUDIT'?1:0);
     const attention=ordered.filter(([type,entry])=>['INV','GRN','CN','REFUND','REQUEST','SLIP'].includes(type)&&[' step-red',' step-orange'].includes(stepTone(row,type,entry)));

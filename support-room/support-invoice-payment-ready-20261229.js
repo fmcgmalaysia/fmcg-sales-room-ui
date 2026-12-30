@@ -366,7 +366,22 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     return '<span class="support-qty-history"><button type="button" aria-label="Quantity change history" aria-describedby="'+esc(id)+'"><span aria-hidden="true"></span></button><span role="tooltip" id="'+esc(id)+'"><strong>Qty history</strong>'+rows.slice(0,6).map(row=>
       '<span>'+esc(stamp.format(new Date(row.at)))+' · '+esc(row.by)+'<b>'+number(row.beforeQuantity)+' → '+number(row.afterQuantity)+' CTN</b></span>').join('')+'</span></span>';
   }
-  function loadDesktopQuantityOptions(dialog,snapshot,line,origin,confirm,moveAction,destination){
+  const quantityOptionsUnavailable='Quantity options are unavailable. Reopen this line to retry.';
+  const quantityOptionsLoading='Checking current quantity…';
+  function deskQuantityScopeCurrent(scope){
+    return scope.company===company&&scope.customer===selectedCustomer&&scope.revision===deskState().revision;
+  }
+  async function readDeskQuantityOptions(scope,taskId,desk,current){
+    const result=await send('SUPPORT_BOOKING_SAVE_REQUEST',{
+      action:'DESK_QTY_OPTIONS',customerId:scope.customer,taskId,desk,revision:scope.revision
+    });
+    if(!deskQuantityScopeCurrent(scope)||result?.ok!==true||result.company!==scope.company||
+      result.taskId!==taskId||result.desk!==desk||result.current!==current||
+      (result.customerId!==undefined&&result.customerId!==scope.customer))
+      throw Error(quantityOptionsUnavailable);
+    return result;
+  }
+  function loadDesktopQuantityOptions(dialog,snapshot,line,origin,confirm,moveAction,destination,onReady){
     const input={customerId:snapshot.customer,taskId:line.taskId,desk:origin,revision:snapshot.revision};
     const actions=dialog.querySelector('[data-quantity-actions]'),editor=dialog.querySelector('[data-quantity-editor]');
     const cartons=editor.querySelector('input'),summary=editor.querySelector('output'),status=dialog.querySelector('[data-quantity-status]');
@@ -374,7 +389,7 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     const sameDesk=()=>snapshot.company===company&&snapshot.customer===selectedCustomer&&origin===activeDesk;
     const currentContext=()=>sameDesk()&&snapshot.revision===deskState().revision;
     const moveMode=()=>{
-      choice=undefined;editor.hidden=true;confirm.disabled=true;confirm.value='move';confirm.textContent='Confirm change';status.textContent='';
+      choice=undefined;editor.hidden=true;confirm.disabled=true;confirm.value='move';confirm.textContent='Confirm change';
       actions.querySelectorAll('button[data-mode]').forEach(button=>button.setAttribute('aria-pressed','false'));
     };
     moveAction?.addEventListener('click',moveMode);
@@ -426,10 +441,11 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
       finally{busy=false;if(dialog.open){confirm.disabled=false;confirm.textContent='Retry same save';}}
     });
     dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-    void send('SUPPORT_BOOKING_SAVE_REQUEST',{...input,action:'DESK_QTY_OPTIONS'}).then(result=>{
-      if(!dialog.open||!currentContext()||result?.ok!==true||result.company!==snapshot.company||result.taskId!==line.taskId||result.desk!==origin||result.current!==line.orderQty)return;
+    status.textContent=quantityOptionsLoading;
+    void readDeskQuantityOptions(snapshot,line.taskId,origin,line.orderQty).then(result=>{
+      if(!dialog.open||!currentContext())return;
       limits=result;
-      if(result.reason)status.textContent=result.reason;
+      status.textContent=result.reason||'';
       const pendingTarget=destination.querySelector('[data-target="0"]');
       if(pendingTarget&&Number.isSafeInteger(result.pendingMoveLimit)){
         pendingTarget.hidden=result.pendingMoveLimit<line.orderQty;
@@ -442,7 +458,8 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
         button.innerHTML='<span class="desktop-edit-glyph" aria-hidden="true">'+(mode==='add'?'+':'−')+'</span><span><b>'+(mode==='add'?'Add Qty':'Reduce Qty')+'</b><small>'+(mode==='add'?'Add cartons to this Desk.':'Reduce cartons on this Desk.')+'</small></span><span aria-hidden="true">›</span>';
         actions.append(button);
       }
-    }).catch(()=>{if(dialog.open)status.textContent='Quantity options are unavailable. Reopen this line to retry.';});
+      onReady();
+    }).catch(()=>{if(dialog.open)status.textContent=quantityOptionsUnavailable;});
   }
   function openDesktopDeskEdit(taskId,opener){
     const order=activeOrder();
@@ -479,7 +496,9 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
       </div>
       <footer><button type="submit" value="cancel">Cancel</button><span class="desktop-edit-hint">Choose an action to continue.</span><button type="submit" class="primary" value="move" hidden disabled>Confirm change</button></footer></form>`;
     const action=dialog.querySelector('.desktop-edit-action[aria-expanded]'), destination=dialog.querySelector('.desktop-edit-destination'),review=dialog.querySelector('.desktop-edit-review'), confirm=dialog.querySelector('[value=move]');
-    let target;
+    let target,quantityReady=false;
+    const moveReady=()=>quantityReady&&deskQuantityScopeCurrent(snapshot)&&activeDesk===origin&&
+      destinations.includes(target)&&!destination.querySelector('[data-target="'+target+'"]')?.disabled;
     const hint=dialog.querySelector('.desktop-edit-hint');
     if(action)action.onclick=()=>{
       if(splitLine){dialog.addEventListener('close',()=>{openDeskSplit(taskId);},{once:true});dialog.close('split');return;}
@@ -502,15 +521,21 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
       review.textContent='Desk '+origin+' → '+deskAssignmentLabel(target)+' · '+number(line.orderQty)+' CTN';
       review.hidden=false;
       confirm.textContent='Move to '+deskAssignmentLabel(target);
-      confirm.disabled=false;
+      confirm.disabled=!moveReady();
     };
+    dialog.querySelector('form').addEventListener('submit',event=>{
+      if(event.submitter?.value==='move'&&!moveReady())event.preventDefault();
+    });
     dialog.onclose=()=>{
       dialog.remove();
-      if(dialog.returnValue==='move'&&destinations.includes(target))finishDeskMove(snapshot,line,origin,target);
+      if(dialog.returnValue==='move'&&moveReady())finishDeskMove(snapshot,line,origin,target);
       else if(opener.isConnected)opener.focus({preventScroll:true});
     };
     document.body.append(dialog);dialog.showModal();
-    loadDesktopQuantityOptions(dialog,snapshot,line,origin,confirm,action,destination);
+    loadDesktopQuantityOptions(dialog,snapshot,line,origin,confirm,action,destination,()=>{
+      quantityReady=true;
+      if(confirm.value==='move'&&target!==undefined)confirm.disabled=!moveReady();
+    });
   }
 
   function canMoveAssignedDesk(){
@@ -524,13 +549,22 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     dialog.className='desk-split-dialog';
     const destination=target?'Desk '+target:'Pending';
     dialog.setAttribute('aria-label','Confirm Desk change');
-    dialog.innerHTML='<form method="dialog"><header class="dialog-header"><h2>Change Desk 更换工作台</h2></header><div class="split-body"><strong>'+esc(line.name)+'</strong><p>Desk '+origin+' → '+destination+' · '+number(line.orderQty-line.invoicedQty)+' CTN</p></div><footer><button value="cancel" autofocus>Cancel 取消</button><button class="primary" value="move">Move to '+destination+'</button></footer></form>';
+    dialog.innerHTML='<form method="dialog"><header class="dialog-header"><h2>Change Desk 更换工作台</h2></header><div class="split-body"><strong>'+esc(line.name)+'</strong><p>Desk '+origin+' → '+destination+' · '+number(line.orderQty-line.invoicedQty)+' CTN</p><p role="status">'+quantityOptionsLoading+'</p></div><footer><button value="cancel" autofocus>Cancel 取消</button><button class="primary" value="move" disabled>Move to '+destination+'</button></footer></form>';
+    const confirm=dialog.querySelector('[value="move"]'),status=dialog.querySelector('[role="status"]');
+    let quantityReady=false;
+    dialog.querySelector('form').addEventListener('submit',event=>{
+      if(event.submitter?.value==='move'&&(!quantityReady||!deskQuantityScopeCurrent(snapshot)))event.preventDefault();
+    });
     dialog.onclose=()=>{
       dialog.remove();
-      if(dialog.returnValue!=='move')return;
+      if(dialog.returnValue!=='move'||!quantityReady||!deskQuantityScopeCurrent(snapshot))return;
       finishDeskMove(snapshot,line,origin,target);
     };
     document.body.append(dialog);dialog.showModal();
+    void readDeskQuantityOptions(snapshot,line.taskId,origin,line.orderQty-line.invoicedQty).then(()=>{
+      if(!dialog.open)return;
+      quantityReady=true;confirm.disabled=false;status.textContent='';
+    }).catch(()=>{if(dialog.open)status.textContent=quantityOptionsUnavailable;});
   }
   function enqueueDeskAssignments(changes,bulk){
     const first=!deskAssignmentQueue;
@@ -999,6 +1033,8 @@ if(retry&&queue.refreshError&&!queue.error){
     if(!deskSplitDialog){deskSplitDialog=document.createElement('dialog');deskSplitDialog.className='desk-split-dialog';document.body.append(deskSplitDialog);}
     const currentQty=part=>part.quantity-(part.invoiced||0);
     const scope={company,customerId:selectedCustomer,revision:deskState().revision};
+    const quantityScope={company,customer:selectedCustomer,revision:scope.revision};
+    let quantityState=sources.length?'loading':'ready';
     const destinations=[1,2,3].filter(desk=>!deskLock(desk)&&!(sources.length===1&&sources[0].desk===desk));
     deskSplitDialog.setAttribute('aria-labelledby','desk-split-title');
     deskSplitDialog.innerHTML=`<form>
@@ -1070,7 +1106,10 @@ if(retry&&queue.refreshError&&!queue.error){
 
       const blocked=fields().find(input=>input.value.trim()&&Number.isSafeInteger(Number(input.value))&&Number(input.value)>=0&&Number(input.value)<Number(input.min));
       const status=form.querySelector('#split-status');
-      if(valid&&target&&(movesPacked||reducesDestination||deskLock(target)||stale)){
+      if(quantityState!=='ready'||!deskQuantityScopeCurrent(quantityScope)){
+        status.textContent=quantityState==='loading'?quantityOptionsLoading:quantityOptionsUnavailable;
+        status.dataset.quantityNotice='true';
+      }else if(valid&&target&&(movesPacked||reducesDestination||deskLock(target)||stale)){
         status.textContent=stale?'Desk details changed. Close this window and refresh before splitting.':deskLock(target)
           ?'Choose a Desk that is available.'
           :reducesDestination?'Choose a destination Desk whose quantity you are keeping.'
@@ -1092,7 +1131,7 @@ if(retry&&queue.refreshError&&!queue.error){
           status.dataset.quantityNotice='true';
         }else if(status.dataset.quantityNotice){status.textContent='';delete status.dataset.quantityNotice;}
       }
-      button.disabled=!valid||split+assign<=0||(assign>0&&![1,2,3].includes(assignDesk()))||
+      button.disabled=quantityState!=='ready'||!deskQuantityScopeCurrent(quantityScope)||!valid||split+assign<=0||(assign>0&&![1,2,3].includes(assignDesk()))||
         Boolean(target&&(!destinations.includes(target)||deskLock(target)||movesPacked||reducesDestination||stale));
     };
     destination?.addEventListener('change',preview);
@@ -1114,6 +1153,11 @@ if(retry&&queue.refreshError&&!queue.error){
       const ok=await saveDeskChange(retained?.input||{action:'DESK_SPLIT',customerId:selectedCustomer,taskId,desk:assignment?.desk||0,revision:deskState().revision,parts:next.filter(part=>part.quantity>0)},'split-status');saving=false;button.disabled=false;
       if(ok){deskSplitDialog.close();await load([0,1,2]);}else if(deskPending())button.textContent='Retry same save 重试本次保存';else{if(destination)destination.disabled=false;fields().forEach(input=>input.disabled=locked(input));preview();}
     };preview();deskSplitDialog.showModal();
+    if(sources.length){
+      void Promise.all(sources.map(part=>readDeskQuantityOptions(quantityScope,taskId,part.desk,currentQty(part))))
+        .then(()=>{quantityState='ready';},()=>{quantityState='failed';})
+        .then(()=>{if(form.isConnected&&deskSplitDialog.open&&!saving)preview();});
+    }
   }
   function openPurchaseSplit(line){
     const {received,demand,revision,stage,splitQuantity=received,purchaseSourcingReason}=line.customerShortfall;
@@ -1129,11 +1173,19 @@ if(retry&&queue.refreshError&&!queue.error){
     deskSplitDialog.setAttribute('aria-labelledby','desk-split-title');
     deskSplitDialog.innerHTML='<form><header class="dialog-header"><h2 id="desk-split-title">Split shipment 分批出货</h2></header><div class="split-body"><b>'+esc(line.name)+'</b>'+reason+'<p>'+details+'</p><div class="split-pending"><span>Desk '+desk+' 本批</span><strong>'+number(splitQuantity)+' CTN</strong></div><div class="split-pending"><span>Unassigned 未分配</span><strong>'+number(remaining)+' CTN</strong></div><p id="split-status" role="status"></p></div><footer><button type="button" data-close>Cancel 取消</button><button type="submit" class="primary">Confirm split 确认拆单</button></footer></form>';
     const form=deskSplitDialog.querySelector('form'),button=form.querySelector('[type=submit]');
+    const quantityScope={company,customer:line.customerId,revision:deskState().revision};
+    const portions=line.deskPortions?.filter(part=>part.desk>0&&part.quantity>(part.invoiced||0));
+    const assigned=portions?.length?portions:current?[{desk:current,quantity:line.orderQty,invoiced:line.invoicedQty}]:[];
+    let quantityReady=!assigned.length;
+    const status=form.querySelector('#split-status');
+    if(!quantityReady&&!deskPending()){
+      button.disabled=true;status.textContent=quantityOptionsLoading;
+    }
     const canClose=()=>!deskBusy&&!deskPending();
     form.querySelector('[data-close]').onclick=()=>{if(canClose())deskSplitDialog.close();};
     deskSplitDialog.oncancel=event=>{if(!canClose())event.preventDefault();};
     form.onsubmit=async event=>{
-      event.preventDefault();if(deskBusy)return;
+      event.preventDefault();if(deskBusy||button.disabled||(!deskPending()&&(!quantityReady||!deskQuantityScopeCurrent(quantityScope))))return;
       button.disabled=true;
       const input=deskPending()?.input||{action:'DESK_SPLIT',customerId:line.customerId,taskId:line.taskId,desk,revision:deskState().revision,shortfallRevision:revision,parts:[{desk,quantity:splitQuantity},{desk:0,quantity:remaining}]};
       const ok=await saveDeskChange(input,'split-status');
@@ -1143,6 +1195,13 @@ if(retry&&queue.refreshError&&!queue.error){
       else {const message=form.querySelector('#split-status').textContent;deskSplitDialog.close();await load([0,1,2]);if(message)$('notice').textContent=message;}
     };
     deskSplitDialog.showModal();
+    if(assigned.length&&!deskPending()){
+      void Promise.all(assigned.map(part=>readDeskQuantityOptions(quantityScope,line.taskId,part.desk,part.quantity-(part.invoiced||0))))
+        .then(()=>{
+          if(!form.isConnected||!deskSplitDialog.open)return;
+          quantityReady=true;button.disabled=false;status.textContent='';
+        }).catch(()=>{if(form.isConnected&&deskSplitDialog.open)status.textContent=quantityOptionsUnavailable;});
+    }
   }
   async function saveDeskChange(input,statusId='notice',backgroundAssignment=false){
     if(deskBusy&&!backgroundAssignment)return false;const saveCompany=company,customerId=input.customerId,key=company+'|'+customerId;let attempt=deskAttempts.get(key);
