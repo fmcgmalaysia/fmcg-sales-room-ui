@@ -2364,7 +2364,7 @@ if(retry&&queue.refreshError&&!queue.error){
     for(const layer of document.querySelectorAll('body>header,body>nav,body>.master-mobile-page-heading,#desk-product-toolbar'))deskToolbarSizing.observe(layer);
     const deliveryCompany=company,deliveryCustomer=selectedCustomer;
     window.DeskDelivery?.mountSupport({company,model:data,root:$('content'),customerId:selectedCustomer,desk:activeDesk,lines:viewLines(order),showOpenedTime:true,canSend:activeDesk>0&&!busy&&!deskBusy&&!deskPending()&&!invoiceBusy&&!deskLock(),send,
-      applyReceipt(result){if(company!==deliveryCompany||!data)return;deskReceiptEpoch++;if(result.deskState){data.desks=data.desks.filter(row=>row.customerId!==result.deskState.customerId).concat(result.deskState);if(readCache?.company===company&&readCache.results[2].status==='fulfilled')readCache.results[2].value.desks=data.desks;}data.delivery.pendingAuthorizations=(data.delivery.pendingAuthorizations||[]).filter(row=>row.requestId!==result.requestId);data.delivery.lists=data.delivery.lists.filter(row=>row.id!==result.list.id).concat(result.list);if(readCache?.company===company&&readCache.results[1].status==='fulfilled')readCache.results[1].value=data.delivery;if(selectedCustomer===deliveryCustomer)$('notice').textContent=result.status==='CANCELLED'?'Warehouse task recalled.':'Desk authorized to Warehouse.';render();},invalidate(){if(company===deliveryCompany)load([0,1,2,3]);}});
+      applyReceipt(result){if(company!==deliveryCompany||!data)return;deskReceiptEpoch++;if(result.deskState){data.desks=data.desks.filter(row=>row.customerId!==result.deskState.customerId).concat(result.deskState);if(readCache?.company===company&&readCache.results[2].status==='fulfilled')readCache.results[2].value.desks=data.desks;}data.delivery.pendingAuthorizations=(data.delivery.pendingAuthorizations||[]).filter(row=>row.requestId!==result.requestId);data.delivery.lists=data.delivery.lists.filter(row=>row.id!==result.list.id).concat(result.list);if(readCache?.company===company&&readCache.results[1].status==='fulfilled')readCache.results[1].value=data.delivery;if(selectedCustomer===deliveryCustomer)$('notice').textContent=result.status==='CANCELLED'?'Warehouse task recalled.':'Desk authorized to Warehouse.';render();},invalidate(){queueDeliveryInvalidation(deliveryCompany);}});
   }
   const profileFields=[['preferredCurrency','Currency',['','USD','MYR','SGD','RMB','JPY']],['paymentTerm','Payment Term',["","COD","30%+70%","7 Days","14 Days","21 Days","30 Days","45 Days","60 Days"]],['destinationPortName','Port Name'],['picTitle','Contact Title',['','MR','MRS','MS','DR']],['picName','Contact Name'],['mobileNo','Mobile No.'],['whatsapp','WhatsApp',['','YES','NO']],['primaryEmail','Email'],['companyWebsite','Website'],['address1','Address Line 1'],['address2','Address Line 2'],['address3','Address Line 3'],['natureOfBusiness','Business Type',['','WHOLESALE','RETAIL','E-COMMERCE','SOURCING AGENT','OTHERS']]];
   let profileCustomer='',profileBusy=false,profileSnapshot=null;const profileAttempts=new Map();
@@ -2493,7 +2493,7 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
  }
  return result;
 }
-  async function load(parts,quiet=false,fromResume=false,forceProjection=false,fromDashboard=false,backgroundDeskQueue=null,retainDeskRows=false){
+  async function load(parts,quiet=false,fromResume=false,forceProjection=false,fromDashboard=false,backgroundDeskQueue=null,retainDeskRows=false,deliveryInvalidationCompany=null){
     resumeNeeded=false;
     if(!data)initialOrdersVisible=false;
     const sequence=++readSequence,epoch=deskReceiptEpoch,cache=readCache?.company===company&&data?readCache:null;busy=true;$('refresh').disabled=true;
@@ -2503,7 +2503,7 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     const settled=promise=>promise.then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}));
     const scopedCustomer=company==='GHR'&&backgroundDeskQueue&&requested.size===2&&requested.has(1)&&requested.has(2)
       &&[1,2].every(index=>cache?.results[index]?.value?.desks?.some(desk=>desk.customerId===selectedCustomer))?selectedCustomer:null;
-    const deskRefresh=quiet&&cache&&requested.has(1)&&requested.has(2)
+    const deskRefresh=quiet&&!deliveryInvalidationCompany&&cache&&requested.has(1)&&requested.has(2)
       ?settled(send('SUPPORT_DESK_REFRESH_READ_REQUEST',scopedCustomer?{customerId:scopedCustomer}:undefined)):null;
     const reads=types.map((type,index)=>{
       if(cache&&!requested.has(index))return cache.results[index];
@@ -2535,7 +2535,13 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     const results=await Promise.all(reads);
     await preview;
     activeReadSets.delete(sequence);if(sequence!==readSequence)return;
+    scheduleDeliveryInvalidation();
     initialOrdersVisible=false;
+    if(deliveryInvalidationCompany&&(company!==deliveryInvalidationCompany||!canReadDeliveryInvalidation())){
+      deliveryInvalidations.add(deliveryInvalidationCompany);
+      busy=false;$('refresh').disabled=false;
+      return;
+    }
     if(fromDashboard&&(view!=='dashboard'||document.hidden||resumeWouldInterruptWork()
       ||[0,1,2,3].some(index=>results[index].status==='rejected'))){
       busy=false;$('refresh').disabled=false;
@@ -2553,7 +2559,7 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     }
     if(epoch!==deskReceiptEpoch&&readCache?.company===company){results[2]=readCache.results[2];results[1]=readCache.results[1];}
     const currentDeskRead=results[1].status==='fulfilled'&&results[2].status==='fulfilled';
-    if(quiet&&cache){
+    if(quiet&&!deliveryInvalidationCompany&&cache){
       for(const index of [1,2])if(results[index].status==='rejected')results[index]=cache.results[index];
       const businessPayload=result=>{const {readAt,...payload}=result?.value||{};return JSON.stringify(payload);};
       if(!forceProjection&&results.every((result,index)=>result===cache.results[index]||businessPayload(result)===businessPayload(cache.results[index]))){busy=false;$('refresh').disabled=false;return;}
@@ -2588,9 +2594,36 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     if(forceProjection&&(deskAssignmentQueue||retainDeskRows))renderDeskAssignmentUpdate();else render();
     return currentDeskRead&&Boolean(data?.deskAvailable);
   }
+  const deliveryInvalidations=new Set();
+  let deliveryInvalidationTimer=null;
+  function scheduleDeliveryInvalidation(){
+    if(deliveryInvalidations.has(company)&&deliveryInvalidationTimer===null){
+      deliveryInvalidationTimer=setTimeout(()=>{
+        deliveryInvalidationTimer=null;
+        refreshDeliveryInvalidation();
+      },100);
+    }
+  }
+  function queueDeliveryInvalidation(affectedCompany){
+    if(company!==affectedCompany)return;
+    deliveryInvalidations.add(affectedCompany);
+    scheduleDeliveryInvalidation();
+  }
+  function canReadDeliveryInvalidation(){
+    return !document.hidden&&navigator.onLine!==false&&data&&readCache?.company===company
+      &&!deskAssignmentQueue&&!resumeWouldInterruptWork();
+  }
+  function refreshDeliveryInvalidation(){
+    if(!deliveryInvalidations.has(company)||busy||resumeNeeded||!canReadDeliveryInvalidation())return false;
+    const affectedCompany=company;
+    deliveryInvalidations.delete(affectedCompany);
+    void load([0,1,2,3],true,false,false,false,null,false,affectedCompany)
+      .finally(scheduleDeliveryInvalidation);
+    return true;
+  }
   let lastWarehouseRefresh=0;
   function refreshWarehouseWhenIdle(){
-    if(view!=='orders'||!selectedCustomer||document.hidden||!data||busy||deskBusy||invoiceBusy||documentBusy
+    if(view!=='orders'||!selectedCustomer||document.hidden||navigator.onLine===false||!data||busy||deskBusy||invoiceBusy||documentBusy
       ||deskAttempts.size||invoiceAttempts.size||document.querySelector('dialog[open]')
       ||document.activeElement?.matches('input,select,textarea')||Date.now()-lastWarehouseRefresh<30000)return;
     lastWarehouseRefresh=Date.now();
@@ -2603,15 +2636,19 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     lastDashboardRefresh=Date.now();
     void load([0,1,2,3],true,false,false,true);
   }
-  setInterval(()=>{refreshWarehouseWhenIdle();refreshDashboardWhenIdle();},30000);
+  setInterval(()=>{
+    if(!refreshDeliveryInvalidation()&&!deliveryInvalidations.has(company)){refreshWarehouseWhenIdle();refreshDashboardWhenIdle();}
+  },30000);
+  document.addEventListener('close',scheduleDeliveryInvalidation,true);
+  document.addEventListener('focusout',scheduleDeliveryInvalidation);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){hiddenAt=Date.now();return;}
     if(data&&!busy&&hiddenAt!==null&&Date.now()-hiddenAt>=60000)resumeNeeded=true;
     hiddenAt=null;
-    if(!resumeSupportRead()&&!resumeNeeded){refreshWarehouseWhenIdle();refreshDashboardWhenIdle();}
+    if(!resumeSupportRead()&&!resumeNeeded&&!refreshDeliveryInvalidation()){refreshWarehouseWhenIdle();refreshDashboardWhenIdle();}
   });
   window.addEventListener('offline',()=>{if(data)resumeNeeded=true;});
-  window.addEventListener('online',resumeSupportRead);
+  window.addEventListener('online',()=>{if(!resumeSupportRead())scheduleDeliveryInvalidation();});
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     if(data&&!busy)resumeNeeded=true;
