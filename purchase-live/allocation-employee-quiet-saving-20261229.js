@@ -500,7 +500,7 @@
     }catch(_){output.textContent='Unconfirmed 未确认';}
     finally{button.disabled=false;}
   });
-  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT','COVO_ALLOCATION_READBACK_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
+  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT','COVO_ALLOCATION_READBACK_RESULT','ARCHIVED_PO_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
   const detachedSplitSave=()=>Boolean(savePending?.allocationRootId&&!saveDialog);
   function freezeDialog(frozen){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting()||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
   function saveButtonState(busy){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting())return;for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','issuePurchaseOrder','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
@@ -1622,7 +1622,51 @@ const stages=[
         await showStoredPurchasePdf(preview,id,result);
         return;
       }
-      if(result.blocker){preview.textContent=result.blocker;return;}
+      if(result.blocker){
+          preview.textContent=result.blocker;
+          const archivedIds={"NCT-PO-2611517":"7a4a0f5fe4ed95daf2a2f11f9002f29c","NCT-PO-2611520":"2ca628a7510db67d8f298cd097a98a6b","NCT-PO-2611521":"bc19b4f72200b52781a236d4708e573b","NCT-PO-2611524":"a9c661c5c42d0ff5a7b801141472e976","NCT-PO-2611529":"18d5363f6429e92b7a8bae151db96c2a","NCT-PO-2612538":"6c16a15007c697b6d8c81d3af9718597","NCT-PO-2612539":"e93073a9e885c1836957210474a5a953","NCT-PO-2612540":"49f0104fcd9d10a752217fde3411b0d1","NCT-PO-2612541":"0f9016946ec240e89f136d9f73e47ada","NCT-PO-2612545":"1cfd3276ec0294ef8a1abf94cf8c9bee","NCT-PO-2612546":"4b65e8f1a697549119bec9db59842c98","NCT-PO-2612547":"d5c94944f08edce9e3dd81c793b683d5","NCT-PO-2612548":"f5e84da52f2f1111ab22a859d4403c47","NCT-PO-2612549":"b4f303262f8db5db6cfb131a0d6d63b0","NCT-PO-2612550":"4a1ac97754016cf26ccab8bb24de47f5","NCT-PO-2612551":"0815a3a6358a40f6fd637bf21561ba13","NCT-PO-2612552":"1a43cb801ef1493dde591a3bee619992","NCT-PO-2612562":"f8d73295970c080dd041f70a291588c6","NCT-PO-2612563":"0a6269cb41ba09738c67daea43f7a7c9"};
+          const archiveId=previewCompany==='NCT'?archivedIds[first.po]:null;
+          if(!archiveId)return;
+          const archived=document.createElement('button');
+          archived.type='button';
+          archived.className='btn';
+          archived.textContent='Original archived P.O.';
+          const status=document.createElement('p');
+          status.setAttribute('role','status');
+          preview.append(archived,status);
+          archived.onclick=async()=>{
+            if(!currentPreview()||archived.disabled)return;
+            archived.disabled=true;
+            status.textContent='Opening original archived P.O.…';
+            try{
+              const copy=await readOperation('ARCHIVED_PO_REQUEST',{poId:archiveId});
+              if(!currentPreview()||!archived.isConnected)return;
+              if(copy.mode!=='ARCHIVED_ORIGINAL'||copy.company!==previewCompany||copy.id!==archiveId||
+                 copy.number!==first.po||copy.pdf?.contentType!=='application/pdf'||
+                 typeof copy.pdf.base64!=='string'||copy.pdf.base64.length>51424)
+                throw Error('Original archived P.O. unavailable.');
+              const bytes=Uint8Array.from(atob(copy.pdf.base64),char=>char.charCodeAt(0));
+              clearPoPreview();
+              poPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+              const heading=document.createElement('strong');
+              heading.textContent='Original archived P.O. · '+copy.number;
+              preview.replaceChildren(heading);
+              const link=document.createElement('a');
+              link.href=poPreviewUrl;
+              link.target='_blank';
+              link.rel='noopener';
+              link.textContent='Open original PDF';
+              preview.append(link);
+              const sheet=document.createElement('div');
+              sheet.innerHTML=purchasePdfSheet();
+              preview.append(sheet);
+              await mobilePurchaseIssuePreview(sheet.querySelector('.issue-po-mobile'),bytes,null);
+            }catch{
+              if(currentPreview()&&archived.isConnected)status.textContent='Original archived P.O. unavailable.';
+            }finally{archived.disabled=false;}
+          };
+          return;
+        }
       if(result.id&&(!knownOrder||knownOrder.version!==result.version)){
         const priorVersion=knownOrder?.version;
         const targeted=canTargetPurchasePoCheck(previewCompany,result.id,knownOrder,result);
