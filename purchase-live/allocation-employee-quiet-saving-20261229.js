@@ -500,7 +500,7 @@
     }catch(_){output.textContent='Unconfirmed 未确认';}
     finally{button.disabled=false;}
   });
-  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT','COVO_ALLOCATION_READBACK_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
+  window.addEventListener('message',event=>{if(event.source!==window.parent)return;const message=event.data||{},waiting=reads.get(message.requestId);if(!waiting||!['PURCHASE_PROFILE_RESULT','PURCHASE_BRANDS_RESULT','PURCHASE_SAVE_CHECK_RESULT','PURCHASE_ORDERS_RESULT','PURCHASE_REFERENCE_RESULT','PURCHASE_PAID_HISTORY_RESULT','ARCHIVED_PO_RESULT','COVO_ALLOCATION_WRITE_RESULT','COVO_ALLOCATION_STATUS_RESULT','COVO_ALLOCATION_READBACK_RESULT'].includes(message.type))return;reads.delete(message.requestId);message.ok?waiting.resolve(message.result):waiting.reject(Error(message.error||'读取失败。'));});
   const detachedSplitSave=()=>Boolean(savePending?.allocationRootId&&!saveDialog);
   function freezeDialog(frozen){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting()||saveDialog&&saveDialog.content!==document.querySelector('#dialogContent'))return;for(const field of document.querySelectorAll('#dialogContent input,#dialogContent select,#dialogContent textarea')){if(frozen){const allocationRow=field.closest?.('[data-allocation-row]');if(savePending?.allocationRowKey&&allocationRow&&allocationRow.dataset.allocationRow!==savePending.allocationRowKey)continue;if(field.dataset.saveDisabled==null)field.dataset.saveDisabled=String(field.disabled);field.disabled=true;}else if(field.dataset.saveDisabled!=null){field.disabled=field.dataset.saveDisabled==='true';delete field.dataset.saveDisabled;}}}
   function saveButtonState(busy){if(savePending?.stopWaitingPreview||detachedSplitSave()||stockWriting())return;for(const id of ['saveEdits','legacyDraftSave','savePrices','saveOrder','saveSupplier','savePo','saveTaskQty','applyAverageCost','saveSupplierPlan','saveAdditionalSource','saveQuantityCase','saveSourcingHandoff','saveReceiptDecision','savePurchaseOrderMeta','submitPaymentRequest','uploadPurchaseDocument','issuePurchaseOrder','deletePurchaseDocument','sendPaymentChase','sendDocumentIssueReply']){const control=document.querySelector('#'+id);if(!control)continue;if(busy){control.dataset.saveLabel=control.dataset.saveLabel||control.textContent;control.textContent=id==='saveSourcingHandoff'?'Confirming…':'Saving 保存中…';control.disabled=true;}else{control.textContent=control.dataset.saveLabel||'Save';control.disabled=false;delete control.dataset.saveLabel;}}}
@@ -2406,6 +2406,61 @@ const stages=[
     return renderPoLedger(rows,search,filters,!desktopWorkspace.matches);
   }
 
+
+    function openArchivedPoA4(id,preferCurrent=false){
+      const row=poData?.orders.find(item=>item.id===id&&item.company==='NCT'&&item.archivedOriginalAvailable===true);
+      if(company!=='NCT'||!row)return;
+      const details='<button type="button" class="btn" data-archive-current-po="'+esc(id)+'">P.O. details</button>';
+      const file=shareablePurchasePdf(row),taskId=row.taskIds?.[0]||row.cancelledTaskIds?.[0];
+      if(preferCurrent&&file&&taskId){
+        formDialog('Review P.O.',row.number,'<section id="archivedOriginalPreview" aria-live="polite">Opening current P.O.</section>',
+          details+'<button type="button" class="btn" data-archived-original="'+esc(id)+'">Historical originals</button>','po');
+        const preview=modal.querySelector('#archivedOriginalPreview');
+        return showStoredPurchasePdf(preview,taskId,{id,number:row.number,version:row.version,fileId:file.fileId})
+          .catch(()=>{if(preview?.isConnected&&modal.open&&company==='NCT')preview.textContent='Current P.O. PDF unavailable.';});
+      }
+      if(preferCurrent&&(file||revisedPdf(row)))return mobilePoDetail(id,'po');
+      formDialog('Original archived P.O.',row.number,'<section id="archivedOriginalPreview" aria-live="polite">Loading original versions.</section>',details,'po');
+      const host=modal.querySelector('#archivedOriginalPreview'),current=()=>host?.isConnected&&modal.open&&company==='NCT';
+      void (async()=>{
+        try{
+          const list=await readOperation('ARCHIVED_PO_REQUEST',{poId:id});
+          if(!current())return;
+          if(list.mode!=='ARCHIVED_LIST'||list.company!=='NCT'||list.id!==id||list.number!==row.number||
+             !Array.isArray(list.versions)||!list.versions.length)throw Error('Unavailable');
+          const options=document.createElement('select'),button=document.createElement('button'),preview=document.createElement('div');
+          options.setAttribute('aria-label','Historical version');
+          for(const v of list.versions){
+            if(!Number.isSafeInteger(v.version)||!Number.isSafeInteger(v.amountCents)||!Number.isSafeInteger(v.quantity)||typeof v.date!=='string')throw Error('Unavailable');
+            const option=document.createElement('option');option.value=String(v.version);
+            option.textContent=v.date+' · '+v.quantity+' CTN · MYR '+(v.amountCents/100).toFixed(2)+' · Historical version '+(v.version+1);options.append(option);
+          }
+          button.type='button';button.className='btn';button.textContent='View original PDF';host.replaceChildren(options,button,preview);
+          const view=async()=>{
+            if(!current()||button.disabled)return;
+            button.disabled=true;options.disabled=true;preview.textContent='Opening original PDF.';
+            try{
+              const version=Number(options.value),copy=await readOperation('ARCHIVED_PO_REQUEST',{poId:id,version}),pdf=copy?.pdf;
+              if(!current())return;
+              if(copy?.mode!=='ARCHIVED_ORIGINAL'||copy.company!=='NCT'||copy.id!==id||copy.number!==row.number||
+                 copy.version!==version||pdf?.contentType!=='application/pdf'||typeof pdf.base64!=='string'||pdf.base64.length>4194304)throw Error('Unavailable');
+              const bytes=Uint8Array.from(atob(pdf.base64),char=>char.charCodeAt(0));
+              clearPoPreview();poPreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+              const link=document.createElement('a');link.href=poPreviewUrl;link.target='_blank';link.rel='noopener';link.textContent='Open historical original PDF';
+              const sheet=document.createElement('div');sheet.innerHTML=purchasePdfSheet();preview.replaceChildren(link,sheet);
+              await mobilePurchaseIssuePreview(sheet.querySelector('.issue-po-mobile'),bytes,null);
+            }catch{if(current())preview.textContent='Original archived P.O. unavailable.';}
+            finally{options.disabled=false;button.disabled=false;}
+          };
+          options.hidden=list.versions.length===1;
+          options.onchange=view;
+          button.onclick=view;
+          await view();
+        }catch{if(current())host.textContent='Original archived P.O. unavailable.';}
+      })();
+      return;
+    }
+
   function mobilePoDetail(id,selected){
     if(['docs','credit','invoice'].includes(selected))return purchaseOrderDialog(id,'docs');
     const row=poData?.orders.find(item=>item.id===id);
@@ -2470,7 +2525,7 @@ const stages=[
         +files(['GRN'])+(open&&workflow.receipt?action('data-po-upload','Upload GRN', 'GRN'):'')+action('data-po-docs','Purchase Invoice','INVOICE')],
       ['payment','Payment',summary(paymentRows)+request+proofs+notices],
       ['customers','Customers &amp; ETD',summary(mobilePoCustomers(row).map(item=>[item.name,item.dates.map(mobilePoDate).join(' · ')||'—']))],
-      ['po','P.O. file and history',purchasePoFileSections(row)+(open?action('data-po-term','Payment terms'):'')+action('data-po-history','History')]
+      ['po','P.O. file and history',purchasePoFileSections(row)+(company==='NCT'&&row.archivedOriginalAvailable===true?action('data-archived-original','Historical originals'):'')+(open?action('data-po-term','Payment terms'):'')+action('data-po-history','History')]
     ];
     if(workflow.overpaymentCents>0||row.cnRequirements?.length||exceptions.some(item=>item.decision?.supplierDeliveryDecision==='STOP')||files(['CN'],true)){
       sections.push(['credit','Supplier CN',(state.open==='credit'?'<p class="mobile-po-warning">'+esc(state.label)+'</p>':'')+receiptInfo
@@ -3701,10 +3756,18 @@ const stages=[
       if(cases.length===1&&data.tasks.some(task=>task.quantityCases?.some(item=>item.id===cases[0].id)))return quantityCaseEditor(cases[0].id);
       return mobilePoDetail(row.id,'receipt');
     }
+    if(control.dataset.archiveCurrentPo){
+      return mobilePoDetail(control.dataset.archiveCurrentPo,'po');
+    }
+    if(control.dataset.archivedOriginal)
+      return openArchivedPoA4(control.dataset.archivedOriginal);
     if(control.dataset.mobilePoOpen){
       const id=control.dataset.mobilePoOpen, section=control.dataset.mobilePoSection;
       const row=poData?.orders.find(item=>item.id===id);
       const label=control.getAttribute('aria-label')||control.textContent.trim();
+      if(row&&section==='po'&&row.archivedOriginalAvailable===true&&company==='NCT'){
+        return openArchivedPoA4(id,true);
+      }
       if(row&&section==='po'&&!shareablePurchasePdf(row)&&!revisedPdf(row)&&!isPurchaseOrderLocked(row))
         return purchaseOrderDialog(id,'docs','PO');
       if(row&&section==='receipt'&&row.docsWorkflow?.receipt&&['GRN','Upload GRN'].includes(label))
