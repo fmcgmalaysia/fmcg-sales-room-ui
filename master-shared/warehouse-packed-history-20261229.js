@@ -803,7 +803,7 @@
     }
    }
    const uncertain=state.queue[0]?.uncertain;
-   if(uncertain)html+='<div class="dd-save-warning"><span>'+esc(state.queue[0].error)+'</span><button type="button" data-dd-retry>Retry same save 重试本次保存</button></div>';
+   if(uncertain)html+='<div class="dd-save-warning"><span>'+esc(state.queue[0].error)+'</span><button type="button" data-dd-retry>'+(checksOriginalDeliveryOnly(state.queue[0])?'Check original save Ref 查询原保存':'Retry same save 重试本次保存')+'</button></div>';
    state.container.querySelector(".dd-image-preview")?.remove();
    state.container.innerHTML=html+'</section>';
    const sortRetry=state.container.querySelector('[data-packing-sort-retry]');
@@ -1699,6 +1699,9 @@
    else selection.confirmed+=batch.length;
    resolve();
   }
+  function checksOriginalDeliveryOnly(command){
+   return command.dispatched&&(command.action==='DESK_LOAD'||command.action==='DESK_EXPIRY');
+  }
   async function readDeliveryReceipt(command,error){
    if(error.retryable===false)throw error;
    // DESK_PACK can repeat the exact packet against the durable photo and quantity receipts.
@@ -1733,15 +1736,19 @@
     }
     if(!command.packet){if(!list||(command.expectedRevision&&command.expectedRevision!==list.revision)||!['DESK_PHOTOS','DESK_BATCH_LOAD'].includes(command.action)&&(!line||line.quantity!==command.authorized||(line.membershipVersion||'')!==command.membershipVersion)){const error=Error('Authorized task changed. Refresh and confirm again.');error.retryable=false;throw error;}command.packet={action:command.action,id:list.id,revision:list.revision,...(command.taskId?{taskId:command.taskId,...(command.membershipVersion?{membershipVersion:command.membershipVersion}:{})}:{}),...(command.action==='DESK_LOAD'?{resolutionRevision:line.resolution?.revision||''}:{}),...command.draft};}
     let result;
-    try{result=await sender('PACKING_SAVE_REQUEST',state.company,command.packet,command.requestId);}
-    catch(error){if(error.retryable!==false){command.confirming=true;state.notice='Confirming the original save. Your input is retained. 正在确认原保存，已保留输入。';render();updatePackingItem(command);}result=await readDeliveryReceipt(command,error);}
+    if(checksOriginalDeliveryOnly(command)){
+     result=await readDeliveryReceipt(command,Error('Save is unconfirmed. Check original Ref '+command.requestId+'. Your input is retained.'));
+    }else{
+     command.dispatched=true;
+     try{result=await sender('PACKING_SAVE_REQUEST',state.company,command.packet,command.requestId);}
+     catch(error){if(error.retryable!==false){command.confirming=true;state.notice='Confirming the original save. Your input is retained. 正在确认原保存，已保留输入。';render();updatePackingItem(command);}result=await readDeliveryReceipt(command,error);}
+    }
     const saved=result.list;
     if(command.action===dimensionsAction){
      const record=saved?.lines.find(row=>row.taskId===command.taskId)?.cartonDimensions;
      if(record?.status!=='PENDING'||!dimensionSides.every(([side])=>record[side]===command.draft.dimensions[side]))throw Error('Carton dimensions save is unconfirmed. Retry the same save.');
     }
     if(command.action==='DESK_PACK'){
-     packingDrafts.delete(command.listId+'|'+command.taskId);
      const stored=saved?.lines.find(row=>row.taskId===command.taskId),draft=command.draft;
      const expectedDates=draft.packed?draft.expiryDates:[];
      const photo=stored?.packingHistory?.at(-1)?.photo;
@@ -1760,6 +1767,7 @@
      const bytes=Uint8Array.from(atob(photo.base64),c=>c.charCodeAt(0));
      containerImages.set(item.fileId,{thumb:preview,large:URL.createObjectURL(new Blob([bytes],{type:photo.mimeType}))});
     }
+    if(command.action==='DESK_PACK')packingDrafts.delete(command.listId+'|'+command.taskId);
     state.lists=state.lists.map(row=>row.id===saved.id?{...saved,lines:row.lines.map(previous=>{const line=saved.lines.find(item=>item.taskId===previous.taskId)||previous;const loadedNow=command.action==='DESK_LOAD'&&line.taskId===command.taskId;const remaining=Math.max(0,(line.requestedQuantity??line.quantity)-(line.resolution?.removed||0)-line.loaded);const readiness=loadedNow?{state:remaining?'REVIEW':line.loaded>0?'LOADED':'CLOSED',remaining,ready:false}:previous.readiness;return {...previous,...line,readiness,readyQuantity:Math.max(0,(previous.readyQuantity||0)-Math.max(0,line.loaded-(previous.loaded||0))),chatContexts:previous.chatContexts||[]};}),currentAuthorization:row.currentAuthorization,currentDesk:row.currentDesk,cartonDimensionsEnabled:row.cartonDimensionsEnabled}:row);state.queue.shift();
     if(command.action==='DESK_PACK'||command.action===dimensionsAction||command.photoUpload)for(const queued of state.queue){
      if(!queued.packet&&['DESK_PACK',dimensionsAction].includes(queued.action)&&queued.listId===saved.id&&queued.expectedRevision===command.packet.revision)queued.expectedRevision=saved.revision;

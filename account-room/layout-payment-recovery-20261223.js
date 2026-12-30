@@ -1,6 +1,14 @@
 /* Presentation only. Reads the existing Account projection; saves stay in settlement.js. */
 (()=>{
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function supplierOrderCounts(data, all){
+  const count=(field,closed)=>{
+   if(Number.isSafeInteger(data?.counts?.[field])&&data.counts[field]>=0)return data.counts[field];
+   if(!Array.isArray(data?.orders)||data.queryView||data.counts)return '—';
+   return all.filter(row=>isClosed(row)===closed).length;
+  };
+  return {activeCount:count('active',false),historyCount:count('completed',true)};
+ }
  const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
  const files=p=>(p.proofs||[p.proof]).filter(f=>f?.linked&&!p.deletedProofs?.some(d=>d.fileId===f.fileId));
  const isClosed=row=>row.supplierAccount?row.supplierAccount.closed:row.state==='HISTORY';
@@ -106,7 +114,7 @@ function recordedInvoice(row){
   const suppliers=data?.suppliers||[...new Map(all.map(r=>[r.supplierId,{id:r.supplierId,name:r.supplierName}])).values()];
   if(desk)html+='<div class="wb-toolbar">';
   const workTabs='<button type="button" data-work-filter="mine">My actions</button><button type="button" data-work-filter="waiting">Waiting</button>';
-  if(view==='creditor'){const activeCount=data?.counts?.active??all.filter(row=>!isClosed(row)).length,historyCount=data?.counts?.completed??all.filter(isClosed).length;html+='<div class="acc-account-tabs"><button data-account-state="ACTIVE" class="'+(filter!=='HISTORY'?'primary':'')+'">Active <span class="acc-tab-count">'+activeCount+'</span></button>'+(desk?workTabs:'')+'<button data-account-state="HISTORY" class="'+(filter==='HISTORY'?'primary':'')+'">Archived <span class="acc-tab-count">'+historyCount+'</span></button></div>';}
+  if(view==='creditor'){const {activeCount,historyCount}=supplierOrderCounts(data,all);html+='<div class="acc-account-tabs"><button data-account-state="ACTIVE" class="'+(filter!=='HISTORY'?'primary':'')+'">Active <span class="acc-tab-count">'+activeCount+'</span></button>'+(desk?workTabs:'')+'<button data-account-state="HISTORY" class="'+(filter==='HISTORY'?'primary':'')+'">Archived <span class="acc-tab-count">'+historyCount+'</span></button></div>';}
   const orderSearch='<input id="accountSearch" aria-label="Search purchase orders" placeholder="P.O. · Supplier · Customer" value="'+esc(search)+'"'+(mobile?' data-inline-po-search':'')+'>';
   const supplierSelect='<select id="accountSupplier" aria-label="Supplier"><option value="">All Suppliers</option>'+suppliers.map(r=>'<option value="'+esc(r.id)+'" '+(supplier===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
   html+=mobile?'<div class="po-mobile-filters-bar finance-mobile-filters">'+orderSearch+'<details><summary>Filter</summary><div class="mobile-po-filters"><div class="finance-work-options">'+workTabs+'</div><label for="accountSupplier">Supplier</label>'+supplierSelect+'</div></details></div>':

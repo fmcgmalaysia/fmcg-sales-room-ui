@@ -1556,6 +1556,10 @@ const stages=[
       if(company!==pending.company)return;
       const row=value.orders?.find(item=>item.id===result.poId);
       if(!row||row.poRevision!==result.requestId)throw Error('The revised P.O. has not been read back.');
+      if(value.company===pending.company&&row.company===pending.company&&value.orders.length===1){
+        recordSaveTiming(pending,'READBACK');
+        console.info('PURCHASE_SAVE_READBACK_COUNTS',{requestId:pending.requestId,operation:'AMEND_PO',poRows:1});
+      }
       if(poData?.company===pending.company)poData={...poData,orders:poData.orders.map(item=>item.id===row.id?row:item)};
       render();showStatus('P.O. saved · '+row.number);
     }).catch(()=>showStatus('P.O. saved. Reopen the original number to check the revised document.',true));
