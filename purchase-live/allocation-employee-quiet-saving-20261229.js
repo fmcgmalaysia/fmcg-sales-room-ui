@@ -1432,15 +1432,25 @@ const stages=[
   async function showStoredPurchasePdf(preview,taskId,summary){
     const previewCompany=company;
     const isOpen=()=>modal.open&&preview.isConnected&&company===previewCompany;
-    const findOrder=orders=>orders?.find(order=>order.company===previewCompany&&order.number===summary.number&&(order.taskIds?.includes(taskId)||order.cancelledTaskIds?.includes(taskId)));
+    const matchesOrder=order=>order.company===previewCompany&&order.number===summary.number&&
+      (!summary.id||order.id===summary.id)&&(order.taskIds?.includes(taskId)||order.cancelledTaskIds?.includes(taskId));
+    const findOrder=orders=>{
+      const matched=orders?.filter(matchesOrder);
+      return matched?.length===1?matched[0]:null;
+    };
     let order=findOrder(poData?.orders);
-    if(shareablePurchasePdf(order)?.fileId!==summary.fileId){
-      const result=await readOperation('PURCHASE_ORDERS_REQUEST');
+    const poId=summary.id||order?.id;
+    const targeted=canTargetPurchasePoCheck(previewCompany,poId,order,summary);
+    if(targeted||shareablePurchasePdf(order)?.fileId!==summary.fileId){
+      const result=targeted?await readPurchasePoCheck(previewCompany,poId,true):
+        await readOperation('PURCHASE_ORDERS_REQUEST');
       if(!isOpen())return;
       order=result.company===previewCompany?findOrder(result.orders):null;
     }
     const currentFile=shareablePurchasePdf(order);
-    if(currentFile?.fileId!==summary.fileId){
+    if(currentFile?.fileId!==summary.fileId||(summary.version&&order?.version!==summary.version)||
+       (targeted&&(order?.id!==poId||currentFile?.systemIssued!==true||!order?.contentVersion||
+        currentFile.contentVersion!==order.contentVersion))){
       preview.textContent='P.O. changed or no current PDF is available. Reopen the P.O. to check.';
       return;
     }
@@ -1570,7 +1580,7 @@ const stages=[
       formDialog('Review P.O.',order.number,'<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>','','po');
       const preview=document.querySelector('#issuePoPreview');
       try{
-        await showStoredPurchasePdf(preview,id,{number:order.number,fileId:file.fileId});
+        await showStoredPurchasePdf(preview,id,{id:order.id,number:order.number,version:order.version,fileId:file.fileId});
       }catch(_){
         if(modal.open&&preview.isConnected)preview.textContent='Unable to open this private P.O. PDF.';
       }

@@ -155,23 +155,53 @@ function productOrderScope(rows){
   const customerCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').trim(), String(b ?? '').trim());
   function ordersTable(rows){return table([['Customer'],['Currency'],['Items',true],['Country'],['Port'],['Order Progress'],['Shipment Details'],['Invoice No.'],['Docs']],[...rows].sort((a, b) => compareCustomerText(a.customerName, b.customerName) || compareCustomerText(a.customerId, b.customerId)).map(row=>'<tr data-order-row="'+esc(row.id)+'"><td><button class="link customer-link" '+(row.invoiceId?'data-invoice="'+esc(row.invoiceId)+'"':'data-order="'+esc(row.id)+'"')+'>'+esc(row.customerName)+'</button><small>'+esc(row.orderId)+'</small></td><td>'+esc(row.currency||'—')+'</td><td class="num">'+(row.lines.length?row.items:'—')+'</td><td>'+esc(row.country||'—')+'</td><td>'+esc(row.port||'—')+'</td><td><span class="plain-status '+(row.progress==='Dispatched'?'blue':'')+'">'+row.progress+'</span></td><td><button class="link" data-shipment="'+esc(row.bookingOrderId||row.id)+'" aria-label="Shipment details">'+(row.booking?esc(transportLabel(row.booking.transport))+'<small>'+day(row.booking.date)+'</small>':'✎')+'</button></td><td>'+row.shipments.filter(shipment=>shipment.invoice).map(shipment=>'<button class="link" data-invoice="'+esc(shipment.id)+'">'+esc(shipment.invoice.number)+'</button>').join('<br>')+'</td><td>'+docs(row.customerId,row.shipments.map(s=>s.id),row.orderId,row.invoiceId||'')+'</td></tr>'));}
+  function canListShipmentInvoice(row,files){
+    const number=typeof row?.number==='string'?row.number.trim().toUpperCase():'';
+    if(!number||!row.id||row.pending||row.cancelled||['DRAFT','CANCELLED','VOID'].includes(row.status))return false;
+    return files.some(file=>file?.customerId===row.customerId&&!file.superseded&&!file.cancelled&&
+      !['CANCELLED','VOID','DELETED'].includes(file.status)&&/^[A-Za-z0-9_-]{10,200}$/.test(file.fileId||'')&&
+      (!file.number||String(file.number).trim().toUpperCase()===number));
+  }
+  function isSameRegisterInvoice(row,reference){
+    const normalize=value=>typeof value==='string'?value.trim().toUpperCase():'';
+    const desk=value=>String(value?.deskNumber??value?.desk??'');
+    return row.type==='SALES_INV'&&row.invoiceKind!=='STANDALONE_DN'&&
+      (!row.company||row.company===reference.company)&&row.customerId===reference.customerId&&
+      Boolean(normalize(reference.number))&&normalize(row.number)===normalize(reference.number)&&
+      Boolean(normalize(reference.currency))&&normalize(row.currency)===normalize(reference.currency)&&
+      /^[1-9]\d*$/.test(desk(reference))&&desk(row)===desk(reference);
+  }
+  function hasVerifiedRegisterInvoice(row){
+    const orderId=String(row.lines?.[0]?.orderId||row.orderId||'');
+    const files=supportDocs(row.customerId,orderId,row.id,'SI');
+    const linked=documents(row.customerId,[row.id]).filter(file=>file.type==='SALES_INV'&&file.shipmentId===row.id)
+      .map(file=>({...file,customerId:row.customerId}));
+    return canListShipmentInvoice(row,[...files,...linked]);
+  }
   function renderInvoiceRegister(){
     const month=$('invoice-month').value;
     if(!month){$('count').textContent='';$('content').innerHTML='<div class="empty">Select an invoice month.</div>';return;}
+    const evidence=readCache?.company===company&&readCache.results[0]?.value?.externalInvoiceReference;
+    const reference=evidence?.company===company&&data.company===company&&
+      typeof evidence.number==='string'&&evidence.number.trim()&&evidence.date?.slice(0,7)===month?evidence:null;
+    const owner=reference&&data.customers.find(customer=>customer.id===reference.customerId);
     const invoices=new Map();
+    let verifiedReference=false;
     for(const customer of data.customers){
       const issued=(customer.transactions||[]).filter(row=>row.type==='SALES_INV'||row.type==='CHARGE_INV'||row.invoiceKind==='STANDALONE_DN');
       for(const row of issued){
-        if(!row.id||row.pending||row.customerId!==customer.id||(row.company&&row.company!==data.company)||String(row.date||'').slice(0,7)!==month)continue;
+        if(!row.id||row.pending||row.customerId!==customer.id||(row.company&&row.company!==data.company))continue;
+        if(owner===customer&&isSameRegisterInvoice(row,reference)){
+          if(!hasVerifiedRegisterInvoice(row))continue;
+          verifiedReference=true;
+        }
+        if(String(row.date||'').slice(0,7)!==month)continue;
         invoices.set(row.id,{...row,customerName:customer.name});
       }
     }
-    const evidence=readCache?.company===company&&readCache.results[0]?.value?.externalInvoiceReference;
-    const owner=evidence&&data.customers.find(c=>c.id===evidence.customerId);
     const issuedCount=invoices.size;
-    if(owner&&evidence.company===company&&data.company===company&&evidence.date?.slice(0,7)===month&&
-       !owner.transactions?.some(r=>r.number===evidence.number)&&!Array.from(invoices.values()).some(r=>r.number===evidence.number)){
-      invoices.set('reference:'+evidence.number,{...evidence,customerName:owner.name,referenceOnly:true});
+    if(owner&&!verifiedReference){
+      invoices.set('reference:'+reference.number,{...reference,customerName:owner.name,referenceOnly:true});
     }
     const rows=matching([...invoices.values()],false).sort((a,b)=>b.date.localeCompare(a.date)||String(a.number).localeCompare(String(b.number)));
     $('count').textContent=issuedCount+' issued'+(invoices.size>issuedCount?' · 1 reference':'')+(rows.length!==invoices.size?' · '+rows.length+' shown':'');
@@ -2250,13 +2280,6 @@ if(retry&&queue.refreshError&&!queue.error){
     if(view!=='transactions')$('company-name').textContent=customer.name;
     if(view==='transactions'){
       const charges=(customer.transactions||[]).filter(row=>['CHARGE_INV','CHARGE_INVOICE_DOCUMENT'].includes(row.type)||row.invoiceKind==='STANDALONE_DN');
-      function canListShipmentInvoice(row,files){
-  const number=typeof row?.number==='string'?row.number.trim().toUpperCase():'';
-  if(!number||!row.id||row.pending||row.cancelled||['DRAFT','CANCELLED','VOID'].includes(row.status))return false;
-  return files.some(file=>file?.customerId===row.customerId&&!file.superseded&&!file.cancelled&&
-    !['CANCELLED','VOID','DELETED'].includes(file.status)&&/^[A-Za-z0-9_-]{10,200}$/.test(file.fileId||'')&&
-    (!file.number||String(file.number).trim().toUpperCase()===number));
-}
       const qualified=customer.invoices.filter(row=>{
         const orderId=String(row.lines?.[0]?.orderId||row.orderId||'');
         const files=supportDocs(row.customerId,orderId,row.id,'SI');
