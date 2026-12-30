@@ -4121,3 +4121,75 @@ document.addEventListener('change',event=>{if(event.target.id==='poDocumentFile'
  apply();observer.observe(root,{childList:true,subtree:true});
  window.addEventListener('resize',apply);
 })();
+
+(function mountPrivatePurchaseAudit() {
+  if (window.parent === window) return;
+  const session = document.getElementById('session');
+  if (!session) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Private migration audit';
+  button.hidden = true;
+  session.insertAdjacentElement('afterend', button);
+  const dialog = document.createElement('dialog');
+  const form = document.createElement('form');
+  const input = document.createElement('input');
+  input.setAttribute('aria-label', 'Approved submission ID');
+  input.maxLength = 100;
+  input.required = true;
+  const submit = document.createElement('button');
+  submit.textContent = 'Read batch';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close audit';
+  const result = document.createElement('textarea');
+  result.readOnly = true;
+  result.rows = 12;
+  result.cols = 60;
+  result.setAttribute('aria-label', 'Private reconciliation output');
+  form.append(input, submit, close, result);
+  dialog.append(form);
+  document.body.append(dialog);
+  let pending = null;
+  const allowed = () => session.textContent.trim() === 'LAW';
+  const reset = () => {
+    clearTimeout(pending?.timer);
+    pending = null;
+    submit.disabled = false;
+  };
+  const sync = () => {
+    button.hidden = !allowed();
+    if (button.hidden && dialog.open) dialog.close();
+  };
+  new MutationObserver(sync).observe(session, {childList: true, characterData: true, subtree: true});
+  sync();
+  button.onclick = () => { if (allowed()) dialog.showModal(); };
+  close.onclick = () => dialog.close();
+  dialog.addEventListener('close', () => { reset(); input.value = ''; result.value = ''; });
+  const origins = new Set(['https://www.ltpos.ai', 'https://ltpos.ai']);
+  const parentOrigin = origins.has(document.referrer && new URL(document.referrer).origin)
+    ? new URL(document.referrer).origin : 'https://www.ltpos.ai';
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!allowed() || pending) return;
+    const submissionId = input.value.trim();
+    const company = submissionId.match(/^(NCT|GHR)-ORD-CUS-[A-Za-z0-9-]+$/)?.[1];
+    if (!company || submissionId.length > 100) return;
+    const requestId = crypto.randomUUID();
+    result.value = '';
+    submit.disabled = true;
+    pending = {company, requestId, timer: setTimeout(() => {
+      reset();
+      result.value = 'No confirmed response. Check the original batch before retrying.';
+    }, 60000)};
+    window.parent.postMessage({type: 'PURCHASE_PRIVATE_AUDIT_READ', company, submissionId, requestId}, parentOrigin);
+  });
+  window.addEventListener('message', event => {
+    const reply = event.data;
+    if (event.source !== window.parent || !origins.has(event.origin) || !dialog.open || !allowed() ||
+        !pending || reply?.type !== 'PURCHASE_PRIVATE_AUDIT_RESULT' ||
+        reply.company !== pending.company || reply.requestId !== pending.requestId) return;
+    reset();
+    result.value = reply.ok ? JSON.stringify(reply.result, null, 2) : 'Audit batch unavailable for this session.';
+  });
+})();
