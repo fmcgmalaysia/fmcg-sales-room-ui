@@ -619,10 +619,11 @@ const compareCustomerText = (a, b) => customerCollator.compare(String(a ?? '').t
     try{const result=await send('SUPPORT_DOCUMENT_SAVE_REQUEST',attempt.input,attempt.requestId);if(result.company!==saveCompany||result.requestId!==attempt.requestId||result.documentId!==id||result.customerLinkReady!==true)throw Error('Customer download is not confirmed. Retry the same preparation.');deliveryAttempts.delete(key);if(company===saveCompany){await load([4]);renderDocumentHistory();$('document-status').textContent='Customer download ready.';}}catch(error){$('document-status').textContent=error.message;}finally{delivering=false;renderDocumentHistory();}
   }
   document.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.prepareFile)prepareCustomerFile(button.dataset.prepareFile,button.dataset.fileSource);if(button.dataset.replaceProof&&!documentBusy&&!delivering){const d=(data.documents||[]).find(row=>row.id===button.dataset.replaceProof);if(d&&!d.superseded&&!d.financeRecorded){$('documents').close();openDocument(d.code,d.customerId,d.orderId,d.invoiceId,d.desk||0,d.id);}}});
-  function openDocument(code,customerId,orderId,invoiceId,desk=0,replacesDocumentId='',charge=false){
+  function openDocument(code,customerId,orderId,invoiceId,desk=0,replacesDocumentId='',charge=false,historicalBatch=''){
+    if(company==='NCT'&&readCache?.results[4]?.value?.historicalOnly&&(code!=='DO'||!historicalBatch))return;
     document.getElementById('charge-lines')?.remove();$('document-amount').readOnly=false;$('charge-currency')?.closest('label').remove();$('document-reference').readOnly=false;$('document-reference').placeholder='';$('document-invoice').disabled=false;$('document-deposit').disabled=false;
     desk=desk||data.invoices.find(row=>row.id===invoiceId)?.deskNumber||0;
-    const customerScope=!orderId&&!invoiceId&&['$','CN','DN'].includes(code);$('documents').classList.toggle('charge-form',Boolean(charge));$('documents').classList.toggle('standalone-debit-form',charge==='STANDALONE_DN');documentContext={code,customerId,orderId:orderId||'',invoiceId:invoiceId||'',desk,batchId:invoiceId?data.invoices.find(row=>row.id===invoiceId)?.deskBatchId||initialDeskBatch(desk,customerId):deskBatch(desk,customerId),customerScope,replacesDocumentId,charge};const customer=data.customers.find(row=>row.id===customerId),invoices=data.invoices.filter(row=>row.customerId===customerId&&row.lines.some(line=>line.orderId===orderId)&&(!desk||invoiceId?(!desk||row.id===invoiceId):row.deskNumber===desk&&row.deskBatchId===documentContext.batchId));
+    const customerScope=!orderId&&!invoiceId&&['$','CN','DN'].includes(code);$('documents').classList.toggle('charge-form',Boolean(charge));$('documents').classList.toggle('standalone-debit-form',charge==='STANDALONE_DN');documentContext={code,customerId,orderId:orderId||'',invoiceId:invoiceId||'',desk,batchId:invoiceId?data.invoices.find(row=>row.id===invoiceId)?.deskBatchId||initialDeskBatch(desk,customerId):(historicalBatch||deskBatch(desk,customerId)),customerScope,replacesDocumentId,charge};const customer=data.customers.find(row=>row.id===customerId),invoices=data.invoices.filter(row=>row.customerId===customerId&&row.lines.some(line=>line.orderId===orderId)&&(!desk||invoiceId?(!desk||row.id===invoiceId):row.deskNumber===desk&&row.deskBatchId===documentContext.batchId));
     $('document-title').textContent=guides.find(row=>row[0]===code)?.[1]||'Document';dialogCustomer('document-context',customer?.name||customerId,customerScope?'Customer account 客户账户':!orderId&&invoiceId?customer?.transactions?.find(row=>row.id===invoiceId)?.number||invoiceId:desk?'Desk '+desk:day(data.orders.find(row=>row.orderId===orderId)?.orderDate));
     window.localDocuments.clear($('document-file'));delete $('document-status').dataset.localFileError;$('document-form').reset();$('document-invoice-label').hidden=code!=='SI'||Boolean(desk);$('document-invoice').innerHTML=invoices.map(row=>'<option value="'+esc(row.id)+'">'+esc(row.number)+'</option>').join('');$('document-invoice').value=invoiceId||invoices[0]?.id||'';
     $('document-reference-label').hidden=code==='SI';$('document-reference').required=['CN','DN','$'].includes(code);$('document-amount-label').hidden=!['CN','DN','$'].includes(code);$('document-amount').required=['CN','DN','$'].includes(code);$('document-deposit-label').hidden=code!=='$';
@@ -1385,8 +1386,9 @@ if(retry&&queue.refreshError&&!queue.error){
   function originalPoNumbers(order){return [...new Set(order.lines.map(line=>line.customerPo).filter(Boolean))];}
   function deskReferences(order){const hold=deskLock(),saved=hold?.snapshot?.references||(deskState().references||[]).find(row=>row.desk===activeDesk);return {...saved,soNo:saved?.soNo||'',poNo:saved?.poNo||originalPoNumbers(order).join(' · ')};}
   function deskDocuments(code,invoiceId=''){return (data.documents||[]).filter(row=>matchesDeskDocument(row,selectedCustomer,activeDesk,deskBatch(activeDesk),invoiceId)&&(!code||row.code===code));}
-  function currentDeskFiles(code,invoiceId){
-    return deskDocuments(code,invoiceId).filter(row=>row.company===company&&!row.superseded&&/^[A-Za-z0-9_-]{10,200}$/.test(row.fileId||''));
+  function currentDeskFiles(code,invoiceId,historicalBatch=''){
+    const docs=historicalBatch?(data.documents||[]).filter(row=>row.code===code&&matchesDeskDocument(row,selectedCustomer,activeDesk,historicalBatch,invoiceId)):deskDocuments(code,invoiceId);
+    return docs.filter(row=>row.company===company&&!row.superseded&&/^[A-Za-z0-9_-]{10,200}$/.test(row.fileId||''));
   }
   function deskFileCanReplace(row,invoiceId){
     return row?.scope==='DESK'&&row.financeRecorded===false&&(row.invoiceId||'')===invoiceId&&['$','CN','DN'].includes(row.code);
@@ -1436,11 +1438,11 @@ if(retry&&queue.refreshError&&!queue.error){
     finally{ciplDownloading=false;button.disabled=false;}
   }
   function historicalDeskDo(code){
-    if(code!=='DO'||company!=='GHR'||activeDesk!==1||!data?.documentVersion||
+    if(code!=='DO'||!['GHR','NCT'].includes(company)||activeDesk!==1||!data?.documentVersion||
        readCache?.company!==company||readCache.results[4]?.status!=='fulfilled')return null;
     const doc=readCache.results[4].value,historic=doc?.historicalDeskDo;
     return historic?.company===company&&historic.customerId===selectedCustomer&&historic.desk===activeDesk&&
-      typeof historic.orderId==='string'&&historic.orderId&&historic.batchId===deskBatch(activeDesk)&&
+      typeof historic.orderId==='string'&&historic.orderId&&historic.batchId&&(company==='NCT'?doc.historicalOnly===true:historic.batchId===deskBatch(activeDesk))&&
       historic.version===doc.version&&historic.version===data.documentVersion?historic:null;
   }
   function openDeskFile(code,{upload=false,replaceId=''}={}){
@@ -1448,7 +1450,7 @@ if(retry&&queue.refreshError&&!queue.error){
       !documentGuides.some(([key])=>key===code&&key!=='DN'))return;
     const order=activeOrder(),historic=historicalDeskDo(code);
     const invoiceId=historic?'':currentDeskInvoice()?.id||deskLock()?.invoiceId||'';
-    const files=currentDeskFiles(code,invoiceId),excel=code==='PL'?currentCiplFiles():[];
+    const files=currentDeskFiles(code,invoiceId,historic?.batchId),excel=code==='PL'?currentCiplFiles():[];
     const orderId=historic?.orderId||(order?.lines.length&&(order.lines[0].orderId||order.orders[0]?.orderId));
     if(!order||historic&&(replaceId||upload&&files.length))return;
     const replaced=replaceId?files.find(row=>row.id===replaceId):null;
@@ -1456,7 +1458,7 @@ if(retry&&queue.refreshError&&!queue.error){
     if(upload||replaceId||!files.length&&!excel.length){
       if(!orderId)return;
       if($('information').open)$('information').close();
-      openDocument(code,selectedCustomer,replaced?.orderId||orderId,replaced?.invoiceId||invoiceId,activeDesk,replaced?.id||'');
+      openDocument(code,selectedCustomer,replaced?.orderId||orderId,replaced?.invoiceId||invoiceId,activeDesk,replaced?.id||'',false,historic?.batchId||'');
       if(replaced&&$('document-upload').textContent==='Upload')$('document-upload').textContent='Save replacement';
       return;
     }
@@ -1514,8 +1516,10 @@ if(retry&&queue.refreshError&&!queue.error){
     const desktop=desktopDesk.matches,invoiceId=currentDeskInvoice()?.id||deskLock()?.invoiceId||'';
     return '<section class="shipment-documents" aria-label="Documents"><b class="desktop-files-label">Files</b><div class="shipment-doc-grid">'+documentGuides.filter(([code])=>code!=='DN').map(([code,label])=>{
       const excel=code==='PL'?currentCiplFiles().length:0;
-      const count=(desktop?currentDeskFiles(code,invoiceId):deskDocuments(code,currentDeskInvoice()?.id)).length+excel;
-      const disabled=unavailable||!order.lines.length&&!historicalDeskDo(code)&&!(desktop&&count)&&!excel;
+      const historic=historicalDeskDo(code);
+      const count=(historic?currentDeskFiles(code,'',historic.batchId):(desktop?currentDeskFiles(code,invoiceId):deskDocuments(code,currentDeskInvoice()?.id))).length+excel;
+      const onlyHistoric=company==='NCT'&&readCache?.results[4]?.value?.historicalOnly===true;
+      const disabled=unavailable||(onlyHistoric?!historic:!order.lines.length&&!historic&&!(desktop&&count)&&!excel);
       return '<div><button type="button" class="'+(count?'available':'')+'" data-desk-doc="'+code+'" '+(disabled?'disabled':'')+' aria-label="'+esc(label)+'">'+documentLabel(code)+'</button><span>'+esc(label)+'</span></div>';
     }).join('')+'</div></section>';
   }
