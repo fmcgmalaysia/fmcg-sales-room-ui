@@ -2290,7 +2290,60 @@ if(retry&&queue.refreshError&&!queue.error){
       if(start!==null&&end!==null)$('desk-product-search').setSelectionRange(start,end);
     }
   }
+  const originalPending=document.createElement('details');
+  const originalPendingSummary=document.createElement('summary');
+  originalPendingSummary.textContent='New orders awaiting Desk assignment';
+  const originalPendingStatus=document.createElement('p');
+  originalPendingStatus.setAttribute('role','status');
+  const originalPendingRows=document.createElement('ul');
+  const originalPendingButton=document.createElement('button');
+  originalPendingButton.type='button';
+  originalPendingButton.textContent='Load orders';
+  originalPending.append(originalPendingSummary,originalPendingStatus,originalPendingRows,originalPendingButton);
+  let originalPendingScope='', originalPendingCursor='', originalPendingSequence=0;
+  function renderOriginalPending(){
+    const scope=company==='NCT'&&data?.company===company&&selectedCustomer?
+      JSON.stringify([company,selectedCustomer]):'';
+    if(!originalPending.isConnected)$('notice').after(originalPending);
+    if(scope!==originalPendingScope){
+      originalPendingScope=scope; originalPendingSequence++; originalPendingCursor='';
+      originalPendingRows.replaceChildren(); originalPendingStatus.textContent='';
+      originalPendingButton.disabled=false; originalPendingButton.textContent='Load orders';
+      originalPending.open=false;
+    }
+    originalPending.hidden=!scope;
+  }
+  originalPendingButton.onclick=async()=>{
+    if(!originalPendingScope)return;
+    const scope=originalPendingScope, sequence=++originalPendingSequence;
+    const customerId=selectedCustomer, after=originalPendingCursor;
+    originalPendingButton.disabled=true;
+    originalPendingStatus.textContent='Loading pending orders.';
+    try{
+      const result=await send('SUPPORT_ORIGINAL_PENDING_READ_REQUEST',{customerId,after});
+      if(sequence!==originalPendingSequence||scope!==originalPendingScope||company!=='NCT'||selectedCustomer!==customerId)return;
+      if(!Array.isArray(result?.rows)||result.rows.some(row=>row.company!==company||row.customerId!==customerId||!Array.isArray(row.lines)))throw Error();
+      if(!after)originalPendingRows.replaceChildren();
+      for(const row of result.rows){
+        const item=document.createElement('li');
+        item.textContent=row.receivedAt+' | '+row.receiptId+' | '+row.lines.length+' lines, '+
+          row.lines.reduce((sum,line)=>sum+line.requestedCartons,0)+' CTN';
+        originalPendingRows.append(item);
+      }
+      originalPendingCursor=result.next||'';
+      originalPendingButton.textContent=originalPendingCursor?'Load more':'Refresh';
+      originalPendingStatus.textContent=originalPendingRows.children.length?'Awaiting Desk assignment.':
+        originalPendingCursor?'Continue to the next results.':'No new orders awaiting Desk assignment.';
+    }catch(_){
+      if(sequence!==originalPendingSequence||scope!==originalPendingScope)return;
+      originalPendingStatus.textContent='Pending orders could not be verified. Try again.';
+    }finally{
+      if(sequence===originalPendingSequence)originalPendingButton.disabled=false;
+    }
+  };
+
   function render(patchOrder=false){
+    renderOriginalPending();
     $('notice').classList.toggle('support-initial-read-status',initialOrdersVisible&&busy);
     if(data?.company===company&&supportPages.has(view)&&!(initialOrdersVisible&&restoredLocation)){
       const member=data.staff?.memberId||data.staff?.staffId||'';
