@@ -41,101 +41,51 @@
     else request.resolve(message.result);
   });
   let productCbm=null;
-  const productOrders=new Map();
-  const productSortLimit=300;
-function productOrderScope(rows){
-    const allIds=[...new Set(data.orders.filter(order=>order.customerId===selectedCustomer)
-      .flatMap(order=>order.lines.filter(line=>line.invoicedQty<(line.orderQty??0)).map(line=>line.taskId)))];
-    if(allIds.length<=productSortLimit)return {key:JSON.stringify([company,selectedCustomer]),ids:allIds};
-    // The existing SORT endpoint returns relative order for at most 300 IDs.
-    const ids=[...new Set(rows.map(line=>line.taskId))];
-    return {key:JSON.stringify([company,selectedCustomer,activeDesk,activeDesk?deskBatch():null]),ids};
-  }
   function productDeskOrder(rows,frozen){
     if(frozen)return null;
-    const {key,ids}=productOrderScope(rows);
-    if(ids.length<2)return null;
-    if(ids.length>productSortLimit)return {unavailable:true};
-    const saved=productOrders.get(key);
-    if(saved&&ids.every(id=>saved.members.has(id)))return saved;
-    let rank=saved?.rank||null;
-    if(!rank)try{
-      const previous=JSON.parse(sessionStorage.getItem('support-sort:'+key));
-      if(Array.isArray(previous)&&new Set(previous).size===previous.length)
-        rank=new Map(previous.map((id,index)=>[id,index]));
-    }catch(_){}
-    const state={key,ids,members:new Set(ids),rank,error:'',pending:false};
-    if(productOrders.size>=64)productOrders.delete(productOrders.keys().next().value);
-    productOrders.set(key,state);
-    if(!rank||!ids.every(id=>rank.has(id)))void readProductDeskOrder(state);
-    return state;
-  }
-  async function readProductDeskOrder(state){
-    if(state.pending)return;
-    state.pending=true;
-    state.error='';
-    const {key,ids,members}=state;
     try{
-      const result=await send('SUPPORT_PRODUCT_REQUEST',{action:'SORT',taskIds:ids});
-      if(!Array.isArray(result.taskIds)||result.taskIds.length!==ids.length||new Set(result.taskIds).size!==ids.length||
-         result.taskIds.some(id=>!members.has(id)))throw Error('Product order could not be confirmed.');
-      if(!result.matched)throw Error('Pointbase product order was unavailable for these rows.');
-      state.rank=new Map(result.taskIds.map((id,index)=>[id,index]));
-      if(productOrders.get(key)===state)try{sessionStorage.setItem('support-sort:'+key,JSON.stringify(result.taskIds));}catch(_){}
-    }catch(error){state.error=error.message||'Sort ID unavailable.';}
-    finally{state.pending=false;}
-    if(view==='orders'&&productOrders.get(key)===state&&!deskLock()&&!currentDeskInvoice()
-      &&activeOrder()&&productOrderScope(activeOrder().lines).key===key
-      &&!resumeWouldInterruptWork()&&!document.activeElement?.closest('tr[data-task]')){
-      renderDeskAssignmentUpdate('confirmed-sort');
-    }
+      const stored=JSON.parse(sessionStorage.getItem('support-sort:'+JSON.stringify([company,selectedCustomer])));
+      if(Array.isArray(stored)&&new Set(stored).size===stored.length)
+        return {rank:new Map(stored.map((id,index)=>[id,index]))};
+    }catch(_){}
+    return null;
   }
-  function retryProductDeskOrder(key){
-    const state=productOrders.get(key);
-    if(state?.error)void readProductDeskOrder(state);
-  }
-  function productOrderStatus(state){
-    if(!state)return '';
-    if(state.unavailable)return '<span>Sort ID unavailable for more than 300 tasks in this view</span>';
-    if(state.error)return '<button type="button" class="link" data-product-sort="'+esc(state.key)+'" title="'+esc(state.error)+'">Retry Sort ID</button>';
-    return state.rank?'':'<span role="status">Sorting by Sort ID…</span>';
-  }
+  function productOrderStatus(){return '';}
   function openProductCbm(taskId){
     const row=activeOrder()?.lines.find(line=>line.taskId===taskId);
     if(!row||row.cbm>0||currentDeskInvoice())return;
-    productCbm={taskId,key:productOrderKey(),preview:null};
+    const target=(data.delivery?.tasks||[]).find(line=>line.taskId===taskId&&line.customerId===selectedCustomer)?.supportCbmTarget;
+    productCbm={taskId,company,customerId:selectedCustomer,desk:activeDesk,target};
     info('Missing CBM','<p><strong>'+esc(row.name)+'</strong> · '+esc(row.barcode)+'</p>'+
-      '<p>Ask Super Admin to update CBM / CTN in Pointbase first.</p><p id="product-cbm-status" role="status"></p>'+
-      '<button type="button" data-product-cbm="CBM_PREVIEW">Fetch from Pointbase</button>');
+      '<p>Fetch and save the CBM for this exact order carton.</p><p id="product-cbm-status" role="status"></p>'+
+      '<button type="button" data-product-cbm="CBM_CAPTURE"'+(target?'':' disabled')+'>Fetch &amp; save from Pointbase</button>');
+    if(!target)$('product-cbm-status').textContent='The original order row could not be verified.';
   }
   async function runProductCbm(button){
-    const context=productCbm,action=button.dataset.productCbm,status=$('product-cbm-status');
-    if(!context||context.key!==productOrderKey()||button.disabled||!status)return;
+    const context=productCbm,status=$('product-cbm-status');
+    const current=()=>productCbm===context&&context?.company===company&&context.customerId===selectedCustomer&&
+      context.desk===activeDesk&&$('information').open;
+    if(!current()||!context.target||button.disabled||!status)return;
     button.disabled=true;
-    status.textContent=action==='CBM_PREVIEW'?'Checking Pointbase…':'Confirming CBM…';
-    const current=()=>productCbm===context&&context.key===productOrderKey()&&$('information').open;
+    status.textContent='Checking Pointbase…';
     try{
-      const result=await send('SUPPORT_PRODUCT_REQUEST',{action,taskId:context.taskId,...(action==='CBM_APPLY'?{preview:context.preview}:{})});
-      if(action==='CBM_APPLY'){
-        if(context.key===productOrderKey())await load([0,1]);
-        if(!current())return;
-        const saved=result.results.filter(row=>row.status!=='unconfirmed').length;
-        const remaining=result.results.length-saved;
-        status.textContent=saved+' task'+(saved===1?'':'s')+' updated.'+(remaining?' '+remaining+' unconfirmed. Refresh and reopen remaining red CBM alerts.':'');
-        button.hidden=true;
-        return;
+      const result=await send('SUPPORT_PRODUCT_REQUEST',{action:'CBM_CAPTURE',taskId:context.taskId,
+        customerId:context.customerId,...context.target});
+      if(result.taskId!==context.taskId||result.status!=='STORED'||!(Number.isFinite(result.cbm)&&result.cbm>0))
+        throw Error('Stored carton CBM could not be confirmed.');
+      if(!current())return;
+      const task=data.delivery?.tasks?.find(row=>row.taskId===context.taskId&&row.customerId===context.customerId);
+      if(task&&task.supportCbmTarget?.identity===context.target.identity){
+        Object.assign(task,{cbm:result.cbm});
+        for(const order of data.orders.filter(order=>order.customerId===context.customerId))
+          for(const line of order.lines.filter(line=>line.taskId===context.taskId))line.cbm=result.cbm;
+        render();
       }
       if(!current())return;
-      context.preview={revision:result.revision,cbmPerCtn:result.cbmPerCtn};
-      status.textContent=number(result.cbmPerCtn,4)+' m³ / CTN · '+result.affected.length+' active task'+(result.affected.length===1?'':'s');
-      button.dataset.productCbm='CBM_APPLY';
-      button.textContent='Apply CBM';
+      status.textContent='Saved · '+number(result.cbm,4)+' m³ / CTN';
+      button.hidden=true;
     }catch(error){
-      if(current()){
-        status.textContent=error.message;
-        button.dataset.productCbm='CBM_PREVIEW';
-        button.textContent='Fetch again';
-      }
+      if(current())status.textContent=error.message;
     }finally{button.disabled=false;}
   }
   function info(title,html){$('print-saved-invoice').hidden=true;$('information-title').textContent=title;$('information-body').innerHTML=html;$('information').showModal();}
@@ -2849,7 +2799,6 @@ function mergeSupportDeskGroup(prior, scoped, company, customerId) {
     if(button.dataset.cartonList)openCartonReview(button.dataset.cartonList,button.dataset.cartonTask);
     if(button.hasAttribute('data-confirm-carton'))void confirmCartonReview(button);
     if(button.dataset.productCbm)void runProductCbm(button);
-    if(button.dataset.productSort)retryProductDeskOrder(button.dataset.productSort);
     if(button.hasAttribute('data-booking-picker')){const order=activeOrder();info('Shipment Details',order.orders.map(item=>'<p><button class="link" data-shipment="'+esc(item.id)+'">'+day(item.orderDate)+' · '+esc(item.currency)+' · '+esc(transportLabel(item.booking?.transport))+' · '+day(item.booking?.date)+'</button></p>').join(''));}
     if(button.dataset.shipment){$('information').close();openBooking(button.dataset.shipment);}
     if(button.dataset.newCharge)info('Add document','<div class="charge-document-choice"><button type="button" class="primary" data-charge-choice="CHARGE" data-customer="'+esc(button.dataset.newCharge)+'">Invoice</button><button type="button" data-charge-choice="STANDALONE_DN" data-customer="'+esc(button.dataset.newCharge)+'">Debit Note</button></div>');
