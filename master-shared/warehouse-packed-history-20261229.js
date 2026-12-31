@@ -299,7 +299,91 @@
    if(entry&&context.canSend){const button=document.createElement('button');button.type='button';button.className='dd-resolve';button.textContent=entry.line.resolution?.packingReview?'Split shipment 分批发货':'Resolve '+number(entry.line.resolution?.capacityRemaining||entry.line.resolution?.remaining||0)+' 处理';button.onclick=()=>openResolution(context,entry.list,entry.line);row.cells[6].append(button);}
   }
  }
- function createWarehouse(sender=sendParent){
+ function control(form, labelText, type) {
+  const label = form.ownerDocument.createElement('label');
+  const input = type === 'select'
+    ? form.ownerDocument.createElement('select') : form.ownerDocument.createElement('input');
+  if (type !== 'select') input.type = type;
+  label.append(form.ownerDocument.createTextNode(labelText), input);
+  form.append(label);
+  return input;
+}
+
+function mountCovoCustodyCard(host, rows, saveObservation, newRef = () => crypto.randomUUID()) {
+  const document = host.ownerDocument;
+  for (const row of rows) {
+    if (row.expectedCartons !== 2 || !['026','027'].includes(row.row)) continue;
+    const form = document.createElement('form');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Original carton check · '+row.row+' · '+row.barcode;
+    form.append(heading);
+    const cartons = control(form,'Cartons seen','number');
+    cartons.required = true;
+    cartons.min = '0';
+    cartons.max = '2';
+    const condition = control(form,'Stock condition','select');
+    for (const [value,label] of [
+      ['','Choose actual condition'],
+      ['AVAILABLE_UNPACKED','Present, undamaged and unpacked'],
+      ['ALREADY_PACKED','Already packed'],
+      ['DAMAGED','Damaged'],
+      ['LABEL_MISSING','Label missing'],
+      ['STOCK_MISMATCH','Stock mismatch'],
+    ]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      condition.append(option);
+    }
+    condition.required = true;
+    const cartonsLabels = [1,2].map(i => ({
+      batchLabel:control(form,'Carton '+i+' printed batch','text'),
+      expiryDate:control(form,'Carton '+i+' printed expiry','date'),
+    }));
+    const send = document.createElement('button');
+    send.type = 'submit';
+    send.textContent = 'Save stock observation';
+    const status = document.createElement('p');
+    status.setAttribute('role','status');
+    form.append(send,status);
+    host.append(form);
+    let saved = false;
+    let pending;
+    form.addEventListener('input',()=>{if(!send.disabled) pending=undefined;});
+    form.addEventListener('submit',async event => {
+      event.preventDefault();
+      if (saved || send.disabled || !form.reportValidity()) return;
+      const cartonLabels = cartonsLabels.filter(l=>l.batchLabel.value || l.expiryDate.value)
+        .map(l=>({batchLabel:l.batchLabel.value,expiryDate:l.expiryDate.value}));
+      if (cartonLabels.some(l=>!l.batchLabel || !l.expiryDate) ||
+        condition.value==='AVAILABLE_UNPACKED' && (cartonLabels.length!==2 || cartons.valueAsNumber!==2)) {
+        status.textContent='Enter both printed labels, or select the actual issue.';
+        return;
+      }
+      pending ??= {requestId:newRef(),row:row.row,barcode:row.barcode,version:row.version,
+        cartons:cartons.valueAsNumber,condition:condition.value,cartonLabels};
+      const inputs=[cartons,condition,...cartonsLabels.flatMap(l=>[l.batchLabel,l.expiryDate])];
+      send.disabled=true;
+      inputs.forEach(input=>{input.disabled=true;});
+      try {
+        const result=await saveObservation(pending);
+        if (!['OBSERVED_AWAITING_BINDING','SUPERVISOR_REVIEW'].includes(result?.status) || !result.confirmationId) {
+          throw Error('Observation could not be confirmed.');
+        }
+        saved=true;
+        status.textContent=result.status==='OBSERVED_AWAITING_BINDING'
+          ? 'Observation saved. Awaiting stock and Desk confirmation.'
+          : 'Observation saved for supervisor review.';
+      } catch {
+        status.textContent='Could not confirm the save. Retry this same observation.';
+      } finally {
+        send.disabled=saved;
+      }
+    });
+  }
+}
+
+  function createWarehouse(sender=sendParent){
   const hasQuantityGuide=Boolean(document.getElementById('fieldReceiptQuantityGuide'));
   const state={company:'',container:null,lists:[],completedLists:[],packingHistoryReviews:[],loadingCompleted:false,packingCompleted:false,transferNotices:[],history:false,month:'',staff:'',loaded:false,reading:false,generation:0,selected:'',readyUnavailable:false,queue:[],running:false,notice:'',readNotice:'',failed:new Map()};
   const dialog=document.createElement('dialog');dialog.className='dd-modal dd-execution-modal';document.body.append(dialog);
@@ -805,7 +889,38 @@
    const uncertain=state.queue[0]?.uncertain;
    if(uncertain)html+='<div class="dd-save-warning"><span>'+esc(state.queue[0].error)+'</span><button type="button" data-dd-retry>'+(checksOriginalDeliveryOnly(state.queue[0])?'Check original save Ref 查询原保存':'Retry same save 重试本次保存')+'</button></div>';
    state.container.querySelector(".dd-image-preview")?.remove();
+   if(state.originalCartonCheck&&!loading&&!state.history&&!selected&&!state[groupKey]){
+    html+='<button type="button" data-original-carton-check>Check original cartons</button>';
+   }
    state.container.innerHTML=html+'</section>';
+   const originalCheck=state.container.querySelector('[data-original-carton-check]');
+   if(originalCheck)originalCheck.onclick=async ()=>{
+    originalCheck.disabled=true;
+    const company=state.company;
+    try{
+     const rows=await sender('WAREHOUSE_CARTON_CHECK_OPEN_REQUEST',company);
+     if(state.company!==company)return;
+     if(!Array.isArray(rows)||!rows.length){state.notice='No cartons currently available for this check.';render();return;}
+     if(document.querySelector('[data-original-custody-dialog]'))return;
+     const popup=document.createElement('dialog');
+     popup.dataset.originalCustodyDialog='';
+     popup.setAttribute('aria-label','Check original cartons');
+     const close=document.createElement('button');
+     close.type='button';
+     close.textContent='Close';
+     close.onclick=()=>popup.close();
+     popup.addEventListener('close',()=>popup.remove(),{once:true});
+     popup.append(close);
+     mountCovoCustodyCard(popup,rows,input=>{
+      if(state.company!==company)throw Error('Warehouse company changed.');
+      return sender('WAREHOUSE_CARTON_CHECK_SAVE_REQUEST',company,input,input.requestId);
+     });
+     document.body.append(popup);
+     popup.showModal();
+    }catch(_){state.notice='Carton check unavailable. Refresh the original task.';render();}
+    finally{originalCheck.disabled=false;}
+   };
+
    const sortRetry=state.container.querySelector('[data-packing-sort-retry]');
    if(sortRetry)sortRetry.onclick=()=>{const list=[...state.lists,...state.completedLists].find(row=>row.id===state.selected);if(list){if(typeof list.loadingSortReady==='boolean'){refresh(true);return;}productOrders.delete(sortKey(list));render();}};
     for(const button of state.container.querySelectorAll('[data-packing-jump]:not(:disabled)')){
@@ -907,10 +1022,10 @@
     const transferNotices=result.transferNotices||[];
     const staff=result.staff?.staffName||'';
     const day=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'});
-    changed=manual||!state.loaded||Boolean(state.readNotice)||staff!==state.staff||day!==state.refreshDay||
+    changed=state.originalCartonCheck!==(result.originalCartonCheck===true)||manual||!state.loaded||Boolean(state.readNotice)||staff!==state.staff||day!==state.refreshDay||
       JSON.stringify([lists,completed,transferNotices,packingHistoryReviews])!==JSON.stringify([state.lists,state.completedLists,state.transferNotices,state.packingHistoryReviews]);
     state.readyUnavailable=false;
-    if(changed){state.lists=lists;state.completedLists=completed;state.packingHistoryReviews=packingHistoryReviews;state.transferNotices=transferNotices;state.staff=staff;state.loaded=true;state.readNotice='';state.refreshDay=day;}
+    if(changed){state.lists=lists;state.completedLists=completed;state.packingHistoryReviews=packingHistoryReviews;state.originalCartonCheck=result.originalCartonCheck===true;state.transferNotices=transferNotices;state.staff=staff;state.loaded=true;state.readNotice='';state.refreshDay=day;}
    }catch(error){
     if(generation===state.generation){changed=error.message!==state.readNotice||!state.readyUnavailable;state.readyUnavailable=true;state.readNotice=error.message;}
    }finally{if(generation===state.generation){state.reading=false;if(changed&&!busy())render();}}
@@ -1810,7 +1925,7 @@
   document.getElementById('company')?.addEventListener('change',event=>{if(state.queue.length||preparing){event.stopImmediatePropagation();event.target.value=state.company;state.notice='Confirm pending saves before changing company.';render();}},true);
   window.addEventListener('online',()=>packingSaves.drain());
   window.addEventListener('beforeunload',event=>{if(state.queue.length||preparing||packingSaves.hasUnretained()){event.preventDefault();event.returnValue='';}});
-  return {render(container,company,_legacy,restoreLocation=false){state.container=container;if(company!==state.company){state.company=company;productOrders.clear();photoSelections.clear();for(const image of containerImages.values())URL.revokeObjectURL(image.large);containerImages.clear();state.lists=[];state.completedLists=[];state.packingHistoryReviews=[];state.loadingCompleted=false;state.packingCompleted=false;state.transferNotices=[];state.history=false;state.failed.clear();previews.clear();state.selected='';state.loaded=false;state.reading=false;state.notice='';state.readNotice='';state.generation++;
+  return {render(container,company,_legacy,restoreLocation=false){state.container=container;if(company!==state.company){state.company=company;productOrders.clear();photoSelections.clear();for(const image of containerImages.values())URL.revokeObjectURL(image.large);containerImages.clear();state.lists=[];state.completedLists=[];state.packingHistoryReviews=[];state.originalCartonCheck=false;state.loadingCompleted=false;state.packingCompleted=false;state.transferNotices=[];state.history=false;state.failed.clear();previews.clear();state.selected='';state.loaded=false;state.reading=false;state.notice='';state.readNotice='';state.generation++;
    if(restoreLocation){
     const saved=window.masterWorkroomLocation.read('warehouse-packing:'+company);
     if(saved?.company===company){
