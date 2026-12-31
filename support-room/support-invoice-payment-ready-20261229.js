@@ -1595,7 +1595,7 @@ if(retry&&queue.refreshError&&!queue.error){
       '<td>'+(value===null?'<span class="shipment-metric-incomplete">Incomplete</span>':'<strong>'+number(value,places)+'</strong>'+(unit?' <small>'+esc(unit)+'</small>':''))+'</td>').join('');
     const row=(key,label,totals)=>'<tr data-total="'+key+'"><th scope="row">'+label+'</th>'+cells(totals)+'</tr>';
     const stages=invoice?[['invoiced','Invoiced',{...quantityTotals(lines,'loaded'),amount:invoice.amountCents/100}]]:
-      progressColumns.map(([key,label])=>[key,label,quantityTotals(lines,key)]);
+      progressColumns.map(([key,label])=>[key,label,{...quantityTotals(lines,key),cbm:stageCbm(lines,key)}]);
     const totals=stages.map(stage=>row(...stage)).join('');
     const scope=JSON.stringify([company,selectedCustomer,activeDesk]);
     if(shipmentStageScope!==scope){shipmentStageScope=scope;shipmentStage='packed';}
@@ -1621,6 +1621,17 @@ if(retry&&queue.refreshError&&!queue.error){
     return {qty:quantitiesKnown?lines.reduce((sum,line)=>sum+line[key],0):null,
       cbm:quantitiesKnown&&lines.every(line=>line[key]===0||valid(line.cbm)&&line.cbm>0)?lines.reduce((sum,line)=>sum+(line[key]===0?0:line[key]*line.cbm),0):null,
       amount:quantitiesKnown&&currencyKnown&&lines.every(line=>line[key]===0||valid(line.priceCtn))?lines.reduce((sum,line)=>sum+(line[key]===0?0:Math.round(line[key]*line.priceCtn*100)),0)/100:null};
+  }
+  function stageCbm(lines,key){
+    let volume=0;
+    for(const line of lines){
+      const quantity=(line.verifiedDisplay??line)[key];
+      if(!isCartonCount(quantity))return null;
+      if(quantity===0)continue;
+      if(typeof line.cbm!=='number'||!Number.isFinite(line.cbm)||line.cbm<=0)return null;
+      volume+=quantity*line.cbm;
+    }
+    return Number.isFinite(volume)?volume:null;
   }
   const progressColumns=[['requested','Requested'],['covered','Covered'],['on-hand','On Hand'],['packed','Packed'],['loaded','Loaded']];
   const isCartonCount=value=>Number.isSafeInteger(value)&&value>=0;
@@ -1917,7 +1928,7 @@ if(retry&&queue.refreshError&&!queue.error){
       const desktopRow='<small class="desktop-desk-label">'+String(index+1).padStart(3,'0')+'</small>';
       const deskControl='<div class="desk-control">'+(hasSplit&&!activeDesk?'<select class="unassigned" data-desk-task="'+esc(line.taskId)+'" aria-label="Pending actions" '+(!data.deskAvailable||deskBusy||deskPending()||deskAssignmentQueue||invoiceBusy?'disabled':'')+'><option value="0" hidden>Pending</option><option value="SPLIT">Assign to Desk…</option><option value="DELETE">Delete</option></select>':hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(displayedDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||(!deskAssignmentQueue&&(deskBusy||deskPending()))||deskAssignmentQueue?.bulk||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(displayedDesk(line.taskId)===0?'selected hidden':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(displayedDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT" '+(deskAssignmentQueue?'disabled':'')+'>Split</option>'+(!activeDesk?'<option value="DELETE">Delete</option>':'')+'</select>')+deskAssignees(line,hasSplit,names)+'</div>';
       const action=desktop?(invoiced?'<span>Invoiced</span>':locked?'<span>Locked</span>':edit||deskControl):'';
-      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,displayed,locked,invoiced,progress)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(loaded.cbm,4,missingCbm)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((displayed.expiryDates??line.expiryDates??[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
+      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,displayed,locked,invoiced,progress)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(stageCbm([{cbm,verifiedDisplay:displayed}],'loaded'),4,missingCbm)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((displayed.expiryDates??line.expiryDates??[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
     });
     const deskTotal=quantityTotals(progressRows,'requested').amount;
     const footer=desktop?'<footer class="desktop-desk-footer"><b>'+(activeDesk?'Desk '+activeDesk:'Pending')+' · '+lines.length+' products</b><span class="desktop-desk-total">'+(activeDesk?'Desk '+activeDesk+' total':'Pending total')+' <strong>'+esc(currency)+' '+loadedMetric(deskTotal,2)+'</strong></span></footer>':'';
