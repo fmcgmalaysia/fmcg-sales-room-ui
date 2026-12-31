@@ -51,42 +51,64 @@
     return null;
   }
   function productOrderStatus(){return '';}
+  const cbmDialog=document.createElement('dialog');
+  cbmDialog.setAttribute('aria-labelledby','product-cbm-name');
+  cbmDialog.style.cssText='width:min(280px,calc(100vw - 24px));padding:16px';
+  cbmDialog.innerHTML='<p id="product-cbm-name" style="margin:0 0 12px;font-weight:600"></p>'+
+    '<button class="primary" type="button" data-product-cbm="CBM_CAPTURE">Refresh CBM</button>'+
+    '<p id="product-cbm-status" role="status" hidden style="margin:8px 0 0"></p>';
+  document.body.append(cbmDialog);
+  cbmDialog.addEventListener('click',event=>{
+    if(event.target!==cbmDialog||productCbm?.busy)return;
+    const {left,right,top,bottom}=cbmDialog.getBoundingClientRect();
+    if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)cbmDialog.close();
+  });
+  function productCbmStatus(message){
+    const status=$('product-cbm-status');
+    status.textContent=message;
+    status.hidden=!message;
+  }
   function openProductCbm(taskId){
     const row=activeOrder()?.lines.find(line=>line.taskId===taskId);
-    if(!row||row.cbm>0||currentDeskInvoice())return;
+    if(!row||hasCartonCbm(row.cbm)||currentDeskInvoice()||productCbm?.busy||cbmDialog.open)return;
     const target=(data.delivery?.tasks||[]).find(line=>line.taskId===taskId&&line.customerId===selectedCustomer)?.supportCbmTarget;
-    productCbm={taskId,company,customerId:selectedCustomer,desk:activeDesk,target};
-    info('Missing CBM','<p><strong>'+esc(row.name)+'</strong> · '+esc(row.barcode)+'</p>'+
-      '<p>Fetch and save the CBM for this exact order carton.</p><p id="product-cbm-status" role="status"></p>'+
-      '<button type="button" data-product-cbm="CBM_CAPTURE"'+(target?'':' disabled')+'>Fetch &amp; save from Pointbase</button>');
-    if(!target)$('product-cbm-status').textContent='The original order row could not be verified.';
+    productCbm={taskId,company,customerId:selectedCustomer,desk:activeDesk,target,busy:false};
+    $('product-cbm-name').textContent=row.name||row.barcode;
+    cbmDialog.querySelector('button').disabled=!target;
+    productCbmStatus(target?'':'The original order row could not be verified.');
+    cbmDialog.showModal();
   }
   async function runProductCbm(button){
-    const context=productCbm,status=$('product-cbm-status');
-    const current=()=>productCbm===context&&context?.company===company&&context.customerId===selectedCustomer&&
-      context.desk===activeDesk&&$('information').open;
-    if(!current()||!context.target||button.disabled||!status)return;
+    const context=productCbm;
+    if(!context||!cbmDialog.open||!context.target||context.busy||button.disabled)return;
+    const sameDesk=()=>productCbm===context&&context.company===company&&context.customerId===selectedCustomer&&context.desk===activeDesk;
+    context.busy=true;
     button.disabled=true;
-    status.textContent='Checking Pointbase…';
+    productCbmStatus('Refreshing CBM…');
     try{
       const result=await send('SUPPORT_PRODUCT_REQUEST',{action:'CBM_CAPTURE',taskId:context.taskId,
         customerId:context.customerId,...context.target});
-      if(result.taskId!==context.taskId||result.status!=='STORED'||!(Number.isFinite(result.cbm)&&result.cbm>0))
+      if(result.taskId!==context.taskId||result.status!=='STORED'||!hasCartonCbm(result.cbm))
         throw Error('Stored carton CBM could not be confirmed.');
-      if(!current())return;
-      const task=data.delivery?.tasks?.find(row=>row.taskId===context.taskId&&row.customerId===context.customerId);
-      if(task&&task.supportCbmTarget?.identity===context.target.identity){
-        Object.assign(task,{cbm:result.cbm});
-        for(const order of data.orders.filter(order=>order.customerId===context.customerId))
-          for(const line of order.lines.filter(line=>line.taskId===context.taskId))line.cbm=result.cbm;
-        render();
+      if(data?.company===context.company){
+        const task=data.delivery?.tasks?.find(row=>row.taskId===context.taskId&&row.customerId===context.customerId);
+        if(task?.supportCbmTarget?.identity===context.target.identity){
+          task.cbm=result.cbm;
+          for(const order of data.orders.filter(order=>order.customerId===context.customerId))
+            for(const line of order.lines.filter(line=>line.taskId===context.taskId))line.cbm=result.cbm;
+          if(sameDesk()&&view==='orders'){
+            const order=activeOrder();
+            if(order){paintOrderContent(order,true,false);filterDeskProducts();}
+          }
+        }
       }
-      if(!current())return;
-      status.textContent='Saved · '+number(result.cbm,4)+' m³ / CTN';
-      button.hidden=true;
+      if(cbmDialog.open&&productCbm===context)cbmDialog.close();
     }catch(error){
-      if(current())status.textContent=error.message;
-    }finally{button.disabled=false;}
+      if(productCbm===context&&cbmDialog.open)productCbmStatus(error.message||'CBM could not be refreshed.');
+    }finally{
+      context.busy=false;
+      button.disabled=false;
+    }
   }
   function info(title,html){$('print-saved-invoice').hidden=true;$('information-title').textContent=title;$('information-body').innerHTML=html;$('information').showModal();}
   function matching(rows,filterCustomer=true){const query=$('search').value.trim().toLowerCase(),customer=filterCustomer?$('customer-filter').value:'';return rows.filter(row=>(!customer||row.customerId===customer||row.id===customer)&&(!query||[row.customerName,row.name,row.orderId,row.number,row.currency,...(row.invoices||[]).map(invoice=>invoice.number)].filter(Boolean).join(' ').toLowerCase().includes(query)));}
@@ -1541,11 +1563,19 @@ if(retry&&queue.refreshError&&!queue.error){
   }
   let shipmentStageScope = "", shipmentStage = "packed";
   function headerTotals(lines,currency,invoice){
-    const cells=totals=>[[totals.qty,0,'CTN'],[totals.cbm,4,'m³'],[totals.amount,2,currency]].map(([value,places,unit])=>
-      '<td>'+(value===null?'<span class="shipment-metric-incomplete">Incomplete</span>':'<strong>'+number(value,places)+'</strong>'+(unit?' <small>'+esc(unit)+'</small>':''))+'</td>').join('');
+    const cbmValue=value=>value===null?'—':number(value,4);
+    const cbmNotes=totals=>{
+      const count=(n,label)=>n?number(n)+' '+(n===1?'item':'items')+' missing '+label:'';
+      return [count(totals.missingCbm,'CBM'),count(totals.missingQuantity,'stage quantity')]
+        .filter(Boolean).map(note=>'<small class="shipment-metric-incomplete" style="display:block">'+esc(note)+'</small>').join('');
+    };
+    const cell=(value,places,unit)=>'<td>'+(value===null?'<span class="shipment-metric-incomplete">Incomplete</span>':
+      '<strong>'+number(value,places)+'</strong>'+(unit?' <small>'+esc(unit)+'</small>':''))+'</td>';
+    const cells=totals=>cell(totals.qty,0,'CTN')+'<td><strong>'+cbmValue(totals.cbm)+'</strong>'+
+      (totals.cbm===null?'':' <small>m³</small>')+cbmNotes(totals)+'</td>'+cell(totals.amount,2,currency);
     const row=(key,label,totals)=>'<tr data-total="'+key+'"><th scope="row">'+label+'</th>'+cells(totals)+'</tr>';
-    const stages=invoice?[['invoiced','Invoiced',{...quantityTotals(lines,'loaded'),amount:invoice.amountCents/100}]]:
-      progressColumns.map(([key,label])=>[key,label,{...quantityTotals(lines,key),cbm:stageCbm(lines,key)}]);
+    const stages=invoice?[['invoiced','Invoiced',{...quantityTotals(lines,'loaded'),...stageCbmSummary(lines,'loaded'),amount:invoice.amountCents/100}]]:
+      progressColumns.map(([key,label])=>[key,label,{...quantityTotals(lines,key),...stageCbmSummary(lines,key)}]);
     const totals=stages.map(stage=>row(...stage)).join('');
     const scope=JSON.stringify([company,selectedCustomer,activeDesk]);
     if(shipmentStageScope!==scope){shipmentStageScope=scope;shipmentStage='packed';}
@@ -1554,11 +1584,11 @@ if(retry&&queue.refreshError&&!queue.error){
     const desktop=invoice?
       '<div class="desktop-shipment-summary is-invoiced"><div class="desktop-shipment-lines"><div class="desktop-shipment-metric-title"><b>Invoice totals</b>'+
       '<span class="desktop-metric-qty">Qty (CTN)</span><span>CBM (m³)</span><span>'+amountLabel+'</span></div>'+
-      '<div id="desktop-shipment-stages">'+stages.map(([stage,label,t])=>'<div class="desktop-shipment-metric" data-metric="'+stage+'"><b>'+label+'</b><span class="desktop-metric-qty">'+number(t.qty)+'</span><span>'+metric(t.cbm,4)+'</span><strong>'+metric(t.amount,2)+'</strong></div>').join('')+'</div></div></div>':
+      '<div id="desktop-shipment-stages">'+stages.map(([stage,label,t])=>'<div class="desktop-shipment-metric" data-metric="'+stage+'"><b>'+label+'</b><span class="desktop-metric-qty">'+number(t.qty)+'</span><span>'+cbmValue(t.cbm)+cbmNotes(t)+'</span><strong>'+metric(t.amount,2)+'</strong></div>').join('')+'</div></div></div>':
       '<div class="desktop-shipment-summary"><div class="desktop-stage-rail" role="group" aria-label="Cartons by stage">'+stages.map(([stage,label,t])=>
         '<button type="button" data-stage="'+stage+'" aria-pressed="'+(stage===shipmentStage)+'" aria-controls="desktop-shipment-stages"><span>'+label+'</span><strong>'+number(t.qty)+(t.qty===null?'':' <small>CTN</small>')+'</strong></button>').join('')+'</div>'+
       '<div id="desktop-shipment-stages" class="desktop-stage-totals" aria-live="polite">'+stages.map(([stage,,t])=>
-        '<div data-metric="'+stage+'"'+(stage===shipmentStage?'':' hidden')+'><div><span>CBM (m³)</span><strong>'+metric(t.cbm,4)+'</strong></div><div><span>'+amountLabel+'</span><strong>'+metric(t.amount,2)+'</strong></div></div>').join('')+'</div></div>';
+        '<div data-metric="'+stage+'"'+(stage===shipmentStage?'':' hidden')+'><div><span>CBM (m³)</span><span><strong>'+cbmValue(t.cbm)+'</strong>'+cbmNotes(t)+'</span></div><div><span>'+amountLabel+'</span><strong>'+metric(t.amount,2)+'</strong></div></div>').join('')+'</div></div>';
     return '<section class="shipment-totals"><div class="shipment-metrics"><table aria-label="Shipment totals">'+
       '<thead><tr><td></td><th scope="col">Qty</th><th scope="col">CBM</th><th scope="col">Amount</th></tr></thead><tbody>'+totals+'</tbody></table></div>'+desktop+'</section>';
   }
@@ -1572,16 +1602,18 @@ if(retry&&queue.refreshError&&!queue.error){
       cbm:quantitiesKnown&&lines.every(line=>line[key]===0||valid(line.cbm)&&line.cbm>0)?lines.reduce((sum,line)=>sum+(line[key]===0?0:line[key]*line.cbm),0):null,
       amount:quantitiesKnown&&currencyKnown&&lines.every(line=>line[key]===0||valid(line.priceCtn))?lines.reduce((sum,line)=>sum+(line[key]===0?0:Math.round(line[key]*line.priceCtn*100)),0)/100:null};
   }
-  function stageCbm(lines,key){
-    let volume=0;
+  const hasCartonCbm=value=>typeof value==='number'&&Number.isFinite(value)&&value>0;
+  function stageCbmSummary(lines,key){
+    let volume=0,hasKnown=!lines.length,missingCbm=0,missingQuantity=0;
     for(const line of lines){
       const quantity=(line.verifiedDisplay??line)[key];
-      if(!isCartonCount(quantity))return null;
-      if(quantity===0)continue;
-      if(typeof line.cbm!=='number'||!Number.isFinite(line.cbm)||line.cbm<=0)return null;
+      if(!isCartonCount(quantity)){missingQuantity++;continue;}
+      if(quantity===0){hasKnown=true;continue;}
+      if(!hasCartonCbm(line.cbm)){missingCbm++;continue;}
       volume+=quantity*line.cbm;
+      hasKnown=true;
     }
-    return Number.isFinite(volume)?volume:null;
+    return {cbm:hasKnown&&Number.isFinite(volume)?volume:null,missingCbm,missingQuantity};
   }
   const progressColumns=[['requested','Requested'],['covered','Covered'],['on-hand','On Hand'],['packed','Packed'],['loaded','Loaded']];
   const isCartonCount=value=>Number.isSafeInteger(value)&&value>=0;
@@ -1670,8 +1702,10 @@ if(retry&&queue.refreshError&&!queue.error){
       return '<td class="num" data-col="'+key+'" data-label="'+label+'">'+(history?'<span class="support-qty-value">'+history+markup+'</span>':markup)+'</td>';
     }).join('');
   }
-  function loadedMetric(value,places,cbmTaskId=''){
-    if(cbmTaskId)return '<button type="button" class="cbm-issue-pill" data-cbm="'+esc(cbmTaskId)+'" aria-label="Missing CBM" title="CBM unavailable">Missing CBM</button>';
+  function missingCbmNotice(taskId){
+    return taskId?'<button type="button" class="cbm-issue-pill" data-cbm="'+esc(taskId)+'" aria-label="Missing CBM" title="CBM unavailable">Missing CBM</button>':'';
+  }
+  function loadedMetric(value,places){
     return value===null?'Incomplete':number(value,places);
   }
   function deskCartonMeasurement(taskId,holds){
@@ -1721,7 +1755,7 @@ if(retry&&queue.refreshError&&!queue.error){
     const reason=line.customerShortfall?.purchaseSourcingReason;
     const state=canReviewSplit?splitNoticeButton(line.taskId,label):label?'<span data-tone="'+tone+'">'+esc(label)+'</span>':'';
     return '<div class="desktop-desk-notice">'+state+
-      (reason?'<small>'+esc(reason)+'</small>':'')+(cartonNotice||(missingCbm?loadedMetric(null,4,missingCbm):''))+'</div>';
+      (reason?'<small>'+esc(reason)+'</small>':'')+cartonNotice+missingCbmNotice(missingCbm)+'</div>';
   }
   function deskHeader(order,lines,sortState,progressRows=[],bulkAvailable=false){
     const pages=supportDeskPages(order),currentPage=pages.find(page=>page.desk===activeDesk);
@@ -1866,7 +1900,7 @@ if(retry&&queue.refreshError&&!queue.error){
       const edit=editable?"<button type=\"button\" data-desktop-task=\""+esc(line.taskId)+'" data-split="'+hasSplit+'" data-row="'+String(index+1).padStart(3,"0")+'" aria-label="Edit '+esc(line.name)+'" '+(canMoveAssignedDesk()?'':'disabled')+'>'+editIcon+' Edit</button>':'';
       const cartonNotice=!invoiced&&!locked&&!(cbm>0)&&measured?.dimensions.status==='PENDING'?
         '<button type="button" class="cbm-issue-pill carton-review-notice" data-carton-list="'+esc(measured.list.id)+'" data-carton-task="'+esc(line.taskId)+'">Dimensions ready for review</button>':'';
-      const missingCbm=!cartonNotice&&!invoiced&&!locked&&line.orderQty>0&&!(cbm>0)?line.taskId:'';
+      const missingCbm=!invoiced&&!locked&&line.orderQty>0&&!hasCartonCbm(cbm)?line.taskId:'';
       const short=Boolean(line.customerShortfall?.splitRequired||line.customerShortfall?.toArrange>0&&line.customerShortfall?.route==='SUPPORT_SPLIT');
       const changed=Boolean(quantityHistoryMarker(line.taskId));
       const product='<small>'+esc(line.barcode)+'</small><strong>'+esc(line.name)+'</strong><small>'+esc(line.packing)+'</small>';
@@ -1874,11 +1908,11 @@ if(retry&&queue.refreshError&&!queue.error){
       const canReviewSplit=line.customerShortfall?.splitRequired===true&&optionKnown&&canMoveAssignedDesk()&&activeDesk===taskDesk(line.taskId);
       const notice=desktop?desktopDeskNotice(line,progress,missingCbm,cartonNotice,canReviewSplit):
         (line.customerShortfall?.splitRequired?(sourcingMessage(line)||'<span>Purchase stopped waiting. Please split the shipment.<br><small>Purchase 通知不再等货，请进行拆单。</small></span>'):(pending?'':sourcingMessage(line)))+
-        (canReviewSplit?splitNoticeButton(line.taskId,'Review split'):'')+cartonNotice;
+        (canReviewSplit?splitNoticeButton(line.taskId,'Review split'):'')+cartonNotice+missingCbmNotice(missingCbm);
       const desktopRow='<small class="desktop-desk-label">'+String(index+1).padStart(3,'0')+'</small>';
       const deskControl='<div class="desk-control">'+(hasSplit&&!activeDesk?'<select class="unassigned" data-desk-task="'+esc(line.taskId)+'" aria-label="Pending actions" '+(!data.deskAvailable||deskBusy||deskPending()||deskAssignmentQueue||invoiceBusy?'disabled':'')+'><option value="0" hidden>Pending</option><option value="SPLIT">Assign to Desk…</option><option value="DELETE">Delete</option></select>':hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(displayedDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||(!deskAssignmentQueue&&(deskBusy||deskPending()))||deskAssignmentQueue?.bulk||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(displayedDesk(line.taskId)===0?'selected hidden':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(displayedDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT" '+(deskAssignmentQueue?'disabled':'')+'>Split</option>'+(!activeDesk?'<option value="DELETE">Delete</option>':'')+'</select>')+deskAssignees(line,hasSplit,names)+'</div>';
       const action=desktop?(invoiced?'<span>Invoiced</span>':locked?'<span>Locked</span>':edit||deskControl):'';
-      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,displayed,locked,invoiced,progress)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(stageCbm([{cbm,verifiedDisplay:displayed}],'loaded'),4,missingCbm)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((displayed.expiryDates??line.expiryDates??[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
+      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,displayed,locked,invoiced,progress)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(stageCbmSummary([{cbm,verifiedDisplay:displayed}],'loaded').cbm,4)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((displayed.expiryDates??line.expiryDates??[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
     });
     const deskTotal=quantityTotals(progressRows,'requested').amount;
     const footer=desktop?'<footer class="desktop-desk-footer"><b>'+(activeDesk?'Desk '+activeDesk:'Pending')+' · '+lines.length+' products</b><span class="desktop-desk-total">'+(activeDesk?'Desk '+activeDesk+' total':'Pending total')+' <strong>'+esc(currency)+' '+loadedMetric(deskTotal,2)+'</strong></span></footer>':'';

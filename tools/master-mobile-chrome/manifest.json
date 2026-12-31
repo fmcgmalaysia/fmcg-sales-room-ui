@@ -1,5 +1,5 @@
 {
-  "version": "support-cbm-order-snapshot-858",
+  "version": "support-cbm-compact-859",
   "baseline": {
     "account-menu/account-menu.css": "a643fedf69f68b4586ea35a6f71c47198486752d48c69b57a74432cf6dc7096e",
     "account-menu/account-menu.js": "5b53be859e9c39ff07cbe70ed30327e6564c550f08e7ae492024b231723489dd",
@@ -611,7 +611,7 @@
     "purchase-live/purchase-allocation-employee-quiet-saving-20261229.html": "3a134f8e2f20220e2731ce13de72c7ce8e5af55c92e33c432a53b8f14c4bcab1",
     "warehouse-room/warehouse-packed-history-20261229.html": "6a2ef9cebf7fb748b1b7ea9f04d3841b681eb59b776fcfa552274c48d8e042a9",
     "support-room/support-invoice-payment-ready-20261229.html": "066ee2eae1de47fdb40a0c4230082251eb10608f34bcc3088194db843a115984",
-    "support-room/support-invoice-payment-ready-20261229.js": "3bff0d02d5a45f743e73378c91869522194a14e03ce81bdcbf2b93e7da665a75",
+    "support-room/support-invoice-payment-ready-20261229.js": "3f4eba47b83fb1b3c23bff92860399a693c785563519f73876a5e5f6bf26c65b",
     "account-room/customer-debtors-verified-20261229.js": "2cfcb7c28a4005060f04df1069e0b6dd65e9b59d6982fd1d42c026a38a851612",
     "account-room/finance-payment-recovery-20261223.html": "98b7d82c8f7ce19fe287c8d07b2e589d84d5bb9d4f73b8e3d6d600c3f5f55bb3",
     "purchase-live/purchase-payment-recovery-20261223.html": "67e52a8f76ffa56b331edce811391bd0f0d39639fd7cd3d5e692669023560ed2",
@@ -670,6 +670,6 @@
     "purchase-live/supplier-allocation-remaining-20261229.js": "3b751a487603aca78abf68afd55e9b40957dcbbd4267e36d104f097a1716ed79"
   },
   "overlay": {
-    "support-room/support-invoice-payment-ready-20261229.js": "3f4eba47b83fb1b3c23bff92860399a693c785563519f73876a5e5f6bf26c65b"
+    "support-room/support-invoice-payment-ready-20261229.js": "51bacec4cdb26ef3e9966c48ff0608a9c168e2af886064b5ba48b73063c1ed9a"
   }
 }
