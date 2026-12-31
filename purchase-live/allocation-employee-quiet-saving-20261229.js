@@ -2358,6 +2358,9 @@ const stages=[
       const detail=(key,content,css)=>'<button type="button" class="'+css+'" data-mobile-po-open="'+id+'" data-mobile-po-section="'+esc(key)+'">'+content+'</button>';
       const control=(entry,label)=>{
         const css="po-lane-link";
+        if(entry.type==="PO"&&restoredPurchasePdf(row)&&entry.file?.fileId===restoredPurchasePdf(row).fileId){
+          return '<button type="button" class="'+css+'" data-lane-pdf="'+esc(entry.file.fileId)+'" data-lane-order="'+id+'">'+label+'</button><small role="status"></small>';
+        }
         if(entry.type==="PO")return (entry.file||revisedPdf(row))&&row.taskIds?.[0]?'<button type="button" class="'+css+'" data-po-view="'+esc(row.taskIds[0])+'">'+label+'</button>':detail("po",label,css);
         if(entry.type==="AUDIT")return '<button type="button" class="'+css+'" data-po-history="'+id+'">'+label+'</button>';
         if(entry.file){
@@ -3212,6 +3215,21 @@ const stages=[
     }
   }
   async function openPoDocumentPreview(control,row,file){
+    if(restoredPurchasePdf(row)?.fileId===file.fileId){
+      // Use the native Purchase A4 viewer with the existing private Share and Download controls.
+      const taskId=row.taskIds?.[0];
+      if(!taskId)return;
+      formDialog('Review P.O.',row.number,
+        '<section id="issuePoPreview" aria-label="Purchase order preview" aria-live="polite"><p>Loading P.O. preview…</p></section>',
+        '','po',row.supplierName);
+      const restoredPreview=document.querySelector('#issuePoPreview');
+      try{
+        await showStoredPurchasePdf(restoredPreview,taskId,{id:row.id,number:row.number,version:row.version,fileId:file.fileId});
+      }catch(_){
+        if(modal.open&&restoredPreview.isConnected)restoredPreview.textContent='Unable to open this private P.O. PDF.';
+      }
+      return;
+    }
     const key=JSON.stringify([company,row.id,file.fileId]);
     if(pendingPoPreviews.has(key))return;
     const preview=app.contains(control)?{company,view,orderId:row.id,fileId:file.fileId,
@@ -3349,6 +3367,11 @@ const stages=[
     const files = purchaseCurrentDocuments(row).filter(doc => doc.type === 'PO' && !doc.deletion && !doc.invalidated);
     return files.length === 1 ? files[0] : null;
   };
+
+  function restoredPurchasePdf(row) {
+    const file=shareablePurchasePdf(row);
+    return file?.systemIssued===true&&file.authority==='VERIFIED_HISTORICAL_PO_RESTORE_V1'?file:null;
+  }
 
   function openPurchasePdfShare(file) {
     const parentOrigin = new URL(document.referrer).origin;
@@ -3768,6 +3791,12 @@ const stages=[
       const id=control.dataset.mobilePoOpen, section=control.dataset.mobilePoSection;
       const row=poData?.orders.find(item=>item.id===id);
       const label=control.getAttribute('aria-label')||control.textContent.trim();
+      const restored=section==='po'&&restoredPurchasePdf(row);
+      if(restored){
+        control.dataset.laneOrder=row.id;
+        control.dataset.lanePdf=restored.fileId;
+        return openPoDocumentPreview(control,row,restored);
+      }
       if(row&&section==='po'&&row.archivedOriginalAvailable===true&&company==='NCT'){
         return openArchivedPoA4(id,true);
       }
@@ -3796,6 +3825,12 @@ const stages=[
     if(control.dataset.wbAdjust){
       const row=poData.orders.find(item=>item.id===control.dataset.wbAdjust);
       if(!row)return;
+      const restored=control.matches('.wb-step,.po-mobile-step')&&restoredPurchasePdf(row);
+      if(restored){
+        control.dataset.laneOrder=row.id;
+        control.dataset.lanePdf=restored.fileId;
+        return openPoDocumentPreview(control,row,restored);
+      }
       if(row.company==='NCT'&&row.poRevision&&row.financeRevision&&row.taskIds?.length&&shareablePurchasePdf(row)?.systemIssued===true)
         return reviewPo(row.taskIds[0]);
       if(window.poTaskLanes.deskFacts(row).locked)return;
