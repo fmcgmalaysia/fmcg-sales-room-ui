@@ -1575,7 +1575,14 @@ if(retry&&queue.refreshError&&!queue.error){
       (totals.cbm===null?'':' <small>m³</small>')+cbmNotes(totals)+'</td>'+cell(totals.amount,2,currency);
     const row=(key,label,totals)=>'<tr data-total="'+key+'"><th scope="row">'+label+'</th>'+cells(totals)+'</tr>';
     const stages=invoice?[['invoiced','Invoiced',{...quantityTotals(lines,'loaded'),...stageCbmSummary(lines,'loaded'),amount:invoice.amountCents/100}]]:
-      progressColumns.map(([key,label])=>[key,label,{...quantityTotals(lines,key),...stageCbmSummary(lines,key)}]);
+      progressColumns.map(([key,label])=>{
+        const totals={...quantityTotals(lines,key),...stageCbmSummary(lines,key)};
+        if(!activeDesk||(key!=='packed'&&key!=='loaded')||!lines.length)return [key,label,totals];
+        const evidence=displayQuantityEvidence(lines,key);
+        const notes=[evidence.includesHistory?'includes history':'',
+          evidence.knownCount>0&&evidence.knownCount<lines.length?'partial':''].filter(Boolean);
+        return [key,notes.length?label+' ('+notes.join(' · ')+')':label,{...totals,qty:evidence.qty}];
+      });
     const totals=stages.map(stage=>row(...stage)).join('');
     const scope=JSON.stringify([company,selectedCustomer,activeDesk]);
     if(shipmentStageScope!==scope){shipmentStageScope=scope;shipmentStage='packed';}
@@ -1624,16 +1631,26 @@ if(retry&&queue.refreshError&&!queue.error){
     return {...base,covered:value('covered'),'on-hand':value('onHand'),packed:value('packed'),loaded:value('loaded'),
       evidenceSource:proof.source,expiryDates:Array.isArray(proof.expiryDates)?proof.expiryDates:[]};
   }
+  function displayQuantityEvidence(lines,key){
+    let qty=0,knownCount=0,includesHistory=false;
+    for(const line of lines){
+      const row=line.verifiedDisplay??line;
+      if(!isCartonCount(row[key]))continue;
+      qty+=row[key];
+      knownCount++;
+      if(row.evidenceSource==='ORIGINAL_PACKING'||row.evidenceSource==='COMPLETED_LOADING')includesHistory=true;
+    }
+    return {qty:knownCount?qty:null,knownCount,includesHistory};
+  }
   function verifiedProgressSummary(lines,invoice){
     if(invoice||!activeDesk||!lines.some(row=>row.evidenceSource))return '';
     const desk=(data.delivery?.desks||[]).find(row=>row.company===company&&row.customerId===selectedCustomer);
     const extra=(desk?.supportVerifiedSummaries||[]).find(row=>row.desk===activeDesk);
     const parts=progressColumns.slice(1).map(([key,label])=>{
-      const known=lines.filter(row=>isCartonCount(row[key]));
-      if(!known.length)return '';
-      const historic=known.some(row=>['ORIGINAL_PACKING','COMPLETED_LOADING'].includes(row.evidenceSource));
-      return label+(historic?' (includes history)':'')+' '+number(known.reduce((n,row)=>n+row[key],0))+' CTN'+
-        (known.length<lines.length?' · '+known.length+'/'+lines.length+' verified lines':'');
+      const evidence=displayQuantityEvidence(lines,key);
+      if(!evidence.knownCount)return '';
+      return label+(evidence.includesHistory?' (includes history)':'')+' '+number(evidence.qty)+' CTN'+
+        (evidence.knownCount<lines.length?' · '+evidence.knownCount+'/'+lines.length+' verified lines':'');
     }).filter(Boolean);
     for(const [key,label] of [['originalPacked','Original packing snapshot'],['confirmedDispatch','Dispatch confirmed, line quantities pending'],['originalReceived','Original receipt']]){
       if(isCartonCount(extra?.[key]))parts.push(label+' · '+number(extra[key])+' CTN');
