@@ -1624,6 +1624,30 @@ if(retry&&queue.refreshError&&!queue.error){
   }
   const progressColumns=[['requested','Requested'],['covered','Covered'],['on-hand','On Hand'],['packed','Packed'],['loaded','Loaded']];
   const isCartonCount=value=>Number.isSafeInteger(value)&&value>=0;
+  // Read-only evidence never drives warehouse controls or invoice amounts.
+  function verifiedProgressForDisplay(base,proof,desk,invoice){
+    if(invoice||!proof||proof.desk!==desk)return base;
+    const value=key=>isCartonCount(proof[key])?proof[key]:null;
+    return {...base,covered:value('covered'),'on-hand':value('onHand'),packed:value('packed'),loaded:value('loaded'),
+      evidenceSource:proof.source,expiryDates:Array.isArray(proof.expiryDates)?proof.expiryDates:[]};
+  }
+  function verifiedProgressSummary(lines,invoice){
+    if(invoice||!activeDesk||!lines.some(row=>row.evidenceSource))return '';
+    const desk=(data.delivery?.desks||[]).find(row=>row.company===company&&row.customerId===selectedCustomer);
+    const extra=(desk?.supportVerifiedSummaries||[]).find(row=>row.desk===activeDesk);
+    const parts=progressColumns.slice(1).map(([key,label])=>{
+      const known=lines.filter(row=>isCartonCount(row[key]));
+      if(!known.length)return '';
+      const historic=known.some(row=>['ORIGINAL_PACKING','COMPLETED_LOADING'].includes(row.evidenceSource));
+      return label+(historic?' (includes history)':'')+' '+number(known.reduce((n,row)=>n+row[key],0))+' CTN'+
+        (known.length<lines.length?' · '+known.length+'/'+lines.length+' verified lines':'');
+    }).filter(Boolean);
+    for(const [key,label] of [['originalPacked','Original packing snapshot'],['confirmedDispatch','Dispatch confirmed, line quantities pending'],['originalReceived','Original receipt']]){
+      if(isCartonCount(extra?.[key]))parts.push(label+' · '+number(extra[key])+' CTN');
+    }
+    return parts.length?'<p class="support-verified-summary" aria-label="Verified Desk quantities">'+esc(parts.join(' | '))+'</p>':'';
+  }
+
   function packingQtyForProgress(source,desk,loaded,invoiced,holds,state){
     if(data.delivery?.deskDeliveryVersion!==2||!Array.isArray(data.delivery.lists))return null;
     const lists=holds.get(desk)||[];
@@ -1672,10 +1696,10 @@ if(retry&&queue.refreshError&&!queue.error){
     return {requested,covered:validScope&&incomingRemaining===0?covered:null,'on-hand':validScope?onHand:null,
       packed:validScope?packed:null,loaded:validScope?loaded:null};
   }
-  function progressCells(line,progress,locked,invoice){
+  function progressCells(line,progress,locked,invoice,operation=progress){
     return progressColumns.map(([key,label])=>{
       const value=progress[key],known=isCartonCount(value),display=known?number(value):'—';
-      const split=key==='on-hand'&&!invoice&&known&&line.portionDesk!==0&&line.customerShortfall?.splitRequired&&
+      const split=key==='on-hand'&&!invoice&&isCartonCount(operation[key])&&line.portionDesk!==0&&line.customerShortfall?.splitRequired&&
         !locked&&(!line.portionDesk||line.portionDesk===taskDesk(line.taskId));
       const tone=key==='covered'||key==='on-hand'?(known&&value>=progress.requested&&progress.requested>0?'support-allocation-covered':'support-allocation-waiting'):'';
       const markup=split?'<button type="button" class="support-allocation-qty support-shortfall-split" data-desk-split="'+esc(line.taskId)+'" '+
@@ -1762,7 +1786,7 @@ if(retry&&queue.refreshError&&!queue.error){
 
       '<div class="shipment-columns '+(activeDesk?'':'shipment-overview')+'"><section class="shipment-details"><h3>Customer Details</h3>'+read('Country',countryLabel(order.country))+read('Port Name',order.port)+read('Currency',currencies.length>1?'Mixed currencies':currency)+(activeDesk?'<div class="shipment-invoice"><span>Sales Invoice No.</span><button type="button" class="invoice-number-link '+(!invoice&&!hold?.number&&!references.invoiceNoDraft?'invoice-prefix':'invoice-assigned')+'" '+(invoice?'data-invoice="'+esc(invoice.id)+'"':'data-edit-invoice-number')+' '+(invoice||canEdit&&deskReceiptsComplete(order)?'':'disabled')+(!invoice&&activeDesk&&!deskReceiptsComplete(order)?' aria-describedby="desk-invoice-wait"':'')+'>'+esc(invoiceLabel)+'</button>'+(!invoice&&activeDesk&&!deskReceiptsComplete(order)?'<small id="desk-invoice-wait">Awaiting complete receipt'+(desktopDesk.matches?'':' 待收齐')+'</small>':'')+'</div>':'')+'</section>'+
       (activeDesk?'<section class="shipment-order">'+section('Order Details','order')+read('PO',activeDesk?references.poNo:'Per Desk')+read('SO',activeDesk?references.soNo:'Per Desk')+read('Deposit Amount',activeDesk?depositAmount:'Per Desk')+read('Deposit Date',activeDesk?day(references.depositDate):'Per Desk')+read('ETD',activeDesk?day(shipment?.date):'Per Desk')+'</section>'+
-      '<section class="shipment-shipping">'+section('Shipment Details','shipment')+read('Logistic',activeDesk?transportLabel(shipment?.transport):'Per Desk')+read('Booked By',activeDesk?shipment?.bookedBy:'Per Desk')+read('Last Gate In',activeDesk&&shipment?.lastGateIn?day(shipment.lastGateIn)+' · '+shipment.lastGateIn.slice(11,16):activeDesk?'—':'Per Desk')+read('Departure Date',activeDesk?day(shipment?.departureDate):'Per Desk')+read('ETA',activeDesk?day(shipment?.arrival):'Per Desk')+'</section>':'')+(activeDesk?headerTotals(progressRows,currency,invoice):'')+'</div>'+(activeDesk?headerDocuments(order):'')+(hold?.status==='ISSUED'&&hold.archiveRequired===true?'<div class="shipment-save-retry"><button type="button" class="primary" data-archive-desk>Archive &amp; Free Desk</button></div>':'')+
+      '<section class="shipment-shipping">'+section('Shipment Details','shipment')+read('Logistic',activeDesk?transportLabel(shipment?.transport):'Per Desk')+read('Booked By',activeDesk?shipment?.bookedBy:'Per Desk')+read('Last Gate In',activeDesk&&shipment?.lastGateIn?day(shipment.lastGateIn)+' · '+shipment.lastGateIn.slice(11,16):activeDesk?'—':'Per Desk')+read('Departure Date',activeDesk?day(shipment?.departureDate):'Per Desk')+read('ETA',activeDesk?day(shipment?.arrival):'Per Desk')+'</section>':'')+(activeDesk?headerTotals(progressRows,currency,invoice):'')+'</div>'+verifiedProgressSummary(progressRows.map(row=>row.verifiedDisplay??row),invoice)+(activeDesk?headerDocuments(order):'')+(hold?.status==='ISSUED'&&hold.archiveRequired===true?'<div class="shipment-save-retry"><button type="button" class="primary" data-archive-desk>Archive &amp; Free Desk</button></div>':'')+
       '<div class="shipment-authorization-status" role="status"></div><div id="desk-assignment-controls" class="shipment-save-retry" hidden><span id="desk-assignment-status" role="status"></span> <button id="desk-assignment-retry" type="button" class="link" hidden>Retry Desk Assignment</button> <button id="desk-assignment-skip" type="button" class="link" hidden>Discard Rejected Assignment</button></div>'+(pendingDesk&&!deskAssignmentQueue?'<div class="shipment-save-retry"><button type="button" class="link" data-retry-desk '+(deskBusy?'disabled':'')+'>Retry Desk Save</button></div>':'')+'</article>'+pendingPurchaseNotice()+'<div id="desk-product-toolbar" class="shipment-task-count desk-product-toolbar">'+productSearch+desktopDeskFilters()+copyAction+'<div class="desk-product-toolbar-meta">'+(hold?'<span>Desk locked · Documents and payments remain available</span>':'')+productOrderStatus(sortState)+(bulkAvailable?pendingBulkActions():'')+'</div></div>';
   }
 
@@ -1844,13 +1868,16 @@ if(retry&&queue.refreshError&&!queue.error){
       holds.get(list.desk.number).push(list);
     }
     const progressRows=[];
+    const proven=new Map((delivery?.tasks||[]).filter(task=>task.customerId===selectedCustomer&&task.supportProgress)
+      .map(task=>[task.taskId,task.supportProgress]));
     const project=(line,desks)=>{
       const source=orderSources.get(line.taskId)||line;
       const progress=orderProgress(line,source,desks,forecasts.get(line.taskId),holds,state,invoiced);
       const measured=deskCartonMeasurement(line.taskId,holds);
       const cbm=measured?.dimensions.status==='CONFIRMED'&&measured.line.cbm>0?measured.line.cbm:line.cbm;
-      progressRows.push({...line,...progress,cbm});
-      return progress;
+      const displayed=verifiedProgressForDisplay(progress,proven.get(line.taskId),desks.length===1?desks[0]:null,invoiced);
+      progressRows.push({...line,...progress,cbm,verifiedDisplay:displayed});
+      return {progress,displayed};
     };
     const currencies=[...new Set(lines.map(line=>line.currency).filter(Boolean))];
     const currency=currencies.length===1?currencies[0]:currencies.length?'':order.currency||'';
@@ -1869,7 +1896,7 @@ if(retry&&queue.refreshError&&!queue.error){
       const inBulkQueue=deskAssignmentQueue?.bulk&&deskAssignmentQueue.changes.has(line.taskId);
       const checkbox=pendingIds.has(line.taskId)||inBulkQueue?'<label class="desk-bulk-check"><input type="checkbox" data-desk-bulk-row="'+esc(line.taskId)+'" aria-label="Select '+esc(line.name||line.taskId)+'" '+(inBulkQueue?'checked disabled':deskBulkSelection.has(line.taskId)?'checked':'')+'></label>':'';
       const desks=pending?assigned.map(part=>part.desk):[line.portionDesk??activeDesk];
-      const progress=project(line,desks);
+      const {progress,displayed}=project(line,desks);
       const measured=deskCartonMeasurement(line.taskId,holds);
       const cbm=measured?.dimensions.status==='CONFIRMED'&&measured.line.cbm>0?measured.line.cbm:line.cbm;
       const loaded=quantityTotals([{...line,cbm,loaded:progress.loaded}],'loaded'),locked=(data.deskLocks||[]).some(hold=>hold.customerId===selectedCustomer&&hold.desk===(line.portionDesk??taskDesk(line.taskId))&&(hold.status!=='ISSUED'||hold.archiveRequired===true)),hasSplit=Boolean(data.desks?.some(state=>state.customerId===selectedCustomer&&state.assignments.some(row=>row.taskId===line.taskId&&row.parts))||line.deskPortions?.length>1);
@@ -1890,7 +1917,7 @@ if(retry&&queue.refreshError&&!queue.error){
       const desktopRow='<small class="desktop-desk-label">'+String(index+1).padStart(3,'0')+'</small>';
       const deskControl='<div class="desk-control">'+(hasSplit&&!activeDesk?'<select class="unassigned" data-desk-task="'+esc(line.taskId)+'" aria-label="Pending actions" '+(!data.deskAvailable||deskBusy||deskPending()||deskAssignmentQueue||invoiceBusy?'disabled':'')+'><option value="0" hidden>Pending</option><option value="SPLIT">Assign to Desk…</option><option value="DELETE">Delete</option></select>':hasSplit?'<button type="button" class="desk-portions" title="Manage split shipment 分批出货" data-desk-split="'+esc(line.taskId)+'" '+(!data.deskAvailable||deskBusy||deskPending()||invoiceBusy?'disabled':'')+'>'+splitDeskLabel(line)+'</button>':'<select class="'+(displayedDesk(line.taskId)===0?'unassigned':'')+'" data-desk-task="'+esc(line.taskId)+'" aria-label="Desk for '+esc(line.name||line.taskId)+'" '+(!data.deskAvailable||data.deskMetadataVersion<2||(!deskAssignmentQueue&&(deskBusy||deskPending()))||deskAssignmentQueue?.bulk||invoiceBusy||locked||invoiceAttempts.has(company+'|'+order.id)?'disabled':'')+'><option value="0" '+(displayedDesk(line.taskId)===0?'selected hidden':'')+'>'+deskAssignmentLabel(0)+'</option>'+[1,2,3].map(desk=>'<option value="'+desk+'" '+(displayedDesk(line.taskId)===desk?'selected':'')+' '+(deskLock(desk)&&taskDesk(line.taskId)!==desk?'disabled':'')+'>'+deskAssignmentLabel(desk)+'</option>').join('')+'<option value="SPLIT" '+(deskAssignmentQueue?'disabled':'')+'>Split</option>'+(!activeDesk?'<option value="DELETE">Delete</option>':'')+'</select>')+deskAssignees(line,hasSplit,names)+'</div>';
       const action=desktop?(invoiced?'<span>Invoiced</span>':locked?'<span>Locked</span>':edit||deskControl):'';
-      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,progress,locked,invoiced)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(loaded.cbm,4,missingCbm)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((line.expiryDates||[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
+      return '<tr data-task="'+esc(line.taskId)+'" data-desk-short="'+short+'" data-desk-changed="'+changed+'"><td class="desk-cell" data-col="desk"><div class="desk-grid">'+checkbox+(desktop?desktopRow+(edit?deskControl:''):deskControl)+'</div></td><td class="description" data-col="product">'+product+'</td><td class="num price-cell" data-col="price" data-label="Price">'+(desktop?'':'<span>'+number(line.pricePc,2)+'</span>')+'<span>'+number(line.priceCtn,2)+'</span></td>'+progressCells(line,displayed,locked,invoiced,progress)+'<td class="num" data-col="cbm" data-label="Line CBM">'+loadedMetric(loaded.cbm,4,missingCbm)+'</td><td class="num" data-col="amount" data-label="Line Amount">'+loadedMetric(amount,2)+'</td><td data-col="expiry" data-label="Expiry">'+esc((displayed.expiryDates??line.expiryDates??[]).map(expiryDay).join(' · ')||'—')+'</td><td data-col="message">'+notice+'</td><td data-col="action" class="desktop-row-edit">'+action+'</td></tr>'+pendingRow;
     });
     const deskTotal=quantityTotals(progressRows,'requested').amount;
     const footer=desktop?'<footer class="desktop-desk-footer"><b>'+(activeDesk?'Desk '+activeDesk:'Pending')+' · '+lines.length+' products</b><span class="desktop-desk-total">'+(activeDesk?'Desk '+activeDesk+' total':'Pending total')+' <strong>'+esc(currency)+' '+loadedMetric(deskTotal,2)+'</strong></span></footer>':'';
